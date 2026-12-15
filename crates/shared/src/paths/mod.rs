@@ -1,0 +1,24 @@
+//! The path value objects every module validates its inputs with, under one normalization rule
+//! (Linux paths, `/`-separated):
+//!
+//! - **control characters** (`char::is_control`: C0, DEL, C1, so NUL and newlines) are refused;
+//! - **`.` components, repeated and trailing `/`** are dropped (`a/./b/` is `a/b`);
+//! - **`..` components** are refused, never collapsed (`a/../b` is refused, not `b`);
+//! - surrounding whitespace is kept: trimming a form field is the caller's choice.
+//!
+//! A `RelativePath` never leaves its root (it also refuses a Windows-style root, `\x` or `C:`);
+//! an `AbsolutePath` is the one key of a folder (a worktree) or a file, so every spelling of a
+//! worktree keys the same in every module.
+
+pub(crate) mod absolute_path;
+pub(crate) mod path_error;
+pub(crate) mod relative_path;
+
+/// The first rule every path passes: no control characters.
+fn refuse_control_characters(text: &str) -> Result<(), path_error::PathError> {
+    if text.chars().any(char::is_control) {
+        Err(path_error::PathError::ControlCharacter)
+    } else {
+        Ok(())
+    }
+}

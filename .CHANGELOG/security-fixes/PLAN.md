@@ -1,0 +1,126 @@
+# Security fixes before publication
+
+Goal: opening or browsing a repository never runs its code, escapes its folder or takes the app down, unless the user trusted that folder.
+Doc refs: TECHNICAL.md §3.5 (Language, Assistant, Previews), R16
+
+## Acceptance
+- [x] A1 Given a repository whose config sets core.fsmonitor, or a bare repository committed inside a clone, when the app reads its status or diff, then no repository command runs
+- [x] A2 Given a process that can only write inside the root, when it swaps a folder for a symlink during duplicate, save, move or rename, then nothing is written outside the root
+- [x] A3 Given a folder the user has not trusted, when a .rs file is opened, then no server that runs workspace code starts and the editor offers to trust the folder
+- [x] A4 Given a trusted folder, when a .rs file is opened, then the language server starts as today, and the choice survives a restart
+- [x] A5 Given an untrusted folder, when the assistant runs, then the CLI is started in safe mode
+- [x] A6 Given language-server documentation with raw HTML, when it is shown, then no meta, form, input, style attribute or non-http(s) link reaches the document
+- [x] A7 Given a preview webview, when it invokes any app command from any URL, then the command is refused, and picking still works
+- [x] A8 Given a navigation the guard cannot parse or refuses, in a preview, main or diff webview, then it is not followed
+- [x] A9 Given symlink loops under .claude, when the catalog is listed, then each real file appears once and the total is capped
+- [x] A10 Given an ignore file or git pointer file that is a link, a device, a FIFO or oversized, when a folder is listed, walked or watched, then it is skipped and the app keeps running
+- [x] A11 Given a workflow profile that links outside the root or is oversized, when it is resolved, then it is refused and memory stays bounded
+- [x] A12 Given repository links to a large outside tree, when the catalog or artifacts are watched, then the number of watches is capped, and ordinary linked skill folders still refresh live
+- [x] A13 Given a permission request, when the inbox shows it, then every field Allow approves is shown, or the item says what is left out and offers the full input
+- [x] A14 Given several pending requests, when the allow key is held, or the current request leaves by itself, then no request the user had not selected is answered
+- [x] A15 Given repository text in a review message, when it is composed, then it stays inside its delimiter, and Send sends exactly the previewed message
+- [x] A16 Given an untrusted folder whose own git config or hooks name commands (filters, post-index-change, a remote's upload-pack), when the app reads its status or diff, then none of them runs; in a trusted folder filters and missing-object fetches work as before
+- [x] A17 Given a repository with huge, repeated or deeply nested entries in its Cargo, npm or pnpm manifests, when its run configurations are listed, then memory, time and stack stay bounded and ordinary workspaces are listed as before
+- [x] A18 Given an untrusted folder whose changes cannot be read because an object is missing, when the changes list fails, then it says why and offers to trust the project, and trusting or revoking reloads the list
+- [x] A19 Given a repository whose .claude or .claude/worktrees is a link, when a worktree is created for a project or a session, then it is refused with a reason that names the link and nothing is written outside the project
+- [x] A20 Given a repository whose workflow profile names huge, repeated or very many artifacts and tasks, when its progress badge, artifacts panel or plans are read, then memory, parallel work and kept tasks stay bounded, what was cut is said, and ordinary SDD repositories show the same as before
+- [x] A21 Given text from a repository or an agent that cannot be rendered, or that would take seconds to render, when it is shown anywhere, then only that part falls back to plain text, the rest of the window keeps working, and ordinary Markdown looks the same
+- [x] A22 Given a process that prints faster than the window reads, in a session, terminal or run, or a language server that answers faster than it is read, when it goes on for long, then the process waits, the app's memory stays bounded, no output is lost, and ordinary output and typing feel the same
+- [x] A23 Given clipboard text with control characters or an end-of-paste marker in it, when it is pasted into a terminal, then it arrives as one paste without them, and ordinary text, tabs and line breaks arrive as before
+- [x] A24 Given the hardening notes of the review on the release workflow, the updater, the app's data files, the hook socket, transcripts and worktree comparisons, when each is exercised, then keys and tokens reach only the steps that need them, the app's data is private to the user, a forged or repeated hook frame cannot displace or answer another request, and reads named by others are bounded
+- [x] A25 Given a trusted project that is a folder inside its repository, when the app reads that repository for it, then git works as in a project opened at the repository's top, and other folders of the repository gain no trust
+- [x] A26 Given language server documentation over the Markdown limits, an inbox request that is not on screen, or a side panel that cannot be drawn, when each is shown, then the text shows plain, the Allow key answers nothing, and the window offers the default side panel
+
+## Tasks
+- [x] T1 Pin command-valued git config off on every app git call (parallel) — agent: rust-feature-builder
+  - Scope: crates/changes git_cli, crates/process, crates/pulls gh_cli, any other git caller
+  - Depends on: —
+  - Done when: A1 tests, gate green
+- [x] T2 Make file operations descriptor-relative (parallel) — agent: rust-feature-builder
+  - Scope: crates/files path guard, file operations, save
+  - Depends on: —
+  - Done when: A2 tests, gate green
+- [x] T3 Folder trust: persisted decision, commands, gate on language servers and assistant (parallel) — agent: rust-feature-builder
+  - Scope: projects or settings module, shared port, crates/language, crates/assist, wiring, bindings, TECHNICAL.md
+  - Depends on: —
+  - Done when: A3 to A5 backend tests, gate green
+- [x] T4 Folder trust UI: notice in the editor, trust and revoke in project settings — agent: ui-feature-builder
+  - Scope: apps/desktop/ui language, projects, settings features, i18n en+es
+  - Depends on: T3
+  - Done when: A3, A4 UI tests, gate green
+- [x] T5 Sanitize language-server HTML and route terminal hyperlinks through the opener (parallel) — agent: ui-feature-builder
+  - Scope: apps/desktop/ui language and terminals features
+  - Depends on: —
+  - Done when: A6 tests, gate green
+- [x] T6 Bind app commands to the app's own webviews, navigation guards that fail closed, tighter CSP (parallel) — agent: rust-feature-builder
+  - Scope: apps/desktop/src-tauri lib.rs, preview_host.rs, build.rs, capabilities, tauri.conf.json
+  - Depends on: —
+  - Done when: A7, A8 tests, gate green
+- [x] T7 Bound what the catalog and the ignore rules read from a repository (parallel) — agent: rust-feature-builder
+  - Scope: crates/catalog, crates/files ignore_matchers and ignore_rules
+  - Depends on: —
+  - Done when: A9, A10 tests, gate green
+- [x] T8 Contain the workflow profile read and bound automatic watches (parallel) — agent: rust-feature-builder
+  - Scope: crates/workflows profile source, crates/files notify_file_watcher, git-state and worktree watchers
+  - Depends on: —
+  - Done when: A11, A12 tests, gate green
+- [x] T9 Report every approved field in the request detail, and delimit and bind review messages (parallel) — agent: rust-feature-builder
+  - Scope: crates/inbox request detail view, crates/reviews composer and send, bindings
+  - Depends on: —
+  - Done when: A13, A15 backend tests, gate green
+- [x] T10 One key press answers one request the user selected (parallel) — agent: ui-feature-builder
+  - Scope: apps/desktop/ui inbox feature
+  - Depends on: —
+  - Done when: A14 tests, gate green
+- [x] T11 Show the full approved input and send the previewed review — agent: ui-feature-builder
+  - Scope: apps/desktop/ui inbox and reviews features, i18n en+es
+  - Depends on: T9, T10
+  - Done when: A13, A15 UI tests, gate green
+- [x] T12 Turn off repository filters, hooks and lazy fetches on the app's git reads, by folder trust — agent: rust-feature-builder
+  - Scope: crates/changes git_cli, crates/process, crates/pulls, trust port from T3
+  - Depends on: T1, T3
+  - Done when: the three ignored tests of T1 run and pass, A16 tests, gate green
+- [x] T13 Bound run-configuration detection (parallel) — agent: rust-feature-builder
+  - Scope: crates/runs detection
+  - Depends on: —
+  - Done when: A17 tests, gate green
+- [x] T14 Tell a read refused for lack of trust apart from other git failures — agent: rust-feature-builder, then ui-feature-builder
+  - Scope: crates/changes error kind and bindings; changes panel
+  - Depends on: T12, T4
+  - Done when: A18 tests, gate green
+- [x] T15 Create worktrees only inside the project (parallel) — agent: rust-feature-builder
+  - Scope: crates/projects create worktree, crates/sessions error mapping, text of the new error
+  - Depends on: —
+  - Done when: A19 tests, gate green
+- [x] T16 Budget artifact listings, plans and task lists (parallel) — agent: rust-feature-builder
+  - Scope: crates/workflows
+  - Depends on: T8
+  - Done when: A20 backend tests, gate green
+- [x] T17 Read task lists a few at a time and say what was cut — agent: ui-feature-builder
+  - Scope: apps/desktop/ui workflows feature
+  - Depends on: T16
+  - Done when: A20 UI tests, gate green
+- [x] T18 Contain render errors and bound Markdown work (parallel) — agent: ui-feature-builder
+  - Scope: apps/desktop/ui app entry, shared Markdown components, panel and pane boundaries
+  - Depends on: —
+  - Done when: A21 tests, gate green
+- [x] T19 Make fast output wait for the window (parallel) — agent: rust-feature-builder
+  - Scope: crates/terminals, sessions, runs and language output; the terminal pool's acknowledgements
+  - Depends on: —
+  - Done when: A22 tests, gate green
+- [x] T20 Filter control characters from pasted text (parallel) — agent: ui-feature-builder
+  - Scope: the terminals feature's xterm adapter
+  - Depends on: —
+  - Done when: A23 tests, gate green
+- [x] T21 Apply the hardening that matters before publishing (parallel) — agent: rust-feature-builder
+  - Scope: .github/workflows, updater settings, storage/logging, providers, inbox, agents, changes comparison
+  - Depends on: —
+  - Done when: A24 tests, gate green
+- [x] T22 Read a repository with the trust of the folder that was opened (parallel) — agent: rust-feature-builder
+  - Scope: crates/changes, crates/projects, crates/pulls, crates/language, crates/runs previews
+  - Depends on: —
+  - Done when: A25 tests, gate green
+- [x] T23 Close the gaps the review found in the UI (parallel) — agent: ui-feature-builder
+  - Scope: features/language, features/inbox, app
+  - Depends on: —
+  - Done when: A26 tests, UI gate green

@@ -1,0 +1,40 @@
+[package]
+name = "providers"
+description = "Provider module: detects the agent CLIs (Claude, Codex) on PATH with their version and plans the command that launches a session."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# `Timestamp` (when a launch started, for id discovery; activity reports).
+shared.workspace = true
+thiserror.workspace = true
+# Codex rollout files are JSON lines (`session_meta`, read for id discovery); Claude hook payloads
+# (JSON) and the `--settings` document that subscribes to them.
+serde_json.workspace = true
+serde.workspace = true
+specta = { workspace = true, features = ["derive"] }
+tauri.workspace = true
+tracing.workspace = true
+# Claude session ids must be UUIDs (`--session-id`).
+uuid.workspace = true
+# The owner of the hook socket (`getuid`) and who connects to it (`SO_PEERCRED`).
+nix = { workspace = true, features = ["socket", "user"] }
+# `--version` probes, bounded in time, and the lookup of providers on the login-shell `PATH`.
+process.workspace = true
+
+[features]
+# Test defaults of the ports (`ProviderPorts::with_defaults`) for this module's tests and the tests
+# of the modules using its contract. Enabled only from `[dev-dependencies]`, never in the app.
+test-support = []
+
+[dev-dependencies]
+# This crate's own tests use the test defaults of its ports.
+providers = { path = ".", features = ["test-support"] }
+# Scratch dirs, waiting, isolated git, migrated databases (shared test helpers).
+test-support.workspace = true
+
+[lints]
+workspace = true

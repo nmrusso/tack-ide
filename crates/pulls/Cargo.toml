@@ -1,0 +1,46 @@
+[package]
+name = "pulls"
+description = "Pulls module: the pull request of each branch sessions and subagents work on, its CI checks and review state, read from GitHub through the user's `gh` CLI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+# Where work happens: the open sessions and their running subagents (their contracts), and the
+# events that change it.
+sessions.workspace = true
+agents.workspace = true
+# The worktree and branch of a folder (`Git`) and the refs/HEAD watch (`GitStateWatcher`):
+# the Changes module's contract.
+changes.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+# `gh … --json` and `gh api graphql` answer JSON.
+serde_json.workspace = true
+specta = { workspace = true, features = ["derive"] }
+tauri.workspace = true
+tauri-specta = { workspace = true, features = ["derive"] }
+tracing.workspace = true
+# `gh` looked up on the login-shell `PATH`; each call bounded in time in its own process group.
+process.workspace = true
+
+[features]
+# Test seams for this module's tests: the commands of the polling job and the event handlers
+# (`RefreshDuePullRequestsCommand`, `SyncTrackedWorktreesCommand`).
+# Enabled only from `[dev-dependencies]`, never in the app.
+test-support = []
+
+[dev-dependencies]
+# This crate's own tests use its test seams.
+pulls = { path = ".", features = ["test-support"] }
+# The fakes of the Changes module's ports (`FakeGit`, `FakeGitStateWatcher`).
+changes = { workspace = true, features = ["test-support"] }
+test-support.workspace = true
+# The event handlers' tests run them on a single-threaded runtime of their own.
+tokio = { workspace = true, features = ["macros", "rt", "time"] }
+
+[lints]
+workspace = true

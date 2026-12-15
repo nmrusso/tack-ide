@@ -1,0 +1,23 @@
+#!/bin/sh
+# Fake `gh` for the Pulls module's tests (never the real GitHub): records each call and answers
+# from files in the folder it runs in — `<kind>.json` on stdout, `<kind>.stderr`, `<kind>.code`
+# (exit code), `<kind>.sleep` (seconds), `<kind>.git` (runs git as `gh` does, into `git-status`),
+# `<kind>.remotes` (lists git's remotes as `gh` does, into `git-remotes`) — where <kind> is `pr` (`gh pr list`) or `threads`
+# (`gh api graphql`).
+printf '%s\n' "$*" >> calls
+printf '%s|%s|%s\n' "$PWD" "$GH_PROMPT_DISABLED" "$GH_PAGER" >> environment
+case "$1 $2" in
+  "pr list") kind=pr ;;
+  "api graphql") kind=threads ;;
+  *) echo "unexpected gh call: $*" >&2; exit 1 ;;
+esac
+if [ -f "$kind.sleep" ]; then sleep "$(cat "$kind.sleep")"; fi
+if [ -f "$kind.git" ]; then
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git status --porcelain > git-status || exit 1
+  printf '%s|%s\n' "$(git config core.hooksPath)" "${GIT_ALLOW_PROTOCOL-any}" > git-limits
+fi
+if [ -f "$kind.remotes" ]; then GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git remote -v > git-remotes || exit 1; fi
+if [ -f "$kind.stderr" ]; then cat "$kind.stderr" >&2; fi
+if [ -f "$kind.json" ]; then cat "$kind.json"; fi
+if [ -f "$kind.code" ]; then exit "$(cat "$kind.code")"; fi
+exit 0

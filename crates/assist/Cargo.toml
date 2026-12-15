@@ -1,0 +1,39 @@
+[package]
+name = "assist"
+description = "Assist module: the editor's code assistant on the user's own Claude Code (`claude -p`) or Codex (`codex exec`), read-only, streaming its progress; edits come back as a replacement for the editor buffer, questions as Markdown."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# `Id`, the event bus, the process environment (login-shell PATH) and the allowed roots.
+shared.workspace = true
+# `ProviderKind` / `ProviderKindView`: which CLI a request runs on (the Provider module's contract).
+providers.workspace = true
+# Settings → Assistant (provider, models, project context, timeout), read on every request.
+settings.workspace = true
+# Mentioned files are read through the Files module's `FileSystem` port.
+files.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+# `claude -p --output-format stream-json` and `codex exec --json` print JSON lines.
+serde_json.workspace = true
+specta = { workspace = true, features = ["derive"] }
+tauri.workspace = true
+# The `assist-progress` event for the UI.
+tauri-specta = { workspace = true, features = ["derive"] }
+tracing.workspace = true
+# The CLI runs as a `ProcessGroupChild` (killed with its whole group when cancelled, timed out or
+# leaving helpers behind), found with `resolve_on_path` on the login-shell PATH.
+process.workspace = true
+
+[dev-dependencies]
+# The adapter tests check that a CLI and what it started are gone (`kill(pid, None)`).
+nix = { workspace = true, features = ["signal"] }
+# Scratch dirs, waiting and event subscriptions (shared test helpers).
+test-support.workspace = true
+
+[lints]
+workspace = true

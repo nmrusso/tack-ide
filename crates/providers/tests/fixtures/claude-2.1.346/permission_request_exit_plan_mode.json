@@ -1,0 +1,21 @@
+{
+  "session_id": "44dc88aa-7a0e-4fc5-9ce1-3fe1017ccb1c",
+  "transcript_path": "/home/user/.claude/projects/-tmp-spike-repo/44dc88aa-7a0e-4fc5-9ce1-3fe1017ccb1c.jsonl",
+  "cwd": "/tmp/spike/repo",
+  "scratchpad_dir": "/tmp/claude-1000/scratchpad",
+  "prompt_id": "6cd13533-b1a8-4f11-869a-8236d9c542db",
+  "permission_mode": "plan",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-sonnet-5-5",
+  "hook_event_name": "PermissionRequest",
+  "tool_name": "ExitPlanMode",
+  "tool_input": {
+    "plan": "# Plan: crear hello.txt vacío\n\n## Context\nSe pidió crear un archivo vacío `hello.txt` en el directorio de trabajo.\n\n## Plan\nEjecutar `touch hello.txt` en `/tmp/spike/repo`.\n\n## Verificación\n`ls -l hello.txt` debe mostrar un archivo de 0 bytes.\n",
+    "planFilePath": "/home/user/.claude/plans/plan-how-to-create-bubbly-gosling.md"
+  },
+  "context_window": {
+    "context_window_size": 200000
+  }
+}

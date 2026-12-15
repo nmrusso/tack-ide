@@ -1,0 +1,6 @@
+{
+  "description": "T91: the send-to-session use case gets its own file in sessions (its input blocker goes to sessions/domain/input); callers import `sendToSession`, `inputBlocker` and `InputTarget` from `@/sessions`.",
+  "moves": {
+    "sessions/components/sessionInput": "sessions/components/sendToSession"
+  }
+}

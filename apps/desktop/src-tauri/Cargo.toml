@@ -1,0 +1,93 @@
+[package]
+name = "tack-ide"
+description = "Tauri composition root: builds the shared kernel and every module, registers managed state and commands, exports the TypeScript bindings."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+default-run = "tack-ide"
+
+[lib]
+# Distinct from the binary name (`tack-ide`) so lib and bin artifacts never collide.
+name = "tack_ide_lib"
+
+[build-dependencies]
+tauri-build = { workspace = true, features = [] }
+
+[dependencies]
+shared.workspace = true
+storage.workspace = true
+# The login-shell probe runs as a `BoundedCommand` (its whole group killed past its timeout).
+process.workspace = true
+# Every module, built and wired here.
+terminals.workspace = true
+providers.workspace = true
+projects.workspace = true
+sessions.workspace = true
+settings.workspace = true
+agents.workspace = true
+files.workspace = true
+changes.workspace = true
+language.workspace = true
+workflows.workspace = true
+inbox.workspace = true
+catalog.workspace = true
+reviews.workspace = true
+pulls.workspace = true
+assist.workspace = true
+resources.workspace = true
+runs.workspace = true
+tauri = { workspace = true, features = [] }
+tauri-plugin-dialog.workspace = true
+# Registered first: a second launch focuses this app's window and exits before touching the
+# database (`instance_lock` is the backstop).
+tauri-plugin-single-instance.workspace = true
+# External links open in the browser, http(s) only (`capabilities/default.json`).
+tauri-plugin-opener.workspace = true
+# OS notifications when a session needs the user (registered in `setup`).
+tauri-plugin-notification.workspace = true
+# In-app updates: registered only when the build carries the updater key and endpoint and the
+# app runs as an AppImage (`updater`).
+tauri-plugin-updater.workspace = true
+thiserror.workspace = true
+# The storage status view sent to the UI (`commands::get_storage_status`).
+serde.workspace = true
+# The login-shell environment cached in the data dir (`login_environment`).
+serde_json.workspace = true
+# `collect_commands!` expands to `specta::` paths.
+specta.workspace = true
+specta-typescript.workspace = true
+tauri-specta = { workspace = true, features = ["typescript"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tracing-appender.workspace = true
+dirs.workspace = true
+# Catches SIGTERM/SIGINT/SIGHUP (they skip `RunEvent::Exit`) to kill the PTYs before exiting.
+tokio = { workspace = true, features = ["signal", "macros", "rt"] }
+
+# Run preview: the preview's child webviews are WebKitGTK views. Their native snapshot
+# (`WebViewExt::snapshot` → cairo surface → PNG through gdk-pixbuf), back/forward state, URI and
+# title signals, and the key hook that hands app shortcuts back to the app (`preview_host`). The
+# versions are the ones wry already links (pinned to them in `Cargo.lock`); none is new to the
+# tree.
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "=3.1", features = ["v2_40"] }
+gdk = "0.19"
+gtk = "0.19"
+cairo-rs = "0.22"
+gdk-pixbuf = "0.22"
+
+[dev-dependencies]
+# Builds older migration sets (`Migrator`) in the storage status tests.
+sqlx.workspace = true
+tauri = { workspace = true, features = ["test"] }
+serde_json.workspace = true
+tokio = { workspace = true, features = ["signal", "macros", "rt", "time"] }
+# Scratch dirs, waiting, isolated git, migrated databases.
+test-support.workspace = true
+# `SyncTrackedWorktreesCommand`: the pull request tests sync where work is at a known point.
+pulls = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

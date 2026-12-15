@@ -1,0 +1,35 @@
+/* Syntax colors of the `tok-*` classes (`@lezer/highlight` classHighlighter): one scheme for the
+   code editor and the Markdown viewer's code blocks. Tuned for the dark app theme. */
+.tok-keyword,
+.tok-operatorKeyword,
+.tok-modifier { color: #c084fc; }
+.tok-controlKeyword { color: #c084fc; }
+.tok-string,
+.tok-string2,
+.tok-character,
+.tok-inserted { color: #86efac; }
+.tok-number,
+.tok-bool,
+.tok-atom,
+.tok-literal { color: #fdba74; }
+.tok-comment,
+.tok-meta { color: #737373; font-style: italic; }
+.tok-variableName.tok-definition,
+.tok-function { color: #93c5fd; }
+.tok-typeName,
+.tok-className,
+.tok-namespace { color: #fde047; }
+.tok-propertyName { color: #67e8f9; }
+.tok-tagName { color: #f87171; }
+.tok-attributeName { color: #fdba74; }
+.tok-regexp,
+.tok-escape { color: #f9a8d4; }
+.tok-heading { color: #93c5fd; font-weight: 600; }
+.tok-emphasis { font-style: italic; }
+.tok-strong { font-weight: 600; }
+.tok-link,
+.tok-url { color: #67e8f9; text-decoration: underline; }
+.tok-deleted,
+.tok-invalid { color: #f87171; }
+.tok-punctuation,
+.tok-operator { color: #d4d4d4; }

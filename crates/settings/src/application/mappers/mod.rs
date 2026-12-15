@@ -1,0 +1,10 @@
+pub(crate) mod app_settings_view;
+pub(crate) mod assistant_settings_view;
+pub(crate) mod cursor_style_view;
+pub(crate) mod default_worktree_mode_view;
+pub(crate) mod general_settings_view;
+pub(crate) mod language_server_command_view;
+pub(crate) mod settings_section_view;
+pub(crate) mod terminal_settings_view;
+pub(crate) mod terminal_theme_view;
+pub(crate) mod ui_language_view;

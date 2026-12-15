@@ -1,0 +1,145 @@
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use shared::{EventSubscription, SessionId};
+use terminals::wiring::TerminalHandlers;
+use terminals::{
+    StartTerminalCommand, TerminalExited, TerminalLaunch, TerminalOutput, WriteTerminalCommand,
+};
+use test_support::{ScratchDir, TIMEOUT, eventually_some, next_event, scratch_dir};
+
+pub const SESSION_ID: &str = "01890a5d-ac96-774b-bcce-b302099a8057";
+
+/// Everything the PTY printed, as text.
+#[derive(Default)]
+pub struct CollectedOutput {
+    bytes: Mutex<Vec<u8>>,
+}
+
+impl CollectedOutput {
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.bytes.lock().expect("lock")).into_owned()
+    }
+
+    /// Waits until the output satisfies `found`, returning what it extracted.
+    pub fn wait_for<T>(&self, mut found: impl FnMut(&str) -> Option<T>) -> T {
+        eventually_some(TIMEOUT, || found(&self.text()))
+            .unwrap_or_else(|| panic!("timed out; output so far:\n{}", self.text()))
+    }
+
+    /// Waits for an output line that is exactly `line` once the shell prompts (`$ `) that may
+    /// precede it are removed (input typed ahead makes the prompt and the output share a line).
+    pub fn wait_for_line(&self, line: &str) {
+        self.wait_for(|text| {
+            text.lines()
+                .any(|candidate| candidate.trim_end_matches('\r').trim_start_matches("$ ") == line)
+                .then_some(())
+        });
+    }
+}
+
+impl TerminalOutput for CollectedOutput {
+    fn send(&self, chunk: Vec<u8>) {
+        self.bytes.lock().expect("lock").extend(chunk);
+    }
+}
+
+pub struct Shell {
+    pub handlers: TerminalHandlers,
+    pub exits: EventSubscription<TerminalExited>,
+    pub output: Arc<CollectedOutput>,
+    pub id: String,
+    pub cwd: PathBuf,
+    /// Holds `cwd`, removed on drop.
+    _scratch: ScratchDir,
+}
+
+impl Shell {
+    pub fn spawn() -> Self {
+        let output = Arc::new(CollectedOutput::default());
+        let shell = Self::spawn_into(output.clone());
+        Self { output, ..shell }
+    }
+
+    /// A shell whose output goes to `sink` (`Shell::output` stays empty).
+    pub fn spawn_into(sink: Arc<dyn TerminalOutput>) -> Self {
+        let handlers = TerminalHandlers::with_shell("/bin/sh");
+        let exits = handlers.exits().subscribe();
+        let output = Arc::new(CollectedOutput::default());
+        let scratch = scratch_dir();
+        let cwd = scratch.path().to_path_buf();
+        let view = handlers
+            .start_terminal
+            .handle(
+                StartTerminalCommand {
+                    session_id: SessionId::parse(SESSION_ID).expect("uuid"),
+                    cwd: cwd.display().to_string(),
+                    cols: 80,
+                    rows: 24,
+                    launch: TerminalLaunch::DefaultShell,
+                },
+                sink,
+            )
+            .expect("shell spawned");
+        Self {
+            handlers,
+            exits,
+            output,
+            id: view.id,
+            cwd,
+            _scratch: scratch,
+        }
+    }
+
+    pub fn write(&self, data: &str) {
+        self.handlers
+            .write_terminal
+            .handle(WriteTerminalCommand {
+                terminal_id: self.id.clone(),
+                data: data.to_owned(),
+            })
+            .expect("input written");
+    }
+
+    pub fn type_line(&self, line: &str) {
+        self.write(&format!("{line}\r"));
+    }
+
+    /// Starts `sleep 300` in the background and returns (shell pid, job pid).
+    pub fn start_background_job(&self) -> (u32, u32) {
+        self.type_line("sleep 300 &");
+        self.type_line("echo PIDS $$ $!");
+        self.output.wait_for(|text| {
+            text.lines().find_map(|line| {
+                let (_, pids) = line.split_once("PIDS ")?;
+                let mut words = pids.split_whitespace();
+                let shell_pid = words.next()?.parse::<u32>().ok()?;
+                let job_pid = words.next()?.parse::<u32>().ok()?;
+                Some((shell_pid, job_pid))
+            })
+        })
+    }
+
+    pub fn next_exit(&mut self) -> TerminalExited {
+        next_event(&mut self.exits, TIMEOUT).expect("no exit within the timeout")
+    }
+}
+
+/// Whether `pid` is a live process (not gone, not a zombie waiting to be reaped).
+pub fn is_alive(pid: u32) -> bool {
+    let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+        return false;
+    };
+    let state = stat
+        .rsplit_once(')')
+        .and_then(|(_, rest)| rest.split_whitespace().next());
+    !matches!(state, Some("Z" | "X") | None)
+}
+
+/// The process group of `pid` (`/proc/<pid>/stat`, the field after state and ppid).
+pub fn process_group(pid: u32) -> Option<u32> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let (_, fields) = stat.rsplit_once(')')?;
+    fields.split_whitespace().nth(2)?.parse().ok()
+}

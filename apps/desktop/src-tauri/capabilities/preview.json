@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "preview",
+  "description": "The previews (child webviews showing a run's page): only the preview webviews, only on loopback dev servers, only the picker's `pick` command (`plugin:preview|pick`). They get no app command (the invoke handler refuses their label, whatever URL a request carries: `webview_authority.rs`), no event and no other plugin.",
+  "webviews": ["preview-*"],
+  "remote": {
+    "urls": [
+      "http://localhost:*",
+      "http://127.0.0.1:*",
+      "https://localhost:*",
+      "https://127.0.0.1:*"
+    ]
+  },
+  "permissions": ["preview:allow-pick"]
+}

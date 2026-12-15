@@ -1,0 +1,9 @@
+pub(crate) mod assist_cancellation;
+pub(crate) mod assist_outcome;
+pub(crate) mod assist_request;
+pub(crate) mod assist_target;
+pub(crate) mod assistant_defaults;
+pub(crate) mod code_selection;
+pub(crate) mod follow_up;
+pub(crate) mod mentioned_file;
+pub(crate) mod output_markers;

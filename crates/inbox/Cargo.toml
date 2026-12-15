@@ -1,0 +1,45 @@
+[package]
+name = "inbox"
+description = "Inbox module: everything waiting for the user — permission requests, questions and plan approvals of every session and subagent — answerable from the app."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+# Requests arrive as the Provider module's activity (`PermissionRequest` hooks) and are answered
+# through its `HookDecisions` port.
+providers.workspace = true
+# A session's status (Codex waiting) and its closing (Session module's contract).
+sessions.workspace = true
+# What a requesting subagent was asked to do (Agents module's `ListSessionAgents`).
+agents.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+# Tool inputs and permission suggestions are JSON.
+serde_json.workspace = true
+specta = { workspace = true, features = ["derive"] }
+tauri.workspace = true
+tauri-specta = { workspace = true, features = ["derive"] }
+tracing.workspace = true
+
+[features]
+# Test defaults of the ports (`InboxPorts::with_defaults`) and the commands only the module's own
+# event handlers send, for this module's tests. Enabled only from `[dev-dependencies]`, never in
+# the app.
+test-support = []
+
+[dev-dependencies]
+# This crate's own tests use the test defaults of its ports and its internal commands.
+inbox = { path = ".", features = ["test-support"] }
+# Scratch dirs, waiting, isolated git, migrated databases (shared test helpers).
+test-support.workspace = true
+# `SessionClosed` names its project.
+projects.workspace = true
+# Subscribers run on a Tokio runtime (the app's is Tauri's); tests build their own.
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "sync"] }
+
+[lints]
+workspace = true

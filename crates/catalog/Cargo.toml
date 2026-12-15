@@ -1,0 +1,37 @@
+[package]
+name = "catalog"
+description = "Catalog module: the skills, slash commands, agent definitions and Codex prompts a session can use (project, user, plugins, Codex), read from disk and followed live."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+# Catalog folders are followed through the Files module's contract (`FileWatcher::watch_entries`).
+files.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+# Claude Code's plugin metadata (`installed_plugins.json`, `enabledPlugins` in settings) is JSON.
+serde_json.workspace = true
+specta = { workspace = true, features = ["derive"] }
+tauri.workspace = true
+tauri-specta = { workspace = true, features = ["derive"] }
+tracing.workspace = true
+# The user's home (where `~/.claude` and `~/.codex` are) in `wiring`.
+dirs.workspace = true
+
+[features]
+# Test seams (the command error re-exports) for this module's tests. Enabled only from
+# `[dev-dependencies]`, never in the app.
+test-support = []
+
+[dev-dependencies]
+# This crate's own tests use its test seams.
+catalog = { path = ".", features = ["test-support"] }
+# Scratch dirs and event waits (shared test helpers).
+test-support.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,43 @@
+[package]
+name = "language"
+description = "Language module: starts language servers (LSP) per (root, server) on demand and bridges their JSON-RPC messages to the editor."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+# The LSP idle grace and the language → server overrides are the Settings module's
+# (`GetSettings` contract).
+settings.workspace = true
+# `ProjectTrustChanged`: a project's trust taken back stops its servers that run workspace code.
+projects.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+# The handshake observes `initialize` / `initialized` (TECHNICAL.md §3.5 Language).
+serde_json.workspace = true
+specta = { workspace = true, features = ["derive"] }
+tauri.workspace = true
+tracing.workspace = true
+# Servers run as `ProcessGroupChild`ren: ended with their whole group (they start helpers,
+# e.g. tsserver).
+process.workspace = true
+
+[features]
+# Test seams for this module's tests: servers found on a given search path, faked preferences
+# and the unused-server job's `StopUnusedLanguageServersCommand`. Enabled only from
+# `[dev-dependencies]`, never in the app.
+test-support = []
+
+[dev-dependencies]
+# This crate's own tests use its test seams.
+language = { path = ".", features = ["test-support"] }
+serde_json.workspace = true
+test-support.workspace = true
+# The trust event handler runs on an async runtime.
+tokio = { workspace = true, features = ["rt", "macros"] }
+
+[lints]
+workspace = true

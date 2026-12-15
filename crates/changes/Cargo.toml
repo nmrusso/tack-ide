@@ -1,0 +1,41 @@
+[package]
+name = "changes"
+description = "Changes module: what changed in a git working directory (uncommitted and on the branch vs its base), across all worktrees of the repo, and the files to diff."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+specta = { workspace = true, features = ["derive"] }
+tauri.workspace = true
+tauri-specta = { workspace = true, features = ["derive"] }
+tracing.workspace = true
+# `git` calls bounded in time, each in its own process group (killed whole past the timeout).
+process.workspace = true
+# Follows a shown worktree's index, `HEAD` and refs (TECHNICAL.md §2: `notify` is the watcher).
+notify.workspace = true
+# Opens a worktree's `.git` file without waiting on a FIFO or following a link.
+rustix.workspace = true
+# A shown worktree's files changing (`FilesChanged`, the Files module's contract) refreshes it.
+files.workspace = true
+
+[features]
+# Fakes of the ports (`FakeGit`, `FakeGitStateWatcher`) for this module's tests and the tests of
+# the modules using its contract; a short-debounce git state watcher and the `FilesChanged`
+# handler's `NoteWorkingTreeChangeCommand` for this module's tests. Enabled only from
+# `[dev-dependencies]`, never in the app.
+test-support = []
+
+[dev-dependencies]
+# This crate's own tests use its port fakes.
+changes = { path = ".", features = ["test-support"] }
+serde_json.workspace = true
+test-support.workspace = true
+
+[lints]
+workspace = true

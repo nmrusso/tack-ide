@@ -1,0 +1,49 @@
+[package]
+name = "projects"
+description = "Project module: the root folders the user opens; sessions belong to a project and start at its root."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+specta = { workspace = true, features = ["derive"] }
+# `specta_typescript::Number`: timestamps (i64 milliseconds) typed as a plain TS `number`.
+specta-typescript.workspace = true
+tauri.workspace = true
+# `project-worktrees-changed`, a typed Tauri event (presentation gateway).
+tauri-specta = { workspace = true, features = ["derive"] }
+# A project's worktrees are listed and created through the Changes module's git port (its
+# `Git` contract): one git runner and one `git worktree list` parser in the app.
+changes.workspace = true
+# New projects take their default worktree mode from Settings (its `GetSettings` contract).
+settings.workspace = true
+# Follows `<git-common-dir>/worktrees` (TECHNICAL.md §2: `notify` is the watcher).
+notify.workspace = true
+tracing.workspace = true
+# `SqliteProjectRepository` (infrastructure) and the pool `wiring` takes.
+storage.workspace = true
+sqlx.workspace = true
+
+[features]
+# Test seams for this module's tests: projects kept in memory (`ProjectStore::in_memory`), faked
+# new-project defaults and a short-debounce worktree watcher. Enabled only from
+# `[dev-dependencies]`, never in the app.
+test-support = []
+
+[dev-dependencies]
+# This crate's own tests use its test seams.
+projects = { path = ".", features = ["test-support"] }
+# Scratch dirs, waiting, isolated git, migrated databases (shared test helpers).
+test-support.workspace = true
+serde_json.workspace = true
+# Runs an older app's startup and a failed startup in the infrastructure tests; the event
+# handlers run on a single-threaded runtime in the presentation tests.
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "sync"] }
+
+[lints]
+workspace = true

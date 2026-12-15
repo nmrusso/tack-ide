@@ -1,0 +1,58 @@
+[package]
+name = "sessions"
+description = "Session module (core): named agent sessions (Claude, Codex) of a project, each running its provider CLI in its own terminal."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+# Contracts of the modules a session is made of: its project, its provider, its terminal.
+projects.workspace = true
+providers.workspace = true
+terminals.workspace = true
+# `session_location`'s branch: the Changes module's git reader (its `Git` contract).
+changes.workspace = true
+# The last launch options per project and provider are remembered in the Settings module.
+settings.workspace = true
+# Launch options and launch failures are saved as JSON in `sessions`.
+serde_json.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+specta = { workspace = true, features = ["derive"] }
+# `RestorableSessionView::last_active_at` is a plain TS `number`.
+specta-typescript.workspace = true
+tauri.workspace = true
+tauri-specta = { workspace = true, features = ["derive"] }
+# OS notifications when a session needs the user; clicks come back as actions.
+tauri-plugin-notification.workspace = true
+tracing.workspace = true
+# Claude session ids are UUIDs chosen by the app (`--session-id`).
+uuid = { workspace = true, features = ["v4", "std"] }
+# `SqliteSessionRepository` (infrastructure) and the pool `wiring` takes.
+storage.workspace = true
+sqlx.workspace = true
+
+[features]
+# Test seams for this module's tests: sessions in memory with test defaults for the ports
+# (`SessionPorts::in_memory`, which remembers launch options in an in-memory Settings module),
+# activity from any feed, attention through any notifier.
+# Enabled only from `[dev-dependencies]`, never in the app.
+test-support = []
+
+[dev-dependencies]
+# This crate's own tests use its test seams, and real terminals with a given shell.
+sessions = { path = ".", features = ["test-support"] }
+terminals = { workspace = true, features = ["test-support"] }
+# Scratch dirs, waiting, isolated git, migrated databases (shared test helpers).
+test-support.workspace = true
+# A current-thread runtime with named blocking threads: where the event handlers run
+# (`tests/presentation`); the commands run on Tauri's mock runtime, their log captured.
+tokio = { workspace = true, features = ["rt", "time"] }
+tauri = { workspace = true, features = ["test"] }
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

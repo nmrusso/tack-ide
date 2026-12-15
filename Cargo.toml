@@ -1,0 +1,149 @@
+[workspace]
+resolver = "3"
+# `crates/*` picks up the kernel, the arch-tests gate and every module crate.
+# `apps/desktop/src-tauri` is the Tauri composition root (listed explicitly: Cargo rejects a
+# member glob that matches nothing). `apps/tack-hook` is the tiny program Claude hooks run
+# (an executable, not a layered module, so it lives under `apps/`).
+# `crates/arch-tests/fixtures/**` are plain source trees (no Cargo.toml), so Cargo never builds them.
+members = ["crates/*", "apps/desktop/src-tauri", "apps/tack-hook"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+# Kernel, shared infrastructure and test helpers.
+shared = { path = "crates/shared" }
+storage = { path = "crates/storage" }
+process = { path = "crates/process" }
+# Dev-only helpers for tests (`[dev-dependencies]` only).
+test-support = { path = "crates/test-support" }
+# Modules (one crate each).
+terminals = { path = "crates/terminals" }
+providers = { path = "crates/providers" }
+projects = { path = "crates/projects" }
+sessions = { path = "crates/sessions" }
+settings = { path = "crates/settings" }
+agents = { path = "crates/agents" }
+files = { path = "crates/files" }
+changes = { path = "crates/changes" }
+language = { path = "crates/language" }
+workflows = { path = "crates/workflows" }
+catalog = { path = "crates/catalog" }
+inbox = { path = "crates/inbox" }
+reviews = { path = "crates/reviews" }
+pulls = { path = "crates/pulls" }
+assist = { path = "crates/assist" }
+resources = { path = "crates/resources" }
+runs = { path = "crates/runs" }
+# Errors, async runtime and ids.
+thiserror = "2"
+tokio = { version = "1", default-features = false }
+uuid = { version = "1", default-features = false }
+# Scratch dirs in tests (through `test-support`).
+tempfile = "3"
+# Source parsing for the architecture tests.
+syn = { version = "2", default-features = false }
+proc-macro2 = { version = "1", default-features = false }
+# Presentation (Tauri commands) and the Rust ↔ TS contract.
+# `unstable`: child webviews in the main window (`Window::add_child`, the run preview) and
+# `Manager::get_window` / `windows`, which a window with child webviews needs (its
+# `get_webview_window` is `None` while a child exists). Pinned by the lockfile: re-check the
+# preview on every Tauri upgrade.
+tauri = { version = "2.13", features = ["unstable"] }
+tauri-build = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+specta = "=2.0.0-rc.29"
+specta-typescript = "=0.0.16"
+tauri-specta = "=2.0.0-rc.30"
+# Native folder picker (Project module: "Open folder…"); the UI calls it through `@tauri-apps/plugin-dialog`.
+tauri-plugin-dialog = "2.9"
+# A second launch focuses the running app instead of opening the same database twice.
+tauri-plugin-single-instance = "2.5"
+# Opens http(s) links (the UI's `openUrl`) in the user's browser; its capability allows nothing else.
+tauri-plugin-opener = "2.7"
+# In-app updates (AppImage only, and only in builds that carry the updater public key and endpoint).
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
+# OS notifications: sessions that need the user and silent subagents.
+tauri-plugin-notification = "2"
+# PTYs (Terminal module); `nix` signals each PTY's process session (same version portable-pty uses).
+portable-pty = "0.9"
+nix = { version = "0.28", default-features = false }
+# Logs.
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
+dirs = "7"
+# SQLite (storage kernel + `Sqlite*Repository` adapters). Runtime-checked queries only (no
+# compile-time `query!`), so building never needs a database; `migrate!` embeds `migrations/`.
+sqlx = { version = "0.9", default-features = false, features = ["sqlite-bundled", "runtime-tokio", "migrate", "macros"] }
+# Filesystem watcher (inotify on Linux): live tail of subagent transcripts (Agents module), the
+# Files module's watcher and the Workflows module's artifact watcher.
+notify = "9"
+# Files module: directory listing and search that honor `.gitignore`.
+ignore = "0.4"
+# Files module: delete to the system trash (freedesktop on Linux), never `rm`.
+trash = { version = "5", default-features = false, features = ["freedesktop"] }
+# Files module: file operations relative to open folders (`openat` and friends), so a folder swapped
+# for a symlink meanwhile is never followed; a safe API, `unsafe_code` is forbidden.
+rustix = { version = "1", features = ["fs"] }
+# Workflows module: profile TOML, branch → ticket regex, artifact globs.
+toml = "1"
+regex = "1"
+globset = "0.4"
+
+# Debug builds keep file/line info for backtraces but skip full debuginfo (smaller, faster builds).
+[profile.dev]
+debug = "line-tables-only"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+unused_qualifications = "warn"
+
+# The gate runs clippy with `-D warnings`, so every `warn` below fails it. `#[allow]` needs a
+# reason; prefer `#[expect(lint, reason = "..")]` so a stale suppression is reported.
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+allow_attributes_without_reason = "warn"
+# Panics in production code (tests may use them: see clippy.toml).
+unwrap_used = "deny"
+expect_used = "warn"
+panic = "warn"
+# Locks and async.
+significant_drop_in_scrutinee = "warn"
+unused_async = "warn"
+# Casts and numbers (`cast_precision_loss` is left off: epoch-ms to f64 lives in one place).
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_possible_wrap = "warn"
+float_cmp = "warn"
+unchecked_time_subtraction = "warn"
+# Idioms and needless work.
+redundant_clone = "warn"
+unnecessary_wraps = "warn"
+needless_for_each = "warn"
+redundant_closure_for_method_calls = "warn"
+manual_let_else = "warn"
+semicolon_if_nothing_returned = "warn"
+map_unwrap_or = "warn"
+or_fun_call = "warn"
+default_trait_access = "warn"
+equatable_if_let = "warn"
+use_self = "warn"
+match_same_arms = "warn"
+needless_collect = "warn"
+format_push_string = "warn"
+case_sensitive_file_extension_comparisons = "warn"
+unused_self = "warn"
+ignored_unit_patterns = "warn"
+needless_pass_by_ref_mut = "warn"
+large_stack_frames = "warn"
+too_many_lines = "warn"

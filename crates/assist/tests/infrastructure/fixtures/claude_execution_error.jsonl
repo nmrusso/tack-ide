@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","cwd":"@CWD@","session_id":"s5","tools":["Read","Grep","Glob"],"model":"claude-haiku-4-5","permissionMode":"dontAsk"}
+{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":1,"session_id":"s5","errors":["The model stopped unexpectedly"]}

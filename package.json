@@ -1,0 +1,13 @@
+{
+  "name": "tack-ide",
+  "private": true,
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev": "pnpm -C apps/desktop tauri dev",
+    "desktop-entry": "sh apps/desktop/scripts/dev-desktop-entry.sh",
+    "icons": "sh apps/desktop/scripts/render-icons.sh",
+    "bindings": "TACK_UPDATE_BINDINGS=1 cargo test -p tack-ide --test app bindings::",
+    "gate": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && pnpm -C apps/desktop/ui tsc && pnpm -C apps/desktop/ui lint && pnpm -C apps/desktop/ui test",
+    "capture": "pnpm -C apps/desktop/ui capture"
+  }
+}

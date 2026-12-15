@@ -1,0 +1,89 @@
+//! What `pnpm dev`, `tauri dev` and `cargo run` leave in the app's environment does not reach the
+//! programs the app starts.
+
+use std::path::Path;
+
+use tack_ide_lib::launcher_traces::without_launcher_traces;
+
+const APP_DIR: &str = "/work/app/target/debug";
+
+fn cleaned(variables: &[(&str, &str)]) -> Vec<(String, String)> {
+    without_launcher_traces(
+        variables
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect(),
+        Some(Path::new(APP_DIR)),
+    )
+}
+
+fn owned(variables: &[(&str, &str)]) -> Vec<(String, String)> {
+    variables
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect()
+}
+
+#[test]
+fn a_package_script_leaves_nothing_of_its_run() {
+    let variables = cleaned(&[
+        ("HOME", "/home/dev"),
+        ("npm_lifecycle_event", "dev"),
+        ("npm_config_prefix", "/work/app"),
+        ("npm_config_dir", "/work/app"),
+        ("pnpm_config_verify_deps_before_run", "false"),
+        ("INIT_CWD", "/work/app"),
+        ("NODE", "/opt/node/bin/node"),
+        ("NODE_PATH", "/work/app/node_modules/.pnpm/node_modules"),
+        (
+            "PATH",
+            "/work/app/node_modules/.bin:/opt/pnpm/dist/node-gyp-bin:/opt/node/bin:/usr/bin",
+        ),
+    ]);
+
+    assert_eq!(
+        variables,
+        owned(&[("HOME", "/home/dev"), ("PATH", "/opt/node/bin:/usr/bin")])
+    );
+}
+
+#[test]
+fn cargo_and_tauri_leave_nothing_of_their_run() {
+    let variables = cleaned(&[
+        ("CARGO", "/opt/rust/bin/cargo"),
+        ("CARGO_HOME", "/home/dev/.cargo"),
+        ("CARGO_MANIFEST_DIR", "/work/app"),
+        ("CARGO_PKG_NAME", "app"),
+        ("TAURI_CLI_VERBOSITY", "0"),
+        ("TAURI_SIGNING_PRIVATE_KEY_PATH", "/home/dev/key"),
+        ("OUT_DIR", "/work/app/target/debug/build/x/out"),
+        (
+            "LD_LIBRARY_PATH",
+            "/work/app/target/debug/deps:/usr/lib/rustlib/x86_64/lib:/opt/cuda/lib",
+        ),
+        ("GST_PLUGIN_PATH", "/home/dev/.cache/tauri/gstreamer-1.0"),
+    ]);
+
+    assert_eq!(
+        variables,
+        owned(&[
+            ("CARGO_HOME", "/home/dev/.cargo"),
+            ("TAURI_SIGNING_PRIVATE_KEY_PATH", "/home/dev/key"),
+            ("LD_LIBRARY_PATH", "/opt/cuda/lib"),
+        ])
+    );
+}
+
+#[test]
+fn an_app_started_by_the_user_keeps_everything() {
+    let variables = [
+        ("npm_config_registry", "https://registry.example.com"),
+        ("NODE_PATH", "/opt/node_modules"),
+        ("NODE", "/opt/node"),
+        ("OUT_DIR", "/tmp/out"),
+        ("LD_LIBRARY_PATH", "/opt/cuda/lib"),
+        ("PATH", "/work/node_modules/.bin:/usr/bin"),
+    ];
+
+    assert_eq!(cleaned(&variables), owned(&variables));
+}

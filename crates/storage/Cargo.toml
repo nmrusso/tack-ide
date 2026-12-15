@@ -1,0 +1,24 @@
+[package]
+name = "storage"
+description = "Storage kernel: the SQLite database file, its embedded migrations and the startup sequence (backup, migrate, downgrade guard). Not a layered module."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sqlx = { workspace = true }
+thiserror.workspace = true
+tracing.workspace = true
+dirs.workspace = true
+# `block_on_storage`: the runtime synchronous repositories run their queries on.
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time"] }
+
+[dev-dependencies]
+sqlx = { workspace = true }
+test-support.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+
+[lints]
+workspace = true

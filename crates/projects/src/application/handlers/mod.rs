@@ -1,0 +1,13 @@
+pub(crate) mod close_project_handler;
+pub(crate) mod create_project_worktree_handler;
+pub(crate) mod find_containing_worktree_handler;
+pub(crate) mod get_folder_trust_handler;
+pub(crate) mod known_project_worktrees_handler;
+pub(crate) mod list_open_projects_handler;
+pub(crate) mod list_project_worktrees_handler;
+pub(crate) mod list_recent_projects_handler;
+pub(crate) mod open_project_handler;
+pub(crate) mod set_project_trust_handler;
+pub(crate) mod sync_worktree_watches_handler;
+pub(crate) mod unwatch_all_worktrees_handler;
+pub(crate) mod update_project_settings_handler;

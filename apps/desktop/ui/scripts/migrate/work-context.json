@@ -1,0 +1,12 @@
+{
+  "description": "T90: the work context (computation, selector, location origin) and the project settings dialog leave sessions and projects for the workbench; WorktreeLabel goes to projects and ProviderIcon to providers. Callers then take the context as a prop or through the projects port.",
+  "moves": {
+    "sessions/store/activeContext": "workbench/store/activeContext",
+    "sessions/store/activeContext.test": "workbench/store/activeContext.test",
+    "sessions/components/WorkContextSelector": "workbench/components/WorkContextSelector",
+    "sessions/components/locationOrigin": "workbench/components/locationOrigin",
+    "projects/components/ProjectSettingsDialog": "workbench/components/ProjectSettingsDialog",
+    "sessions/components/WorktreeLabel": "projects/components/WorktreeLabel",
+    "sessions/components/ProviderIcon": "providers/components/ProviderIcon"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "description": "T83: the composition root moves into src/app/ (App, main and the tests that render or wire the whole app); the stylesheet test moves next to it and shared/layout is gone.",
+  "moves": {
+    "App": "app/App",
+    "main": "app/main",
+    "App.test": "app/App.test",
+    "app.render.test": "app/app.render.test",
+    "integration.test": "app/integration.test",
+    "worktrees.test": "app/worktrees.test",
+    "rightPanelDock.test": "app/rightPanelDock.test",
+    "errorKinds.test": "app/errorKinds.test",
+    "featureEvents.test": "app/featureEvents.test",
+    "shared/layout/appStyles.test": "app/appStyles.test"
+  }
+}

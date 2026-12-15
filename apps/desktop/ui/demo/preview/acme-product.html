@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stoneware Coffee Mug · Acme Shop</title>
+    <!-- A page of the demo's invented sample project, shown in the run preview. -->
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1c1917; background: #faf7f2; }
+      header { display: flex; align-items: center; justify-content: space-between; padding: 14px 32px; background: #fff; border-bottom: 1px solid #ece6dc; }
+      .logo { font-weight: 800; letter-spacing: -0.02em; font-size: 20px; }
+      .logo span { color: #c2410c; }
+      nav a { margin-left: 22px; color: #57534e; text-decoration: none; font-size: 14px; }
+      .cart { background: #1c1917; color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; margin-left: 22px; }
+      main { max-width: 1040px; margin: 0 auto; padding: 24px 32px 48px; }
+      .crumbs { font-size: 13px; color: #78716c; margin-bottom: 18px; }
+      .crumbs a { color: #78716c; }
+      .product { display: grid; grid-template-columns: 1.1fr 1fr; gap: 40px; align-items: start; }
+      .gallery { background: linear-gradient(160deg, #f3ece1, #e7dccb); border-radius: 18px; aspect-ratio: 1 / 1; display: grid; place-items: center; }
+      .info h1 { font-size: 32px; line-height: 1.15; margin: 4px 0 8px; letter-spacing: -0.02em; }
+      .rating { color: #b45309; font-size: 14px; }
+      .rating span { color: #78716c; margin-left: 6px; }
+      .price { font-size: 26px; font-weight: 700; margin: 14px 0 4px; }
+      .stock { display: inline-block; font-size: 12px; font-weight: 600; color: #166534; background: #dcfce7; border-radius: 999px; padding: 2px 10px; }
+      .desc { color: #44403c; margin: 16px 0; }
+      .swatches { display: flex; gap: 10px; margin: 8px 0 18px; }
+      .swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #d6d3d1; }
+      .swatch.on { box-shadow: 0 0 0 2px #1c1917; }
+      .buy { display: flex; gap: 12px; align-items: center; }
+      .qty { display: flex; align-items: center; border: 1px solid #d6d3d1; border-radius: 10px; background: #fff; }
+      .qty button { border: 0; background: none; width: 36px; height: 44px; font-size: 18px; color: #57534e; }
+      .qty span { width: 28px; text-align: center; font-weight: 600; }
+      .add-to-cart { flex: 1; height: 46px; border: 0; border-radius: 10px; background: #c2410c; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+      .perks { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 6px; font-size: 13px; color: #57534e; }
+      .related { margin-top: 44px; }
+      .related h2 { font-size: 18px; margin: 0 0 14px; }
+      .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+      .card { background: #fff; border: 1px solid #ece6dc; border-radius: 14px; padding: 12px; font-size: 13px; }
+      .card .thumb { height: 86px; border-radius: 10px; margin-bottom: 8px; }
+      .card b { display: block; }
+    </style>
+  </head>
+  <body>
+    <header data-source="src/app.tsx:12:5">
+      <div class="logo">acme<span>.</span>shop</div>
+      <nav><a href="#">Mugs</a><a href="#">Plates</a><a href="#">Bowls</a><a href="#">Gifts</a><span class="cart">Cart · 2</span></nav>
+    </header>
+    <main>
+      <div class="crumbs" data-source="src/products/ProductPage.tsx:9:7"><a href="#">Home</a> / <a href="#">Mugs</a> / Stoneware Coffee Mug</div>
+      <article class="product">
+        <div class="gallery" data-source="src/products/ProductPage.tsx:11:7">
+          <svg width="62%" viewBox="0 0 200 180" aria-label="Stoneware mug">
+            <ellipse cx="92" cy="160" rx="70" ry="10" fill="#d6c7b0" />
+            <path d="M30 40 h124 v84 a26 26 0 0 1 -26 26 h-72 a26 26 0 0 1 -26 -26 z" fill="#3f5a6b" />
+            <path d="M30 40 h124 v18 h-124 z" fill="#e8dfd0" />
+            <path d="M154 64 c34 0 34 52 0 52" fill="none" stroke="#3f5a6b" stroke-width="12" />
+            <ellipse cx="92" cy="40" rx="62" ry="8" fill="#2c4250" />
+          </svg>
+        </div>
+        <div class="info">
+          <div class="rating" data-source="src/products/Rating.tsx:6:5">★★★★★<span>4.8 · 126 reviews</span></div>
+          <h1 data-source="src/products/ProductPage.tsx:12:7">Stoneware Coffee Mug</h1>
+          <div class="price" data-source="src/products/ProductPage.tsx:13:7">$18.00</div>
+          <span class="stock">In stock</span>
+          <p class="desc" data-source="src/products/ProductPage.tsx:14:7">Hand-glazed stoneware, 350 ml. Dishwasher and microwave safe. Each glaze is a little different.</p>
+          <div class="swatches" data-source="src/products/Swatches.tsx:8:5">
+            <span class="swatch on" style="background:#3f5a6b"></span>
+            <span class="swatch" style="background:#c2410c"></span>
+            <span class="swatch" style="background:#e8dfd0"></span>
+            <span class="swatch" style="background:#1c1917"></span>
+          </div>
+          <div class="buy">
+            <div class="qty" data-source="src/cart/QuantityInput.tsx:10:5"><button>−</button><span>1</span><button>+</button></div>
+            <button class="add-to-cart" data-source="src/products/ProductPage.tsx:15:7">Add to cart</button>
+          </div>
+          <ul class="perks">
+            <li>✓ Free shipping on orders over $50</li>
+            <li>✓ 30-day returns</li>
+          </ul>
+        </div>
+      </article>
+      <section class="related" data-source="src/products/Related.tsx:7:5">
+        <h2>You may also like</h2>
+        <div class="cards">
+          <div class="card"><div class="thumb" style="background:#e7dccb"></div><b>Espresso Cup</b>$12.00</div>
+          <div class="card"><div class="thumb" style="background:#d9e2e7"></div><b>Breakfast Bowl</b>$22.00</div>
+          <div class="card"><div class="thumb" style="background:#efe3d3"></div><b>Side Plate</b>$16.00</div>
+          <div class="card"><div class="thumb" style="background:#e5e1da"></div><b>Pour-over Set</b>$48.00</div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

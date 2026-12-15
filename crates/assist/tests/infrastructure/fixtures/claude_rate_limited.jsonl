@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","cwd":"@CWD@","session_id":"s4","tools":["Read","Grep","Glob"],"model":"claude-haiku-4-5","permissionMode":"dontAsk"}
+{"type":"result","subtype":"success","is_error":true,"duration_ms":90,"num_turns":1,"result":"You've hit your limit · resets 5pm","session_id":"s4","total_cost_usd":0}

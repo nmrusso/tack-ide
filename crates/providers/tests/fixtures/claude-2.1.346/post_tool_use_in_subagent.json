@@ -1,0 +1,31 @@
+{
+  "session_id": "3f1c2a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
+  "transcript_path": "/home/user/.claude/projects/-tmp-spike-repo/3f1c2a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b.jsonl",
+  "cwd": "/tmp/spike/repo",
+  "prompt_id": "f6ecde7d-dcc8-4b87-9d93-3cbadf0c45ea",
+  "permission_mode": "bypassPermissions",
+  "agent_id": "a4a24bec287c0acb5",
+  "agent_type": "general-purpose",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "shopt -s nullglob && files=(*.txt) && echo \"count=${#files[@]}\" && printf '%s\\n' \"${files[@]}\"",
+    "description": "Count top-level *.txt files in the working directory"
+  },
+  "tool_response": {
+    "stdout": "count=2\na.txt\nb.txt",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_01K6LdzbpLbq2ziFBYLcrvVK",
+  "duration_ms": 39
+}

@@ -1,0 +1,45 @@
+[package]
+name = "workflows"
+description = "Workflows module (SDD): reads a per-project workflow profile and shows the ticket, task progress and documents the skills produce, live."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+# Files and git through the Files and Changes modules' contracts.
+files.workspace = true
+changes.workspace = true
+# The open projects (the app-stored profile is per project) through the Project module's contract.
+projects.workspace = true
+# `SqliteProjectWorkflowRepository` (infrastructure) and the pool `wiring` takes.
+storage.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+specta = { workspace = true, features = ["derive"] }
+tauri.workspace = true
+tauri-specta = { workspace = true, features = ["derive"] }
+# `specta_typescript::Number`: a feature folder's mtime (`u64` ms) typed as a plain TS `number`.
+specta-typescript.workspace = true
+tracing.workspace = true
+toml.workspace = true
+regex.workspace = true
+globset.workspace = true
+
+[features]
+# Test seams (the in-memory workflow store, the real adapters with no store and no projects)
+# for this module's tests. Enabled only from `[dev-dependencies]`, never in the app.
+test-support = []
+
+[dev-dependencies]
+# This crate's own tests use its test seams.
+workflows = { path = ".", features = ["test-support"] }
+serde_json.workspace = true
+# Scratch dirs, waiting, isolated git, migrated databases (shared test helpers).
+test-support.workspace = true
+
+[lints]
+workspace = true

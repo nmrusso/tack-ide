@@ -1,0 +1,10 @@
+pub(crate) mod find_session_project_query;
+pub(crate) mod find_session_provider_query;
+pub(crate) mod list_open_sessions_query;
+pub(crate) mod list_restorable_sessions_query;
+pub(crate) mod list_session_folders_query;
+pub(crate) mod list_session_processes_query;
+pub(crate) mod list_session_sets_query;
+pub(crate) mod next_waiting_session_query;
+pub(crate) mod session_location_query;
+pub(crate) mod suggest_session_name_query;

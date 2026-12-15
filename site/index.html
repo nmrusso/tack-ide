@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tack IDE: run every agent, lose track of none</title>
+    <meta name="description" content="Run every agent. Lose track of none. A Linux desktop app to run and supervise many Claude Code and Codex sessions side by side, each in a real terminal." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Tack IDE: run every agent, lose track of none" />
+    <meta property="og:description" content="A Linux desktop app to run and supervise many Claude Code and Codex sessions side by side, each in a real terminal." />
+    <meta property="og:site_name" content="Tack IDE" />
+    <meta property="og:url" content="https://nmrusso.github.io/tack-ide/" />
+    <meta property="og:image" content="https://nmrusso.github.io/tack-ide/media/hero.png" />
+    <link rel="canonical" href="https://nmrusso.github.io/tack-ide/" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="preload" as="image" href="media/hero-loop.webp" />
+    <script>
+      // Where "Download for Linux" points. While it starts with "#", the buttons show "Coming soon".
+      // Set it to the releases page (https://github.com/nmrusso/tack-ide/releases/latest) to go live.
+      const RELEASES_URL = "#download";
+      document.documentElement.classList.add("js");
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <nav class="topbar" aria-label="Main">
+      <a class="brand" href="#top"><svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="116" fill="#17181b"/><path d="M168 96 L356 236 L168 322 L236 224 Z" fill="#f59a3c"/><path d="M112 360 H400 L360 416 H152 Z" fill="#f6f1ea"/></svg> Tack IDE</a>
+      <ul>
+        <li><a href="#tour">Tour</a></li>
+        <li><a href="#how">How it works</a></li>
+        <li><a href="#keys">Keyboard</a></li>
+        <li><a href="#faq">FAQ</a></li>
+      </ul>
+      <a class="download small" data-download href="#download">Download</a>
+    </nav>
+
+    <header class="hero" id="top">
+      <p class="eyebrow">For Claude Code and Codex · Linux desktop app</p>
+      <h1>Run every agent.<br /><span class="accent">Lose track of none.</span></h1>
+      <p class="lede">
+        Every session gets a name, a real terminal and a live status. You always know which agent is
+        working, which one is waiting for you, and what each one changed.
+      </p>
+      <p class="actions">
+        <a class="download" data-download href="#download">Download for Linux</a>
+        <a class="secondary" href="#tour">Take the tour</a>
+      </p>
+      <p class="meta">Free and open source (Apache-2.0) · No account, no telemetry</p>
+
+      <figure class="window hero-window">
+        <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+        <video
+          class="hero-video"
+          data-autoplay
+          muted
+          loop
+          playsinline
+          controls
+          preload="auto"
+          poster="media/hero-loop.webp"
+          width="1920"
+          height="1200"
+          aria-label="Four agent sessions working side by side in a grid. One finishes, one asks a question, one asks permission to run the tests and one keeps waiting for its subagents, while the session list and the Inbox count update."
+        >
+          <source src="media/hero-loop.webm" type="video/webm" />
+          <source src="media/hero-loop.mp4" type="video/mp4" />
+        </video>
+        <figcaption>Four sessions of a sample project, live. Each status dot comes from the agent CLI itself.</figcaption>
+      </figure>
+    </header>
+
+    <main id="main">
+      <section class="facts" aria-label="At a glance">
+        <ul>
+          <li><strong>Your CLIs, unchanged</strong><span>The real <code>claude</code> and <code>codex</code> in embedded terminals, with your login, settings and skills.</span></li>
+          <li><strong>Status you can trust</strong><span>Working, waiting and idle come from the CLIs' own hooks, not from guessing at the screen.</span></li>
+          <li><strong>Local only</strong><span>No account, no server, no telemetry. State lives in a SQLite file in your home folder.</span></li>
+          <li><strong>Open source</strong><span>Free under the Apache License 2.0.</span></li>
+        </ul>
+      </section>
+
+      <section class="problem reveal">
+        <h2>A pile of terminal tabs is not a control room</h2>
+        <p class="section-lede">
+          Coding agents can work on several things at once. Keeping up with them is the hard part.
+        </p>
+        <ol class="questions">
+          <li>
+            <q>Which one is waiting for me?</q>
+            <p>Each session shows whether it is working, waiting or done, and the Inbox lists every question and permission request in one place.</p>
+          </li>
+          <li>
+            <q>What did it actually change?</q>
+            <p>The changes of the session you select are one click away, as a side-by-side diff you can comment on and send back.</p>
+          </li>
+          <li>
+            <q>Where was I?</q>
+            <p>Close the app and come back tomorrow: your sessions are offered again, and each resumes its conversation.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="how reveal" id="how">
+        <h2>How it works</h2>
+        <ol class="steps">
+          <li>
+            <span class="step-no" aria-hidden="true">1</span>
+            <h3>Open a project</h3>
+            <p>Any folder or git repository. Open several; each keeps its own sessions.</p>
+            <p class="keyhint"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></p>
+          </li>
+          <li>
+            <span class="step-no" aria-hidden="true">2</span>
+            <h3>Start sessions</h3>
+            <p>Pick Claude Code or Codex, give it a name, and type. Tick a box to give it its own worktree and branch.</p>
+            <p class="keyhint"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd></p>
+          </li>
+          <li>
+            <span class="step-no" aria-hidden="true">3</span>
+            <h3>Supervise and steer</h3>
+            <p>Watch them side by side, answer what they ask, review what they changed and send your comments back.</p>
+            <p class="keyhint"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd></p>
+          </li>
+        </ol>
+        <p class="how-note">
+          The app supervises your agents; it does not replace them with a chat window of its own. The files,
+          diffs and plans around each session are there to help you understand and steer it.
+        </p>
+      </section>
+
+      <section class="tour" id="tour" aria-labelledby="tour-title">
+        <h2 id="tour-title">A tour in eight moves</h2>
+        <div class="tour-body">
+          <div class="tour-steps">
+            <article class="tour-step" data-step>
+              <p class="tour-no">01</p>
+              <h3>Start a session in seconds</h3>
+              <p>Pick an agent and a name and press Enter. The session opens with its terminal already focused: click any session and type, with no separate attach step.</p>
+              <p class="note">It starts in the project folder, on whatever branch is checked out. A worktree is opt-in.</p>
+              <figure class="window tour-media">
+                <video muted loop playsinline controls preload="none" poster="media/new-session-dialog.webp" width="1600" height="1000" aria-label="Creating a session: the dialog, a name, Enter, and the first prompt typed into its terminal.">
+                  <source src="media/flow-new-session.webm" type="video/webm" />
+                  <source src="media/flow-new-session.mp4" type="video/mp4" />
+                </video>
+              </figure>
+            </article>
+
+            <article class="tour-step" data-step>
+              <p class="tour-no">02</p>
+              <h3>Many agents, one view</h3>
+              <p>Drag sessions into a grid and watch them work. The subagents each session starts appear under it, so a stalled one does not go unnoticed for an hour.</p>
+              <figure class="window tour-media">
+                <video muted loop playsinline controls preload="none" poster="media/overview.webp" width="1600" height="1000" aria-label="Sessions dragged into a two by two grid; the Inbox opens; a click on a pane and a key let an agent go on.">
+                  <source src="media/flow-multi-agent.webm" type="video/webm" />
+                  <source src="media/flow-multi-agent.mp4" type="video/mp4" />
+                </video>
+              </figure>
+            </article>
+
+            <article class="tour-step" data-step>
+              <p class="tour-no">03</p>
+              <h3>Everything waiting for you, in one place</h3>
+              <p>Permission to run a command, a choice between options, a plan to approve: the Inbox gathers what every session and subagent is asking, and you answer without hunting for the right tab.</p>
+              <p class="note">Claude Code requests are answered in the Inbox; a waiting Codex session is opened so you answer in its terminal.</p>
+              <figure class="window tour-media">
+                <video muted loop playsinline controls preload="none" poster="media/inbox.webp" width="1280" height="800" aria-label="The Inbox lists a question from one session; an option is chosen and the answer is sent.">
+                  <source src="media/flow-inbox.webm" type="video/webm" />
+                  <source src="media/flow-inbox.mp4" type="video/mp4" />
+                </video>
+              </figure>
+            </article>
+
+            <article class="tour-step" data-step>
+              <p class="tour-no">04</p>
+              <h3>One worktree per agent, when you want it</h3>
+              <p>Two agents in one checkout get in each other's way. Give a session its own worktree and branch; the file tree, the changes and the status bar follow it, and files two agents both touch are flagged.</p>
+              <figure class="window tour-media">
+                <video muted loop playsinline controls preload="none" poster="media/all-worktrees.webp" width="1280" height="800" aria-label="A new session created with its own worktree; the status bar shows its branch.">
+                  <source src="media/flow-worktree-session.webm" type="video/webm" />
+                  <source src="media/flow-worktree-session.mp4" type="video/mp4" />
+                </video>
+              </figure>
+            </article>
+
+            <article class="tour-step" data-step>
+              <p class="tour-no">05</p>
+              <h3>Review the diff, send it back</h3>
+              <p>The diff is how you find out what an agent really did. Comment on the lines that need work and send every comment to the session as one review, typed into its prompt for you to submit.</p>
+              <figure class="window tour-media">
+                <video muted loop playsinline controls preload="none" poster="media/diff-comment.webp" width="1600" height="1000" aria-label="A changed file opened side by side; a comment written on a line and sent to the session as a review.">
+                  <source src="media/flow-diff-review.webm" type="video/webm" />
+                  <source src="media/flow-diff-review.mp4" type="video/mp4" />
+                </video>
+              </figure>
+            </article>
+
+            <article class="tour-step" data-step>
+              <p class="tour-no">06</p>
+              <h3>Point at the page</h3>
+              <p>"Make the button bigger" is vague; pointing at it is not. Run the dev server, open its preview, mark an element and say what should change. The agent gets the element's selector, its source file and a snapshot.</p>
+              <figure class="window tour-media">
+                <video muted loop playsinline controls preload="none" poster="media/preview-annotation.webp" width="1600" height="1000" aria-label="An element picked in the app's preview of a web page, with a note that goes to the session.">
+                  <source src="media/flow-preview-annotate.webm" type="video/webm" />
+                  <source src="media/flow-preview-annotate.mp4" type="video/mp4" />
+                </video>
+              </figure>
+            </article>
+
+            <article class="tour-step" data-step>
+              <p class="tour-no">07</p>
+              <h3>Close the app, keep your sessions</h3>
+              <p>Next time, the app offers the sessions you had open and each resumes its conversation. Save a project's sessions and layout as a named set to bring them back later.</p>
+              <p class="note">The conversation is resumed, not the process: nothing keeps running while the app is closed.</p>
+              <figure class="window tour-media">
+                <video muted loop playsinline controls preload="none" poster="media/restore-dialog.webp" width="1600" height="1000" aria-label="On start, the restore dialog lists the previous sessions; restoring brings them back with their output.">
+                  <source src="media/flow-restore.webm" type="video/webm" />
+                  <source src="media/flow-restore.mp4" type="video/mp4" />
+                </video>
+              </figure>
+            </article>
+
+            <article class="tour-step" data-step>
+              <p class="tour-no">08</p>
+              <h3>Get anywhere from the keyboard</h3>
+              <p>The palette finds any session, subagent, file, action or skill from a few letters. Every shortcut is on one sheet and can be changed.</p>
+              <figure class="window tour-media">
+                <video muted loop playsinline controls preload="none" poster="media/command-palette.webp" width="1280" height="800" aria-label="The command palette: a few letters find a session, then a file.">
+                  <source src="media/flow-palette.webm" type="video/webm" />
+                  <source src="media/flow-palette.mp4" type="video/mp4" />
+                </video>
+              </figure>
+            </article>
+          </div>
+          <div class="tour-stage" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <section class="keys reveal" id="keys">
+        <h2>Your hands stay on the keyboard</h2>
+        <p class="section-lede">
+          Every action has a shortcut, every shortcut can be rebound, and the keys your terminal needs
+          (<kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>D</kbd> and the rest) always reach the agent.
+        </p>
+        <ul class="keygrid">
+          <li><span class="combo"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>T</kbd></span>New session</li>
+          <li><span class="combo"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>J</kbd></span>Next session waiting for you</li>
+          <li><span class="combo"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>A</kbd></span>Inbox</li>
+          <li><span class="combo"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>K</kbd></span>Find anything</li>
+          <li><span class="combo"><kbd>Alt</kbd><kbd>1</kbd>…<kbd>9</kbd></span>Go to a session</li>
+          <li><span class="combo"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>E</kbd></span>Split right</li>
+          <li><span class="combo"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Enter</kbd></span>Maximize a pane</li>
+          <li><span class="combo"><kbd>F5</kbd></span>Run the dev server</li>
+          <li><span class="combo"><kbd>F1</kbd></span>Every shortcut</li>
+        </ul>
+      </section>
+
+      <section class="gallery reveal">
+        <h2>And the rest of the cockpit</h2>
+        <ul>
+          <li>
+            <img src="media/subagents.webp" loading="lazy" decoding="async" alt="Subagents tab listing each subagent with its task, current tool and time" width="1280" height="800" />
+            <strong>Subagents</strong><span>What each subagent is doing, its current tool and how long it has been at it.</span>
+          </li>
+          <li>
+            <img src="media/artifacts.webp" loading="lazy" decoding="async" alt="Artifacts tab with the ticket, the plan's tasks and the spec documents" width="1280" height="800" />
+            <strong>Plans and artifacts</strong><span>The ticket, the plan's tasks and the documents your workflow writes, live.</span>
+          </li>
+          <li>
+            <img src="media/plans-index.webp" loading="lazy" decoding="async" alt="Every plan in the repository and its worktrees, with progress" width="1280" height="800" />
+            <strong>Plans index</strong><span>Every plan across the repository and its worktrees, with its progress.</span>
+          </li>
+          <li>
+            <img src="media/skills.webp" loading="lazy" decoding="async" alt="Skills tab with project and user skills" width="1280" height="800" />
+            <strong>Skills</strong><span>The project's and your own skills, commands and agents; one click types them into the prompt.</span>
+          </li>
+          <li>
+            <img src="media/all-worktrees.webp" loading="lazy" decoding="async" alt="Changes across all worktrees with a file at risk" width="1280" height="800" />
+            <strong>Changes across worktrees</strong><span>Every worktree's changes together, with files two agents both touch flagged.</span>
+          </li>
+          <li>
+            <img src="media/resources.webp" loading="lazy" decoding="async" alt="CPU and memory per session" width="1600" height="1000" />
+            <strong>Resources</strong><span>CPU and memory per session, to find the one that is eating the machine.</span>
+          </li>
+          <li>
+            <img src="media/settings.webp" loading="lazy" decoding="async" alt="Terminal settings with a live preview" width="1600" height="1000" />
+            <strong>Terminal settings</strong><span>Font, cursor and colors, with a live preview.</span>
+          </li>
+          <li>
+            <img src="media/shortcuts.webp" loading="lazy" decoding="async" alt="Keyboard shortcut sheet" width="1600" height="1000" />
+            <strong>Shortcuts</strong><span>One sheet with every shortcut; each can be rebound.</span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="get reveal" id="download">
+        <div class="get-text">
+          <h2>Get it</h2>
+          <p data-download-note>The first release is on its way. It will be available here as an AppImage and a .deb.</p>
+          <p class="actions left"><a class="download" data-download href="#download">Download for Linux</a></p>
+          <h3>Requirements</h3>
+          <ul class="reqs">
+            <li><strong>Linux.</strong> Windows is planned for later, with no date yet.</li>
+            <li><strong>An agent CLI</strong>, installed and signed in: Claude Code (<code>claude</code>), Codex (<code>codex</code>) or both. The app detects them and their versions.</li>
+            <li><strong>git</strong> for changes, diffs and worktrees.</li>
+            <li><strong>Optional:</strong> the GitHub CLI (<code>gh</code>) for pull request status, and language servers for go to definition and diagnostics. Nothing is installed for you.</li>
+          </ul>
+        </div>
+        <figure class="terminal" aria-label="Install commands">
+          <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+          <pre><code><span class="c"># AppImage: make it executable and run it</span>
+<span class="p">$</span> chmod +x tack-ide_*_amd64.AppImage
+<span class="p">$</span> ./tack-ide_*_amd64.AppImage
+
+<span class="c"># or the .deb (Debian, Ubuntu and derivatives)</span>
+<span class="p">$</span> sudo apt install ./tack-ide_*_amd64.deb</code></pre>
+          <button class="copy" type="button" hidden>Copy</button>
+        </figure>
+      </section>
+
+      <section class="faq reveal" id="faq">
+        <h2>FAQ</h2>
+        <details>
+          <summary>Does it send my code anywhere?</summary>
+          <p>
+            The app has no account, no server and no telemetry. Your agents talk to their providers exactly as
+            they do in your own terminal. Pull request status is read with your own <code>gh</code> login, and the
+            AppImage checks for app updates (you confirm before one is installed).
+          </p>
+        </details>
+        <details>
+          <summary>Which agents does it support?</summary>
+          <p>Claude Code and Codex, the CLIs as you already use them. Sessions of both can run side by side.</p>
+        </details>
+        <details>
+          <summary>Do I need an API key?</summary>
+          <p>No. Sessions use the CLIs' own sign-in and subscription; the app never asks for a key.</p>
+        </details>
+        <details>
+          <summary>Does it change my CLI configuration?</summary>
+          <p>No. Status hooks and notifications are added when a session starts, for that session only; your settings files are not edited.</p>
+        </details>
+        <details>
+          <summary>Does it keep agents running when I close it?</summary>
+          <p>No. Closing the app stops the sessions; on the next start it offers to restore them, and each one resumes its conversation.</p>
+        </details>
+        <details>
+          <summary>Is it free? Is it open source?</summary>
+          <p>Yes: free and open source under the Apache License 2.0. The source is at <a href="https://github.com/nmrusso/tack-ide">github.com/nmrusso/tack-ide</a>.</p>
+        </details>
+        <details>
+          <summary>Mac or Windows?</summary>
+          <p>Linux only for now. Windows is planned for later; there is no date yet.</p>
+        </details>
+      </section>
+    </main>
+
+    <footer>
+      <p><svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="116" fill="#17181b"/><path d="M168 96 L356 236 L168 322 L236 224 Z" fill="#f59a3c"/><path d="M112 360 H400 L360 416 H152 Z" fill="#f6f1ea"/></svg> Tack IDE · Apache-2.0 · <a href="https://github.com/nmrusso/tack-ide">Source on GitHub</a></p>
+      <p>Screenshots and recordings show a sample project; every name in them is invented.</p>
+    </footer>
+
+    <script>
+      // Every "Download for Linux" button points at RELEASES_URL, or says "coming soon".
+      const live = !RELEASES_URL.startsWith("#");
+      for (const link of document.querySelectorAll("[data-download]")) {
+        if (live) {
+          link.href = RELEASES_URL;
+        } else {
+          link.classList.add("soon");
+          link.setAttribute("aria-disabled", "true");
+          link.textContent = link.classList.contains("small") ? "Coming soon" : "Download for Linux · coming soon";
+          if (link.closest("#download")) link.removeAttribute("href");
+        }
+      }
+      if (live) document.querySelector("[data-download-note]")?.remove();
+
+      // Copy button of the install block.
+      const copy = document.querySelector(".terminal .copy");
+      if (copy && navigator.clipboard) {
+        copy.hidden = false;
+        copy.addEventListener("click", () => {
+          const lines = document.querySelector(".terminal code").textContent.split("\n");
+          const commands = lines.filter((l) => l.startsWith("$ ")).map((l) => l.slice(2));
+          void navigator.clipboard.writeText(commands.join("\n")).then(() => {
+            copy.textContent = "Copied";
+            setTimeout(() => (copy.textContent = "Copy"), 1500);
+          });
+        });
+      }
+
+      // Motion: videos play only while they are on screen, and not at all if reduced motion is asked
+      // for (they keep their controls and poster). Without JavaScript they show controls.
+      const still = matchMedia("(prefers-reduced-motion: reduce)");
+      const play = (video) => {
+        if (still.matches) return;
+        video.controls = false;
+        void video.play().catch(() => (video.controls = true));
+      };
+      const pause = (video) => video.pause();
+
+      // The tour: on wide screens the steps scroll on the left while a sticky stage on the right shows
+      // the current step's recording. On narrow screens each step keeps its recording inline.
+      const tour = document.querySelector(".tour");
+      const stage = tour.querySelector(".tour-stage");
+      const steps = [...tour.querySelectorAll("[data-step]")];
+      const media = steps.map((step) => step.querySelector(".tour-media"));
+      const wide = matchMedia("(min-width: 1000px)");
+      let current = -1;
+
+      function show(index) {
+        if (index === current) return;
+        current = index;
+        steps.forEach((step, i) => step.classList.toggle("active", i === index));
+        media.forEach((figure, i) => {
+          const video = figure.querySelector("video");
+          figure.classList.toggle("active", i === index);
+          if (!tour.classList.contains("staged")) return;
+          if (i === index) play(video);
+          else pause(video);
+        });
+      }
+
+      function layout() {
+        const staged = wide.matches;
+        tour.classList.toggle("staged", staged);
+        media.forEach((figure, i) => (staged ? stage : steps[i]).appendChild(figure));
+        current = -1;
+        show(Math.max(0, steps.findIndex((s) => s.classList.contains("active"))));
+      }
+
+      const stepWatch = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) if (entry.isIntersecting) show(steps.indexOf(entry.target));
+        },
+        { rootMargin: "-45% 0px -45% 0px" },
+      );
+      steps.forEach((step) => stepWatch.observe(step));
+
+      // Outside the staged tour (the hero, and inline recordings on narrow screens): play when visible.
+      const videoWatch = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            const video = entry.target;
+            if (tour.classList.contains("staged") && tour.contains(video)) continue;
+            if (entry.isIntersecting) play(video);
+            else pause(video);
+          }
+        },
+        { threshold: 0.15 },
+      );
+      document.querySelectorAll("video").forEach((video) => videoWatch.observe(video));
+
+      layout();
+      wide.addEventListener("change", layout);
+      still.addEventListener("change", () => {
+        document.querySelectorAll("video").forEach((video) => {
+          if (still.matches) {
+            video.pause();
+            video.controls = true;
+          }
+        });
+      });
+
+      // Sections ease in as they reach the screen (skipped with reduced motion, see style.css).
+      const revealWatch = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            entry.target.classList.add("in");
+            revealWatch.unobserve(entry.target);
+          }
+        },
+        { rootMargin: "0px 0px -10% 0px" },
+      );
+      document.querySelectorAll(".reveal").forEach((section) => revealWatch.observe(section));
+    </script>
+  </body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "session_id": "3f1c2a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
+  "transcript_path": "/home/user/.claude/projects/-tmp-spike-repo/3f1c2a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b.jsonl",
+  "cwd": "/tmp/spike/repo",
+  "prompt_id": "f6ecde7d-dcc8-4b87-9d93-3cbadf0c45ea",
+  "permission_mode": "bypassPermissions",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "Hay 2 archivos .txt en el directorio actual (el subagente reportó `a.txt` y `b.txt`, usando un glob de shell porque Glob no estaba disponible para él).",
+  "background_tasks": [],
+  "session_crons": []
+}

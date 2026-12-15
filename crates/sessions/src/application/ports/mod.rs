@@ -1,0 +1,9 @@
+pub(crate) mod attention_notifier;
+pub(crate) mod branch_lookup;
+pub(crate) mod launch_options_memory;
+pub(crate) mod project_roots;
+pub(crate) mod project_worktrees;
+pub(crate) mod provider_session_discovery;
+pub(crate) mod session_activity_feed;
+pub(crate) mod session_output;
+pub(crate) mod session_terminals;

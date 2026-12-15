@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","cwd":"@CWD@","session_id":"s3","tools":["Read","Grep","Glob"],"model":"claude-haiku-4-5","permissionMode":"dontAsk","apiKeySource":"none"}
+{"type":"assistant","message":{"id":"m3","type":"message","role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"Invalid API key · Please run /login"}]},"parent_tool_use_id":null,"session_id":"s3","uuid":"w1","error":"authentication_failed"}
+{"type":"result","subtype":"success","is_error":true,"duration_ms":120,"num_turns":1,"result":"Invalid API key · Please run /login","session_id":"s3","total_cost_usd":0}

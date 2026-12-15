@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init","cwd":"@CWD@","session_id":"s2","tools":["Read","Grep","Glob"],"model":"claude-haiku-4-5","permissionMode":"dontAsk"}
+this line is not JSON
+{"type":"assistant","message":{"content":[{"type":"text","text":"from a subagent"}]},"parent_tool_use_id":"toolu_9","session_id":"s2","uuid":"v1"}
+{"type":"assistant","message":{"content":[{"type":"text","text":"It does nothing."},{"type":"tool_use","id":"toolu_2","name":"Grep","input":{"pattern":"fn main","path":"src"}}]},"parent_tool_use_id":null,"session_id":"s2","uuid":"v2"}
+{"type":"result","subtype":"success","is_error":false,"num_turns":1,"result":"It does nothing.","session_id":"s2"}

@@ -1,0 +1,10 @@
+pub(crate) mod close_project;
+pub(crate) mod create_project_worktree;
+pub(crate) mod get_folder_trust;
+pub(crate) mod list_open_projects;
+pub(crate) mod list_project_worktrees;
+pub(crate) mod list_recent_projects;
+pub(crate) mod open_project;
+pub(crate) mod project_command_error;
+pub(crate) mod set_project_trust;
+pub(crate) mod update_project_settings;

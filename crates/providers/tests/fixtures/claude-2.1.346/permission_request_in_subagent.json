@@ -1,0 +1,36 @@
+{
+  "session_id": "e47f2c59-3154-438d-af45-4ba8711e32e8",
+  "transcript_path": "/home/user/.claude/projects/-tmp-spike-repo/e47f2c59-3154-438d-af45-4ba8711e32e8.jsonl",
+  "cwd": "/tmp/spike/repo",
+  "scratchpad_dir": "/tmp/claude-1000/scratchpad",
+  "prompt_id": "daf415b0-ae42-4498-95aa-6d112ddd0f7e",
+  "permission_mode": "default",
+  "agent_id": "a9f7d9df48e7b6959",
+  "agent_type": "general-purpose",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "hook_event_name": "PermissionRequest",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "python3 -c 'print(6*7)'",
+    "description": "Run the requested python one-liner"
+  },
+  "permission_suggestions": [
+    {
+      "type": "addRules",
+      "rules": [
+        {
+          "toolName": "Bash",
+          "ruleContent": "python3 -c 'print(6*7)'"
+        }
+      ],
+      "behavior": "allow",
+      "destination": "localSettings"
+    }
+  ],
+  "context_window": {
+    "context_window_size": 200000
+  }
+}

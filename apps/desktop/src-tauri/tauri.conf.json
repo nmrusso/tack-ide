@@ -1,0 +1,59 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Tack IDE",
+  "mainBinaryName": "tack-ide",
+  "version": "0.1.0",
+  "identifier": "io.github.nmrusso.tack-ide",
+  "build": {
+    "beforeDevCommand": "cargo build -p tack-hook && pnpm --filter @tack-ide/ui dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "sh scripts/stage-tack-hook.sh && pnpm --filter @tack-ide/ui build",
+    "frontendDist": "../ui/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Tack IDE",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 500
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage"],
+    "category": "DeveloperTool",
+    "shortDescription": "Run and supervise many Claude Code and Codex sessions in embedded terminals",
+    "longDescription": "A desktop IDE to run, supervise and restore many Claude Code and Codex sessions side by side, each in its own embedded terminal, with live status, subagents, files and changes.",
+    "license": "Apache-2.0",
+    "icon": [
+      "icons/128x128.png",
+      "icons/16x16.png",
+      "icons/24x24.png",
+      "icons/32x32.png",
+      "icons/48x48.png",
+      "icons/64x64.png",
+      "icons/256x256.png",
+      "icons/icon.png"
+    ],
+    "linux": {
+      "deb": {
+        "section": "devel",
+        "files": {
+          "/usr/bin/tack-hook": "binaries/tack-hook"
+        }
+      },
+      "appimage": {
+        "files": {
+          "/usr/bin/tack-hook": "binaries/tack-hook"
+        }
+      }
+    }
+  }
+}

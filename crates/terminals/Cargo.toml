@@ -1,0 +1,42 @@
+[package]
+name = "terminals"
+description = "Terminal module: PTYs (spawn, input, resize, kill), their output stream to the UI and the TerminalExited event."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+# Plain terminals run the shell of Settings → General (Settings module's `GetSettings` contract).
+settings.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+specta = { workspace = true, features = ["derive"] }
+# `TerminalBytes` is an `ArrayBuffer` in the generated bindings.
+specta-typescript.workspace = true
+tauri.workspace = true
+tauri-specta = { workspace = true, features = ["derive"] }
+tracing.workspace = true
+portable-pty.workspace = true
+nix = { workspace = true, features = ["signal", "process"] }
+
+[features]
+# Test seams for this module's tests and the tests of the modules built on it: real PTYs with a
+# given shell, in the app's own environment (`TerminalHandlers::with_shell`).
+# Enabled only from `[dev-dependencies]`, never in the app.
+test-support = []
+
+[dev-dependencies]
+# This crate's own tests use its test seams.
+terminals = { path = ".", features = ["test-support"] }
+# Scratch dirs, waiting, isolated git, migrated databases (shared test helpers).
+test-support.workspace = true
+serde_json.workspace = true
+# The commands run on Tauri's mock runtime, their log captured (`tests/presentation`).
+tauri = { workspace = true, features = ["test"] }
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

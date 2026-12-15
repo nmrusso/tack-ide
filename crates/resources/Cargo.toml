@@ -1,0 +1,42 @@
+[package]
+name = "resources"
+description = "Resources module: the CPU and memory each session, terminal and the app itself use (their process trees, read from /proc), sampled only while someone watches."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+# Whose processes are measured: the open sessions and the running terminals (their contracts).
+sessions.workspace = true
+terminals.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+specta = { workspace = true, features = ["derive"] }
+# Byte counts (`u64`) reach the UI as plain numbers (`specta_typescript::Number`).
+specta-typescript.workspace = true
+tauri.workspace = true
+tauri-specta = { workspace = true, features = ["derive"] }
+tracing.workspace = true
+# `sysconf`: the page size (RSS in pages) and the clock tick rate (CPU time in ticks) of `/proc`.
+nix = { workspace = true, features = ["feature"] }
+
+[features]
+# Test seams for this module's tests: `ProcessStats` on a `/proc` fixture
+# (`wiring::proc_fs_process_stats`) and the sampling job's `SampleResourceUsageCommand`.
+# Enabled only from `[dev-dependencies]`, never in the app.
+test-support = []
+
+[dev-dependencies]
+# This crate's own tests use its test seams.
+resources = { path = ".", features = ["test-support"] }
+# The commands run on Tauri's mock runtime, their log captured (`tests/presentation`).
+tauri = { workspace = true, features = ["test"] }
+tracing-subscriber.workspace = true
+# Scratch dirs, clocks and event waits (shared test helpers).
+test-support.workspace = true
+
+[lints]
+workspace = true

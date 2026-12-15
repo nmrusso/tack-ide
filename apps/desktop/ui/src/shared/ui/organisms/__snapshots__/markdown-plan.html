@@ -1,0 +1,54 @@
+<div class="markdown-body">
+<h1>Plan: faster search</h1>
+<p>Status: <strong>in progress</strong>. Branch <code>faster-search</code>.</p>
+<h2>Tasks</h2>
+<ul class="contains-task-list">
+<li class="task-list-item">
+<input disabled="" type="checkbox" checked=""> <strong>T1</strong> Index the titles (<code>search/index.ts</code>)
+<ul class="contains-task-list">
+<li class="task-list-item">
+<input disabled="" type="checkbox" checked=""> Tests for accents: "canción", "ñandú"</li>
+<li class="task-list-item">
+<input disabled="" type="checkbox" checked=""> Keep the old order when scores match</li>
+</ul>
+</li>
+<li class="task-list-item">
+<input disabled="" type="checkbox"> <strong>T2</strong> Rank by date, see <a href="#acceptance">A3</a>
+<ol>
+<li>Read <code>updated_at</code>
+</li>
+<li>Decay it</li>
+</ol>
+</li>
+<li class="task-list-item">
+<input disabled="" type="checkbox"> T3 Remove snake_case_names and 2 * 3 * 4 from the results</li>
+</ul>
+<h2>Acceptance</h2>
+<ul>
+<li>
+<strong>A1</strong> Given a query, when it has no match, then the list says so.</li>
+<li>
+<strong>A2</strong> Given 10,000 titles, then it answers in &lt; 50 ms.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Owner</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T1</td>
+<td>agent</td>
+<td>done</td>
+</tr>
+<tr>
+<td>T2</td>
+<td>agent</td>
+<td>open</td>
+</tr>
+</tbody>
+</table>
+</div>

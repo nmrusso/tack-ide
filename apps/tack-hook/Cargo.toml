@@ -1,0 +1,24 @@
+[package]
+name = "tack-hook"
+description = "The program Claude hooks and Codex notify run: forwards the payload (stdin for Claude, last argument for Codex) to the app's Unix socket, tagged with the session's TACK_SESSION_ID; a permission request waits (bounded) for the app's decision. Tiny, synchronous, never blocks the CLI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Wraps the payload in the envelope (and drops a tool's output from an oversized one).
+serde_json.workspace = true
+# The uid in the `/tmp` fallback of the socket path.
+nix = { workspace = true, features = ["user"] }
+
+[dev-dependencies]
+# End to end against the app's real listener.
+providers.workspace = true
+shared.workspace = true
+# Bounded waits (no fixed sleeps) on connections and events.
+test-support.workspace = true
+
+[lints]
+workspace = true

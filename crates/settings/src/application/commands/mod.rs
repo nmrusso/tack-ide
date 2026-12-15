@@ -1,0 +1,9 @@
+pub(crate) mod assistant_settings_patch;
+pub(crate) mod general_settings_patch;
+pub(crate) mod keybindings_patch;
+pub(crate) mod language_servers_patch;
+pub(crate) mod remember_launch_options_command;
+pub(crate) mod reset_settings_command;
+pub(crate) mod set_ui_language_command;
+pub(crate) mod terminal_settings_patch;
+pub(crate) mod update_settings_command;

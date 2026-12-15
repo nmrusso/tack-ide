@@ -1,0 +1,35 @@
+[package]
+name = "settings"
+description = "Settings module: user preferences stored as versioned JSON values (one per key), upgraded on read. UI language, general behavior, terminal appearance, shortcut overrides and language servers."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# `report_command_failure`: failed commands are logged in one shape.
+shared.workspace = true
+# Launch options (remembered per project and provider) are the Provider module's contract.
+providers.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+# Stored values are JSON; upgrades are pure `Value → Value` functions (TECHNICAL.md §6.1).
+serde_json.workspace = true
+specta = { workspace = true, features = ["derive"] }
+# `specta_typescript::Number`: the font size (an always-finite `f64`) typed as a plain TS `number`.
+specta-typescript.workspace = true
+tauri.workspace = true
+# The `settings-changed` event for the UI.
+tauri-specta = { workspace = true, features = ["derive"] }
+tracing.workspace = true
+# `SqliteSettingsRepository` (infrastructure) and the pool `wiring` takes.
+storage.workspace = true
+sqlx.workspace = true
+
+[dev-dependencies]
+# Scratch dirs, waiting, isolated git, migrated databases (shared test helpers).
+test-support.workspace = true
+
+[lints]
+workspace = true

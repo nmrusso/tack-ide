@@ -1,0 +1,16 @@
+{
+  "description": "T87: the workbench feature. The pane grid, its headers, document panes, pane shortcuts, the session drop overlay and the pane layout storage leave sessions; the workspace integration test moves to app. Other features then reach the grid only through the layout ports (`openPane`, the pane-kind registry), the composition root through the public entry `@/workbench`.",
+  "moves": {
+    "sessions/components/paneGrid": "workbench/components/paneGrid",
+    "sessions/components/ProjectPaneGrid": "workbench/components/ProjectPaneGrid",
+    "sessions/components/SessionWorkspace": "workbench/components/SessionWorkspace",
+    "sessions/components/DocumentPanes": "workbench/components/DocumentPanes",
+    "sessions/components/PaneHeader": "workbench/components/PaneHeader",
+    "sessions/components/PaneHeader.test": "workbench/components/PaneHeader.test",
+    "sessions/components/usePaneShortcuts": "workbench/components/usePaneShortcuts",
+    "sessions/components/SessionDropOverlay": "workbench/components/SessionDropOverlay",
+    "sessions/api/layoutStorage": "workbench/api/layoutStorage",
+    "sessions/api/layoutStorage.test": "workbench/api/layoutStorage.test",
+    "sessions/components/workspace.test": "app/workspace.test"
+  }
+}

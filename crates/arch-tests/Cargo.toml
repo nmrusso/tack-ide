@@ -1,0 +1,18 @@
+[package]
+name = "arch-tests"
+description = "The architecture gate: layer, sublayer and contract rules of docs/TECHNICAL.md §3.6."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# `syn` parses each source file (nested `use` groups, renames, globs, `pub use`, paths in code)
+# so the rules never misread comments, strings or multi-line imports.
+syn = { workspace = true, features = ["full", "parsing", "visit", "printing"] }
+# `span-locations` gives the line number of each offending path in violation messages.
+proc-macro2 = { workspace = true, features = ["span-locations"] }
+
+[lints]
+workspace = true

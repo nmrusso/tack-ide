@@ -1,0 +1,23 @@
+[package]
+name = "test-support"
+description = "Dev-only helpers shared by the crates' tests: scratch dirs, waiting, isolated git, migrated databases, event subscriptions and clocks. Not a layered module; never a normal dependency."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+shared.workspace = true
+storage.workspace = true
+# `reopen_newer_than_app` records a migration this app does not know.
+sqlx.workspace = true
+tempfile.workspace = true
+# Opens and closes the temporary databases outside any async context.
+tokio = { workspace = true, features = ["rt", "rt-multi-thread"] }
+# Captures what the code under test logs.
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

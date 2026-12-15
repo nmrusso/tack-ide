@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","cwd":"@CWD@","session_id":"s6","tools":["Read","Grep","Glob"],"model":"claude-haiku-4-5","permissionMode":"dontAsk"}
+#hang

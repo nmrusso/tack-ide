@@ -1,0 +1,61 @@
+/** English strings of the `layout` feature, mounted under `layout`. */
+export const layoutEn = {
+  sidebar: {
+    label: "Projects and sessions",
+    empty: "No projects yet",
+    files: "Files",
+    sessions: "Sessions",
+    resize: "Resize the files and sessions sections",
+    newSession: "New session",
+  },
+  rightPanel: {
+    label: "Side panel",
+    changes: "Changes",
+    pulls: "PRs",
+    subagents: "Subagents",
+    artifacts: "Artifacts",
+    skills: "Skills",
+    empty: "Nothing to show yet",
+    tabsLabel: "Side panel tabs",
+    groupLabel: "Side panel tabs, group {{index}} of {{count}}",
+    resizeGroups: "Resize side panel group {{index}}",
+    menu: {
+      moveLeft: "Move left",
+      moveRight: "Move right",
+      moveUp: "Move to the group above",
+      moveDown: "Move to the group below",
+      splitDown: "Split into a new group below",
+      reset: "Reset the side panel layout",
+    },
+  },
+  statusBar: {
+    label: "Status bar",
+    noSession: "No active session",
+    backend: "Backend: {{reply}}",
+    backendUnavailable: "Backend unavailable",
+    cwd: "Folder: {{path}}",
+    branch: "Branch: {{branch}}",
+    session: "{{provider}} session {{name}}",
+    pinned: "Pinned context",
+  },
+  panels: {
+    resizeLeft: "Resize the sidebar",
+    resizeRight: "Resize the side panel",
+    hideLeft: "Hide the sidebar",
+    showLeft: "Show the sidebar",
+    hideRight: "Hide the side panel",
+    showRight: "Show the side panel",
+  },
+  /** Instead of a part of the window that could not be drawn. */
+  failed: {
+    panel: "This panel could not be shown.",
+    pane: "This pane could not be shown.",
+    dialog: "This dialog could not be shown.",
+    part: "Part of the window could not be shown.",
+    close: "Close",
+  },
+  toasts: {
+    label: "Notifications",
+    dismiss: "Dismiss",
+  },
+} as const;

@@ -1,0 +1,15 @@
+{
+  "description": "T89: the sidebar (session list, nested subagents, drag, slots), the command palette, the status bar's session summary and the shortcut sheet leave sessions and shared/shortcuts for the workbench. The composition root then takes them from the public entry `@/workbench`.",
+  "moves": {
+    "sessions/components/SessionSidebar": "workbench/components/sidebar/SessionSidebar",
+    "sessions/components/ProjectSessionList": "workbench/components/sidebar/ProjectSessionList",
+    "sessions/components/SessionSubagentList": "workbench/components/sidebar/SessionSubagentList",
+    "sessions/components/sidebarSlots": "workbench/components/sidebar/sidebarSlots",
+    "sessions/components/useSessionDrag": "workbench/components/sidebar/useSessionDrag",
+    "sessions/components/ActiveSessionStatus": "workbench/components/ActiveSessionStatus",
+    "sessions/components/CommandPalette": "workbench/components/palette/CommandPalette",
+    "sessions/components/CommandPalette.test": "workbench/components/palette/CommandPalette.test",
+    "shared/shortcuts/ShortcutSheet": "workbench/components/ShortcutSheet",
+    "shared/shortcuts/ShortcutSheet.test": "workbench/components/ShortcutSheet.test"
+  }
+}

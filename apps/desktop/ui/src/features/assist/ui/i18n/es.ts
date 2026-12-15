@@ -1,0 +1,87 @@
+import type { Translated } from "@/shared/i18n";
+import type { assistEn } from "./en";
+
+export const assistEs: Translated<typeof assistEn> = {
+  panel: {
+    label: "Asistente de código",
+    close: "Cerrar",
+  },
+  target: {
+    selection: "Líneas {{from}}–{{to}}",
+    line: "Línea {{line}}",
+    cursor: "Línea {{line}}, columna {{column}}",
+  },
+  modes: {
+    label: "Modo",
+    edit: "Editar",
+    ask: "Preguntar",
+    editHint: "Cambiar el código (o escribirlo en el cursor)",
+    askHint: "Preguntar sobre el código",
+  },
+  providers: {
+    label: "Usar",
+    configured: "{{name}} (Configuración)",
+  },
+  prompt: {
+    label: "Instrucción para el asistente",
+    editPlaceholder: "Describe el cambio… (@ agrega un archivo)",
+    askPlaceholder: "Pregunta sobre este código… (@ agrega un archivo)",
+    send: "Enviar",
+  },
+  mentions: {
+    label: "Archivos para mencionar",
+  },
+  progress: {
+    working: "{{provider}} está trabajando…",
+    thinking: "Pensando…",
+    writing: "Escribiendo…",
+    read: "Leyendo {{target}}",
+    grep: "Buscando {{target}}",
+    glob: "Buscando archivos {{target}}",
+    shell: "Ejecutando {{target}}",
+    tool: "Usando {{tool}}",
+    toolOn: "Usando {{tool}} en {{target}}",
+    cancel: "Cancelar",
+  },
+  result: {
+    proposed: "Código propuesto",
+    insertion: "Código para insertar en el cursor",
+    removesAll: "La propuesta elimina estas líneas.",
+    accept: "Aceptar",
+    reject: "Rechazar",
+    answer: "Respuesta",
+    close: "Cerrar",
+    insert: "Insertar en el cursor",
+    replace: "Reemplazar la selección",
+    followUp: "Seguimiento",
+    followUpPlaceholder: "Ajústalo… (Enter envía)",
+  },
+  errors: {
+    cliMissing: "{{provider}} no está instalado (no está en el PATH de tu shell de inicio). Instálalo o elige el otro en Configuración → Asistente.",
+    notAuthenticated: "{{provider}} no tiene la sesión iniciada. {{login}} y vuelve a intentarlo.",
+    rateLimited: "{{provider}} llegó a su límite de uso. Vuelve a intentarlo más tarde o elige el otro.",
+    timeout: "No hubo respuesta a tiempo. Vuelve a intentarlo con menos código o dale más tiempo en Configuración → Asistente.",
+    cancelled: "La solicitud se canceló.",
+    badOutput: "La respuesta no llegó en el formato esperado. Vuelve a intentarlo.",
+    failed: "El asistente falló. Vuelve a intentarlo.",
+    invalidInput: "La solicitud no se puede enviar así.",
+    unknownRoot: "La carpeta de este archivo no es un proyecto abierto ni la de una sesión, así que el asistente no puede trabajar ahí.",
+    outsideRoot: "Un archivo de la solicitud está fuera de la carpeta del proyecto.",
+    notFound: "Un archivo de la solicitud no existe.",
+    unusableMention: "Un archivo mencionado no se puede dar como contexto (es binario o muy grande).",
+    internal: "Algo salió mal. Vuelve a intentarlo.",
+    unexpected: "Algo salió mal. Vuelve a intentarlo.",
+    login: {
+      claude: "Ejecuta “claude” en una terminal e inicia sesión con /login",
+      codex: "Ejecuta “codex login” en una terminal",
+    },
+    editInstruction: "Editar la instrucción",
+    openSettings: "Configuración del asistente",
+  },
+  shortcuts: {
+    open: "Pedir al asistente de código",
+    send: "Enviar la instrucción",
+    accept: "Aceptar el cambio propuesto",
+    dismiss: "Cerrar, cancelar o rechazar",
+  },
+};

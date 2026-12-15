@@ -1,0 +1,22 @@
+[package]
+name = "process"
+description = "Process kernel: child processes started for the user (resolution on the login-shell PATH, bounded runs in their own process group, long-lived group leaders). Not a layered module."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+# `killpg` ends a whole process group; `waitid(WNOWAIT)` sees the leader exit without reaping it.
+nix = { workspace = true, features = ["signal", "process"] }
+
+[dev-dependencies]
+nix = { workspace = true, features = ["signal"] }
+test-support.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "diff-window",
+  "description": "The popped-out diff (a window of the app's own UI at `#diff-window`, labelled `diff`, made by the main window). App commands need no entry: the invoke handler answers this label and `main`, and no other (`webview_authority.rs`); `core:default` lets it listen to the backend's events and to the main window's; it may close itself (when the main window goes) and set its title, and open http(s) links in the browser, nothing else.",
+  "windows": ["diff"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-close",
+    "core:window:allow-set-title",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://*" }, { "url": "http://*" }]
+    }
+  ]
+}

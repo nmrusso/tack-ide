@@ -1,0 +1,23 @@
+{
+  "session_id": "3f1c2a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
+  "transcript_path": "/home/user/.claude/projects/-tmp-spike-repo/3f1c2a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b.jsonl",
+  "cwd": "/tmp/spike/repo",
+  "prompt_id": "f6ecde7d-dcc8-4b87-9d93-3cbadf0c45ea",
+  "permission_mode": "bypassPermissions",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Contar archivos .txt",
+    "prompt": "Use the Glob tool with pattern *.txt in the current directory and reply with the number of files found.",
+    "subagent_type": "general-purpose",
+    "run_in_background": false
+  },
+  "tool_use_id": "toolu_01HPx99T3zBW41vC9tEegXvH"
+}

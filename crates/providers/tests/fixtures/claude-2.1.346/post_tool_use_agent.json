@@ -1,0 +1,92 @@
+{
+  "session_id": "3f1c2a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
+  "transcript_path": "/home/user/.claude/projects/-tmp-spike-repo/3f1c2a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b.jsonl",
+  "cwd": "/tmp/spike/repo",
+  "prompt_id": "f6ecde7d-dcc8-4b87-9d93-3cbadf0c45ea",
+  "permission_mode": "bypassPermissions",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Contar archivos .txt",
+    "prompt": "Use the Glob tool with pattern *.txt in the current directory and reply with the number of files found.",
+    "subagent_type": "general-purpose",
+    "run_in_background": false
+  },
+  "tool_response": {
+    "status": "completed",
+    "prompt": "Use the Glob tool with pattern *.txt in the current directory and reply with the number of files found.",
+    "agentId": "a4a24bec287c0acb5",
+    "agentType": "general-purpose",
+    "toolsUsed": [
+      "Bash"
+    ],
+    "harnessNoteCount": 0,
+    "harnessTailCount": 0,
+    "adviceNotes": [],
+    "harnessSectionHash": "3d2e8e31fdd2b39e",
+    "content": [
+      {
+        "type": "text",
+        "text": "Hay **2** archivos `*.txt` en el directorio de trabajo: `a.txt` y `b.txt`.\n\nNota: no tengo la herramienta Glob en esta sesión, así que usé un glob de shell equivalente (`*.txt`, solo el nivel superior)."
+      }
+    ],
+    "resolvedModel": "claude-haiku-5-5",
+    "totalDurationMs": 5232,
+    "totalTokens": 53735,
+    "totalToolUseCount": 1,
+    "usage": {
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 13359,
+      "cache_read_input_tokens": 40277,
+      "output_tokens": 97,
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 13359
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 97,
+          "cache_read_input_tokens": 40277,
+          "cache_creation_input_tokens": 13359,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 13359,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "toolStats": {
+      "readCount": 0,
+      "searchCount": 0,
+      "bashCount": 1,
+      "editFileCount": 0,
+      "linesAdded": 0,
+      "linesRemoved": 0,
+      "otherToolCount": 0
+    },
+    "toolsUsedLine": "<tools-used-before-summary>Bash</tools-used-before-summary>",
+    "canContinueAgent": true
+  },
+  "tool_use_id": "toolu_01HPx99T3zBW41vC9tEegXvH",
+  "duration_ms": 5233
+}

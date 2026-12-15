@@ -1,0 +1,37 @@
+[package]
+name = "files"
+description = "Files module: the tree of a root folder (lazy, honoring .gitignore), reading and saving files with version control, file management (create, rename, move, duplicate, delete to trash), name search and a debounced watcher."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+specta = { workspace = true, features = ["derive"] }
+tauri.workspace = true
+tauri-specta = { workspace = true, features = ["derive"] }
+# `specta_typescript::Number`: byte sizes and ms timestamps (u64, always < 2^53) as TS `number`.
+specta-typescript.workspace = true
+tracing.workspace = true
+ignore.workspace = true
+notify.workspace = true
+trash.workspace = true
+rustix.workspace = true
+
+[features]
+# Test seams for this module's tests: the production adapters with a given environment and
+# short debounce windows. Enabled only from `[dev-dependencies]`, never in the app.
+test-support = []
+
+[dev-dependencies]
+# This crate's own tests use its test seams.
+files = { path = ".", features = ["test-support"] }
+serde_json.workspace = true
+test-support.workspace = true
+
+[lints]
+workspace = true

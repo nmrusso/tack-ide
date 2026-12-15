@@ -1,0 +1,63 @@
+{
+  "session_id": "24a90939-199d-4c03-8968-34d95caaa647",
+  "transcript_path": "/home/user/.claude/projects/-tmp-spike-repo/24a90939-199d-4c03-8968-34d95caaa647.jsonl",
+  "cwd": "/tmp/spike/repo",
+  "scratchpad_dir": "/tmp/claude-1000/scratchpad",
+  "prompt_id": "01515bec-5e99-4c42-bfb4-62f69d7b83d8",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "AskUserQuestion",
+  "tool_input": {
+    "questions": [
+      {
+        "question": "¿Qué color prefieres?",
+        "header": "Color",
+        "options": [
+          {
+            "label": "Rojo",
+            "description": "Elegir rojo"
+          },
+          {
+            "label": "Azul",
+            "description": "Elegir azul"
+          }
+        ],
+        "multiSelect": false
+      }
+    ],
+    "answers": {
+      "¿Qué color prefieres?": "Azul"
+    }
+  },
+  "tool_response": {
+    "questions": [
+      {
+        "question": "¿Qué color prefieres?",
+        "header": "Color",
+        "options": [
+          {
+            "label": "Rojo",
+            "description": "Elegir rojo"
+          },
+          {
+            "label": "Azul",
+            "description": "Elegir azul"
+          }
+        ],
+        "multiSelect": false
+      }
+    ],
+    "answers": {
+      "¿Qué color prefieres?": "Azul"
+    }
+  },
+  "tool_use_id": "toolu_01YAaTmcaBqAUjepjgbo9prg",
+  "duration_ms": 1,
+  "context_window": {
+    "context_window_size": 200000
+  }
+}

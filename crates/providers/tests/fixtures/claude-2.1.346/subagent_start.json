@@ -1,0 +1,9 @@
+{
+  "session_id": "3f1c2a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
+  "transcript_path": "/home/user/.claude/projects/-tmp-spike-repo/3f1c2a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b.jsonl",
+  "cwd": "/tmp/spike/repo",
+  "prompt_id": "f6ecde7d-dcc8-4b87-9d93-3cbadf0c45ea",
+  "agent_id": "a4a24bec287c0acb5",
+  "agent_type": "general-purpose",
+  "hook_event_name": "SubagentStart"
+}

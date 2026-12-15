@@ -1,0 +1,10 @@
+{
+  "description": "T82: the shell pieces become design-system components. The dock's drag, the side-panel splitter, the status bar and the toaster leave the layout feature and shared/layout for shared/ui levels; the layout feature wires its stores and translated labels into them.",
+  "moves": {
+    "layout/components/useDockDrag": "shared/ui/organisms/use-dock-drag",
+    "layout/components/PanelResizeHandle": "shared/ui/templates/panel-resize-handle",
+    "shared/layout/StatusBar": "shared/ui/organisms/status-bar",
+    "shared/layout/Toaster": "shared/ui/organisms/toaster",
+    "shared/layout/StatusBar.test": "backendStatus.test"
+  }
+}

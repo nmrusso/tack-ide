@@ -1,0 +1,56 @@
+[package]
+name = "runs"
+description = "Runs module: run configurations per project (detected and user-defined), runs of them per worktree in plain terminals (ports, URL, stop, restart), and the embedded preview of a run's UI (navigation, element picks, snapshots, annotations sent to the session)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+# A run configuration belongs to a project.
+projects.workspace = true
+# A run belongs to a session (its terminal does too); annotations go to it (`SendToSession`).
+sessions.workspace = true
+# A run is a plain terminal (`SpawnTerminal`, `KillTerminal`, `TerminalExited`).
+terminals.workspace = true
+# Annotations about a subagent's work name it (type, description).
+agents.workspace = true
+# Detection reads the worktree's manifests and folders through its `FileSystem` port.
+files.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+# Detection reads `package.json` (domain) and the untrusted pick payloads (validations).
+serde_json.workspace = true
+# Detection reads `Cargo.toml`.
+toml.workspace = true
+# A configuration's URL pattern and the URL found in a run's output.
+regex.workspace = true
+specta = { workspace = true, features = ["derive"] }
+tauri.workspace = true
+tauri-specta = { workspace = true, features = ["derive"] }
+tracing.workspace = true
+# `SqliteRunConfigurationRepository` (infrastructure) and the pool `wiring` takes.
+storage.workspace = true
+sqlx.workspace = true
+
+[features]
+# Test seams (the in-memory configuration repository, the command error re-exports) for this
+# module's tests. Enabled only from `[dev-dependencies]`, never in the app.
+test-support = []
+
+[dev-dependencies]
+# This crate's own tests use its test seams.
+runs = { path = ".", features = ["test-support"] }
+# The infrastructure tests build the app's Session module (providers, settings) to run real
+# processes and type into real sessions.
+providers.workspace = true
+settings.workspace = true
+# Scratch dirs, waiting, migrated databases (shared test helpers).
+test-support.workspace = true
+# A current-thread runtime for the exit-dispatch test (`tests/presentation`).
+tokio = { workspace = true, features = ["rt"] }
+
+[lints]
+workspace = true

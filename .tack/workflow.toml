@@ -1,0 +1,38 @@
+# Workflow profile of Tack IDE itself (TECHNICAL.md §3.5 Workflows (SDD)).
+# The branch is the key: every feature keeps its SDD documents in `.CHANGELOG/<branch>/`
+# (`PLAN.md` with the tasks, `feature.md`, `tests.md`), written by the `create-plan` and
+# `execute-plan` skills.
+version = 1
+
+[workflow]
+name = "SDD (Tack IDE)"
+
+[ticket]
+# Branches are short kebab-case names (`m7-workflows`); `main` is no ticket.
+from_branch = '^(?P<id>[a-z0-9]+(?:-[a-z0-9]+)+)$'
+
+[[artifacts]]
+id = "plan"
+label = "Plan"
+path = ".CHANGELOG/{branch}/PLAN.md"
+kind = "tasks"
+# Only the `## Tasks` list: the `## Acceptance` checkboxes are criteria, not tasks.
+tasks = { pending = "[ ]", in_progress = "[>]", done = "[x]", blocked = "[!]", section = "Tasks" }
+
+[[artifacts]]
+id = "feature"
+label = "Feature"
+path = ".CHANGELOG/{branch}/feature.md"
+kind = "doc"
+
+[[artifacts]]
+id = "tests"
+label = "Tests"
+path = ".CHANGELOG/{branch}/tests.md"
+kind = "doc"
+
+[[artifacts]]
+id = "other"
+label = "Other"
+glob = ".CHANGELOG/{branch}/*.md"
+kind = "doc"

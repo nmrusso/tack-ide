@@ -1,0 +1,320 @@
+# Release: on a `v*` tag, run the gate, build the `.deb` and the AppImage, sign the AppImage for the
+# in-app updater (when the signing secret exists) and draft a GitHub release with `latest.json`.
+# Nothing is published: a maintainer reviews the draft and publishes it (docs/RELEASING.md).
+#
+# Each job gets only what it needs:
+#
+# | Job     | Runs                                              | Token          | Signing key   |
+# | ------- | ------------------------------------------------- | -------------- | ------------- |
+# | plan    | nothing of the repository                         | read           | is it there?  |
+# | gate    | dependencies' build scripts, plugins and tests    | read           | no            |
+# | build   | dependencies' build scripts and plugins           | read           | no            |
+# | sign    | the Tauri CLI of the lockfile (no install script) | read           | one step only |
+# | release | git, jq and gh                                    | contents:write | no            |
+#
+# Repository settings it reads:
+# - secret   TAURI_SIGNING_PRIVATE_KEY           the updater's private key (`tauri signer generate`)
+# - secret   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password (empty if it has none)
+# - variable TACK_UPDATER_PUBKEY               the matching public key (compiled into the app)
+# - variable TACK_UPDATER_ENDPOINT             optional; defaults to this repository's
+#                                                `releases/latest/download/latest.json`
+# Without the private key the artifacts are unsigned, the app is built without the updater and
+# no `latest.json` is produced.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+# None by default: each job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # Exact versions: a release is built with the tools it was tested with.
+  RUST_VERSION: 1.95.0
+  NODE_VERSION: 22.24.0
+  PNPM_VERSION: 10.34.5
+  # Tauri's Linux build dependencies (WebKitGTK 4.1) plus what the AppImage bundler runs.
+  LINUX_DEPS: >-
+    build-essential curl wget file patchelf libssl-dev libxdo-dev
+    libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+
+jobs:
+  plan:
+    name: Version and signing
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      signed: ${{ steps.signing.outputs.signed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: The tag matches the app version
+        id: version
+        run: |
+          version=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
+          if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match tauri.conf.json version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Whether this release is signed
+        id: signing
+        env:
+          # Only whether it is there, not the key.
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          UPDATER_PUBKEY: ${{ vars.TACK_UPDATER_PUBKEY }}
+        run: |
+          if [ "$HAS_KEY" = true ] && [ -n "$UPDATER_PUBKEY" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::no TAURI_SIGNING_PRIVATE_KEY secret or TACK_UPDATER_PUBKEY variable: unsigned build, in-app updates off"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  gate:
+    name: Gate
+    needs: plan
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: System dependencies
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: pnpm -C apps/desktop/ui tsc --noEmit
+      - run: pnpm -C apps/desktop/ui lint
+      - run: pnpm -C apps/desktop/ui test --run
+
+  build:
+    name: Build the bundles
+    needs: [plan, gate]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: System dependencies
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build the .deb and the AppImage
+        env:
+          SIGNED: ${{ needs.plan.outputs.signed }}
+          UPDATER_PUBKEY: ${{ vars.TACK_UPDATER_PUBKEY }}
+          UPDATER_ENDPOINT: ${{ vars.TACK_UPDATER_ENDPOINT || format('https://github.com/{0}/releases/latest/download/latest.json', github.repository) }}
+        run: |
+          if [ "$SIGNED" = true ]; then
+            # The app carries the updater (AppImage only); the `sign` job signs the AppImage.
+            export TACK_UPDATER_PUBKEY="$UPDATER_PUBKEY"
+            export TACK_UPDATER_ENDPOINT="$UPDATER_ENDPOINT"
+          fi
+          pnpm -C apps/desktop tauri build
+
+      - name: Collect the artifacts
+        run: |
+          bundle=target/release/bundle
+          mkdir -p dist
+          # Release asset names without spaces (GitHub would rewrite them).
+          cp "$bundle"/appimage/*.AppImage "dist/tack-ide_${VERSION}_amd64.AppImage"
+          cp "$bundle"/deb/*.deb "dist/tack-ide_${VERSION}_amd64.deb"
+          ls -l dist
+
+      - name: The bundles carry tack-hook
+        run: |
+          deb="dist/tack-ide_${VERSION}_amd64.deb"
+          appimage="dist/tack-ide_${VERSION}_amd64.AppImage"
+          dpkg -c "$deb" | tee "$RUNNER_TEMP/deb-contents.txt"
+          grep -Eq '[[:space:]]\./usr/bin/tack-hook$' "$RUNNER_TEMP/deb-contents.txt" \
+            || { echo "::error::the .deb has no usr/bin/tack-hook"; exit 1; }
+          extract="$RUNNER_TEMP/appimage"
+          mkdir -p "$extract"
+          chmod +x "$appimage"
+          (cd "$extract" && "$GITHUB_WORKSPACE/$appimage" --appimage-extract >/dev/null)
+          ls -l "$extract/squashfs-root/usr/bin"
+          test -x "$extract/squashfs-root/usr/bin/tack-hook" \
+            || { echo "::error::the AppImage has no usr/bin/tack-hook"; exit 1; }
+
+      # A dock finds the window's icon by this entry: it must name the window's app id
+      # (`window_identity::APP_ID`) and an icon the package installs.
+      - name: The desktop entries name the app's windows
+        run: |
+          deb="$RUNNER_TEMP/deb"
+          dpkg-deb -x "dist/tack-ide_${VERSION}_amd64.deb" "$deb"
+          for package in "$deb" "$RUNNER_TEMP/appimage/squashfs-root"; do
+            entry="$package/usr/share/applications/Tack IDE.desktop"
+            cat "$entry"
+            for line in StartupWMClass=tack-ide Icon=tack-ide Exec=tack-ide; do
+              grep -Fxq "$line" "$entry" || { echo "::error::$entry has no $line"; exit 1; }
+            done
+            test -f "$package/usr/share/icons/hicolor/128x128/apps/tack-ide.png" \
+              || { echo "::error::$package has no icon"; exit 1; }
+          done
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: bundles
+          path: dist
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
+
+  sign:
+    name: Sign the AppImage
+    needs: [plan, build]
+    if: needs.plan.outputs.signed == 'true'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      APPIMAGE: tack-ide_${{ needs.plan.outputs.version }}_amd64.AppImage
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # The Tauri CLI alone, checked against the lockfile; no package runs a script.
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter @tack-ide/desktop
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: bundles
+          path: dist
+
+      # The only step that gets the key. It runs the Tauri CLI and nothing that was built here.
+      # The version goes in the signature: the updater refuses one that does not name it.
+      - name: Sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm -C apps/desktop tauri signer sign --app-version "$VERSION" "$GITHUB_WORKSPACE/dist/$APPIMAGE"
+
+      - name: The signature is the updater's key's and names the version
+        env:
+          UPDATER_PUBKEY: ${{ vars.TACK_UPDATER_PUBKEY }}
+        run: |
+          # Both are minisign files in base64: their second line is 2 bytes of algorithm, then 8 of
+          # key id; the signature's third line is the signed (trusted) comment.
+          key_id() { sed -n 2p | base64 -d | od -An -tx1 -j2 -N8; }
+          base64 -d "dist/$APPIMAGE.sig" > "$RUNNER_TEMP/signature"
+          if [ "$(key_id < "$RUNNER_TEMP/signature")" != "$(printf %s "$UPDATER_PUBKEY" | base64 -d | key_id)" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY is not the key of TACK_UPDATER_PUBKEY: no app would accept the update"
+            exit 1
+          fi
+          sed -n 3p "$RUNNER_TEMP/signature" | tr '\t' '\n' | grep -Fxq "version:$VERSION" \
+            || { echo "::error::the signature does not name version $VERSION"; exit 1; }
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: signature
+          path: dist/${{ env.APPIMAGE }}.sig
+          if-no-files-found: error
+          retention-days: 5
+
+  release:
+    name: Draft the release
+    needs: [plan, build, sign]
+    # An unsigned release skips `sign`; a failed one drafts nothing.
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (needs.sign.result == 'success' || needs.plan.outputs.signed == 'false')
+    runs-on: ubuntu-22.04
+    # It may write to the repository, so it runs nothing that comes from a dependency.
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      SIGNED: ${{ needs.plan.outputs.signed }}
+    steps:
+      # The tag's message is the release notes.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: bundles
+          path: dist
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        if: env.SIGNED == 'true'
+        with:
+          name: signature
+          path: dist
+
+      - name: latest.json (the updater's manifest)
+        if: env.SIGNED == 'true'
+        run: |
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/tack-ide_${VERSION}_amd64.AppImage"
+          notes=$(git for-each-ref "refs/tags/${GITHUB_REF_NAME}" --format='%(contents)')
+          jq -n \
+            --arg version "$VERSION" \
+            --arg notes "$notes" \
+            --arg pub_date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg url "$url" \
+            --rawfile signature "dist/tack-ide_${VERSION}_amd64.AppImage.sig" \
+            '{
+              version: $version,
+              notes: $notes,
+              pub_date: $pub_date,
+              platforms: {
+                "linux-x86_64-appimage": { signature: $signature, url: $url },
+                "linux-x86_64": { signature: $signature, url: $url }
+              }
+            }' > dist/latest.json
+          cat dist/latest.json
+
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --draft \
+            --verify-tag \
+            --title "Tack IDE $VERSION" \
+            --notes "$(git for-each-ref "refs/tags/${GITHUB_REF_NAME}" --format='%(contents)')"

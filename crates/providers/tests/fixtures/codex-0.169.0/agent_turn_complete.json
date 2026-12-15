@@ -1,0 +1,8 @@
+{
+  "type": "agent-turn-complete",
+  "thread-id": "019b2c3d-4e5f-7a6b-8c9d-0e1f2a3b4c5d",
+  "turn-id": "019b2c3d-4e5f-7a6b-8c9d-0e1f2a3b4c5e",
+  "cwd": "/tmp/spike/repo",
+  "input-messages": ["Rename `foo` to `bar` and update the callsites."],
+  "last-assistant-message": "Rename complete and verified `cargo build` succeeds."
+}

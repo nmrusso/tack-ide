@@ -1,0 +1,12 @@
+pub(crate) mod compare_worktrees_handler;
+pub(crate) mod follow_changes_handler;
+pub(crate) mod list_changes_handler;
+pub(crate) mod list_pushed_changes_handler;
+pub(crate) mod list_worktree_changes_handler;
+pub(crate) mod note_working_tree_change_handler;
+pub(crate) mod read_file_at_revision_handler;
+pub(crate) mod read_file_line_changes_handler;
+pub(crate) mod read_worktree_file_status_handler;
+pub(crate) mod refresh_changes_handler;
+pub(crate) mod set_base_branch_handler;
+pub(crate) mod unfollow_all_changes_handler;

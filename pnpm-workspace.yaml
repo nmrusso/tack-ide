@@ -1,0 +1,6 @@
+packages:
+  - apps/desktop
+  - apps/desktop/ui
+
+onlyBuiltDependencies:
+  - esbuild

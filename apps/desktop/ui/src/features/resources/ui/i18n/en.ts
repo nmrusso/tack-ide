@@ -1,0 +1,55 @@
+/** Resources texts: the sidebar button, its popover with a row per session, and its setting. Mounted at `resources`. */
+export const resourcesEn = {
+  button: {
+    label: "Resources",
+    total: "{{cpu}} · {{memory}}",
+    withTotal: "Resources: {{cpu}} CPU ({{cores}}), {{memory}} memory",
+    withTotalNoCpu: "Resources: {{cpu}} CPU, {{memory}} memory",
+  },
+  popover: {
+    title: "Resources",
+    description: "CPU and memory of every session's processes, measured every 2 seconds while this is open.",
+    measuring: "Measuring…",
+    total: "Total",
+    cpuNote_one: "CPU is a share of the whole machine: 100% = its {{count}} core busy.",
+    cpuNote_other: "CPU is a share of the whole machine: 100% = all {{count}} cores busy.",
+    memoryNote: "Memory counts shared libraries once.",
+  },
+  /** A CPU figure's tooltip: how many of the machine's cores it is. */
+  cores_one: "{{cores}} of {{count}} core",
+  cores_other: "{{cores}} of {{count}} cores",
+  columns: {
+    name: "Session",
+    cpu: "CPU",
+    memory: "Memory",
+    processes: "Processes",
+    trend: "Since opened",
+  },
+  sortBy: "Sort by {{column}}",
+  sortedBy: "{{column}}, busiest first",
+  rows: {
+    app: "This app",
+    appHint: "Window, webview, language servers and other helpers",
+    terminal: "Terminal",
+    terminalOf: "Terminal of {{session}}",
+    notRunning: "Not running",
+    goTo: "Go to {{name}}",
+    showTop: "Show the busiest processes of {{name}}",
+    hideTop: "Hide the busiest processes of {{name}}",
+    topLabel: "Busiest processes of {{name}}",
+    pid: "PID {{pid}}",
+    noProcesses: "No processes",
+  },
+  shortcuts: {
+    open: "Resources (CPU and memory per session)",
+  },
+  settings: {
+    totalRefresh: "Total CPU and memory on the Resources button",
+    totalRefreshHint: "How often it is measured in the background. Off: only while the Resources popover is open.",
+    off: "Off",
+    every_one: "Every {{count}} second",
+    every_other: "Every {{count}} seconds",
+    everyMinute_one: "Every minute",
+    everyMinute_other: "Every {{count}} minutes",
+  },
+} as const;

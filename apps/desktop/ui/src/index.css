@@ -1,0 +1,227 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 0.5rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  /* Git status (file tree colors, editor gutter): new, modified, conflicted, deleted. */
+  --git-added: oklch(0.56 0.15 145);
+  --git-modified: oklch(0.62 0.14 70);
+  --git-conflicted: oklch(0.58 0.22 27);
+  --git-deleted: oklch(0.58 0.22 27);
+  /* Resources: a figure worth a look (high) and one to act on (critical). */
+  --usage-high: oklch(0.6 0.15 65);
+  --usage-critical: oklch(0.58 0.22 27);
+  /* Status: something to look at (warning) and something that went well (success). Text in them stays
+     AA (4.5:1) on every surface and on a chip tinted with them up to 25 %; danger is `--destructive`. */
+  --warning: oklch(0.47 0.14 50);
+  --success: oklch(0.45 0.1 165);
+  /* Side panels: the tab in front of a strip (underline, background), striped list rows, and the
+     accent of each section kind (headings tinted with it; text stays the foreground, AA). */
+  --tab-indicator: oklch(0.55 0.18 255);
+  --tab-active: oklch(0 0 0 / 7%);
+  --row-alt: oklch(0 0 0 / 3.5%);
+  --section-amber: oklch(0.66 0.15 70);
+  --section-blue: oklch(0.58 0.16 255);
+  --section-violet: oklch(0.56 0.18 295);
+  --section-green: oklch(0.58 0.14 150);
+  --section-teal: oklch(0.6 0.1 195);
+  --section-rose: oklch(0.6 0.2 15);
+  --section-slate: oklch(0.55 0.02 260);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --git-added: oklch(0.78 0.16 145);
+  --git-modified: oklch(0.83 0.15 85);
+  --git-conflicted: oklch(0.7 0.19 24);
+  --git-deleted: oklch(0.7 0.19 24);
+  --usage-high: oklch(0.82 0.15 80);
+  --usage-critical: oklch(0.7 0.19 24);
+  --warning: oklch(0.769 0.188 70.08);
+  --success: oklch(0.696 0.17 162.48);
+  --tab-indicator: oklch(0.72 0.15 250);
+  --tab-active: oklch(1 0 0 / 9%);
+  --row-alt: oklch(1 0 0 / 4%);
+  --section-amber: oklch(0.8 0.14 75);
+  --section-blue: oklch(0.72 0.14 250);
+  --section-violet: oklch(0.72 0.15 295);
+  --section-green: oklch(0.75 0.15 150);
+  --section-teal: oklch(0.76 0.11 195);
+  --section-rose: oklch(0.72 0.17 15);
+  --section-slate: oklch(0.7 0.02 260);
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-git-added: var(--git-added);
+  --color-git-modified: var(--git-modified);
+  --color-git-conflicted: var(--git-conflicted);
+  --color-git-deleted: var(--git-deleted);
+  --color-usage-high: var(--usage-high);
+  --color-usage-critical: var(--usage-critical);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-tab-indicator: var(--tab-indicator);
+  --color-tab-active: var(--tab-active);
+  --color-row-alt: var(--row-alt);
+  --color-section-amber: var(--section-amber);
+  --color-section-blue: var(--section-blue);
+  --color-section-violet: var(--section-violet);
+  --color-section-green: var(--section-green);
+  --color-section-teal: var(--section-teal);
+  --color-section-rose: var(--section-rose);
+  --color-section-slate: var(--section-slate);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  /* The window never scrolls: the shell fills it exactly and only the panes inside scroll (a
+     document scrollbar would sit over the right edge, on the panes' header actions). */
+  html,
+  body,
+  #root {
+    @apply h-full;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
+
+/* Pane grid (dockview) in the app's colors: slim pane headers, thin separators, and the
+   drop zone highlighted while a pane header is dragged. */
+.dockview-theme-app {
+  color-scheme: dark;
+  --dv-paneview-active-outline-color: var(--ring);
+  --dv-tabs-and-actions-container-font-size: 12px;
+  --dv-tabs-and-actions-container-height: 26px;
+  --dv-drag-over-background-color: color-mix(in oklch, var(--primary) 20%, transparent);
+  --dv-drag-over-border-color: var(--primary);
+  --dv-drag-over-border: 2px solid var(--primary);
+  --dv-edge-dock-indicator-color: var(--primary);
+  --dv-edge-drop-strip-size: 8px;
+  --dv-tabs-container-scrollbar-color: var(--muted-foreground);
+  --dv-icon-hover-background-color: var(--accent);
+  --dv-floating-box-shadow: none;
+  --dv-floating-border: 1px solid var(--border);
+  --dv-overlay-z-index: 30;
+  --dv-tab-font-size: inherit;
+  --dv-border-radius: 0px;
+  --dv-tab-margin: 0;
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: var(--ring);
+  --dv-active-sash-transition-duration: 0.1s;
+  --dv-active-sash-transition-delay: 0.3s;
+  --dv-spacing-padding: 0px;
+  --dv-tab-border-radius: 0px;
+  --dv-sash-border-radius: 0px;
+  --dv-dropdown-border-radius: 0px;
+  --dv-tab-close-icon-size: inherit;
+  --dv-floating-group-border: none;
+  --dv-floating-group-dragging-opacity: 0.5;
+  --dv-floating-titlebar-height: 22px;
+  --dv-floating-titlebar-background-color: var(--sidebar);
+  --dv-floating-titlebar-border-bottom: var(--dv-floating-border);
+  --dv-tab-group-line-height: 2px;
+  --dv-tab-group-line-opacity: 0.6;
+  --dv-group-view-background-color: var(--background);
+  --dv-tabs-and-actions-container-background-color: var(--sidebar);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--accent);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--sidebar);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--sidebar);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--sidebar);
+  --dv-tab-divider-color: var(--border);
+  --dv-activegroup-visiblepanel-tab-color: var(--foreground);
+  --dv-activegroup-hiddenpanel-tab-color: var(--muted-foreground);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--muted-foreground);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--muted-foreground);
+  --dv-separator-border: var(--border);
+  --dv-paneview-header-border-color: var(--border);
+}
+
+/* A pane's header is dockview's single tab at full width: it may shrink to the pane (dockview keeps
+   tabs at their content's width and scrolls the strip), so the title truncates and the actions at its
+   end always stay in view. */
+.dockview-theme-app .dv-tabs-and-actions-container.dv-single-tab.dv-full-width-single-tab .dv-scrollable,
+.dockview-theme-app .dv-tabs-and-actions-container.dv-single-tab.dv-full-width-single-tab .dv-tabs-container,
+.dockview-theme-app .dv-tabs-and-actions-container.dv-single-tab.dv-full-width-single-tab .dv-tab {
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+/* Striped lists in the side panels (`data-zebra` on the list): every other row slightly tinted; the
+   rows' own hover stays stronger. */
+[data-zebra] > li:nth-child(even) {
+  background-color: var(--row-alt);
+  border-radius: calc(var(--radius) - 4px);
+}

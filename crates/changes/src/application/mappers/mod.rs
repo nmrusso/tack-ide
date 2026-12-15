@@ -1,0 +1,15 @@
+pub(crate) mod at_risk_file_view;
+pub(crate) mod change_set_view;
+pub(crate) mod change_status_view;
+pub(crate) mod file_change_view;
+pub(crate) mod file_status_entry_view;
+pub(crate) mod file_status_view;
+pub(crate) mod line_hunk_view;
+pub(crate) mod pushed_changes_view;
+pub(crate) mod refresh_reason_view;
+pub(crate) mod repository_overview_view;
+pub(crate) mod revision_content_view;
+pub(crate) mod worktree_changes_view;
+pub(crate) mod worktree_comparison_view;
+pub(crate) mod worktree_file_status_view;
+pub(crate) mod worktree_view;

@@ -1,0 +1,6 @@
+# Lint levels live in `[workspace.lints.clippy]` (Cargo.toml); the gate runs clippy with `-D warnings`.
+# MSRV is taken from `workspace.package.rust-version`.
+allow-dbg-in-tests = false
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true

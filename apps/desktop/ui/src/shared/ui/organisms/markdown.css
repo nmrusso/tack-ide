@@ -1,0 +1,58 @@
+/* Rendered Markdown (GFM) on the app's colors. Code colors come from shared/lib/codemirror/tokens.css. */
+.markdown-body {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+.markdown-body > :first-child { margin-top: 0; }
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5,
+.markdown-body h6 { margin: 1.4em 0 0.6em; font-weight: 600; line-height: 1.25; }
+.markdown-body h1 { font-size: 1.75em; padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+.markdown-body h2 { font-size: 1.4em; padding-bottom: 0.3em; border-bottom: 1px solid var(--border); }
+.markdown-body h3 { font-size: 1.2em; }
+.markdown-body p,
+.markdown-body ul,
+.markdown-body ol,
+.markdown-body table,
+.markdown-body pre,
+.markdown-body blockquote { margin: 0 0 1em; }
+.markdown-body ul { list-style: disc; padding-left: 1.6em; }
+.markdown-body ol { list-style: decimal; padding-left: 1.6em; }
+.markdown-body li + li { margin-top: 0.25em; }
+.markdown-body li.task-list-item { list-style: none; margin-left: -1.4em; }
+.markdown-body li.task-list-item input { margin-right: 0.4em; vertical-align: middle; }
+.markdown-body a { color: #67e8f9; text-decoration: underline; cursor: pointer; }
+.markdown-body blockquote { padding: 0 1em; color: var(--muted-foreground); border-left: 3px solid var(--border); }
+.markdown-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+  padding: 0.15em 0.35em;
+  border-radius: 4px;
+  background: var(--muted);
+}
+.markdown-body pre { padding: 0.8em 1em; overflow: auto; border-radius: 6px; background: var(--card); border: 1px solid var(--border); }
+.markdown-body pre code { padding: 0; background: none; font-size: 12.5px; line-height: 1.5; white-space: pre; }
+.markdown-body table { border-collapse: collapse; display: block; overflow: auto; }
+.markdown-body th,
+.markdown-body td { border: 1px solid var(--border); padding: 0.35em 0.75em; }
+.markdown-body th { font-weight: 600; background: var(--card); }
+.markdown-body hr { border: 0; border-top: 1px solid var(--border); margin: 1.5em 0; }
+.markdown-body .markdown-image {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.2em 0.5em;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  color: var(--muted-foreground);
+  font-size: 0.85em;
+}
+
+.markdown-body .markdown-code-block { margin: 0.8em 0; }
+.markdown-body .markdown-code-block pre { margin: 0; }
+.markdown-body .markdown-code-actions { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.25rem; }

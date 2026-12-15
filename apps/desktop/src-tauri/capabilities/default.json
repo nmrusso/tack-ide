@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permissions of the app's own webview (`main`; not the previews, its child webviews, which have `preview.json`). App commands (registered through tauri-specta) need no entry here: the invoke handler answers the app's own webviews only, by label (`webview_authority.rs`); `dialog:allow-open` lets the UI show the Open folder… picker; `notification:default` lets the UI use the OS notifications the app sends (permission state, actions); `opener:allow-open-url` opens http(s) links in the browser, and nothing else (no files, no other schemes); `core:webview:allow-create-webview-window` and `core:window:allow-set-focus` let it pop the diff out into its own window (`diff`, `diff-window.json`) and bring that window to the front.",
+  "webviews": ["main"],
+  "permissions": [
+    "core:default",
+    "core:webview:allow-create-webview-window",
+    "core:window:allow-set-focus",
+    "dialog:allow-open",
+    "notification:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://*" }, { "url": "http://*" }]
+    }
+  ]
+}

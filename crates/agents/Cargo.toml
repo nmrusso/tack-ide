@@ -1,0 +1,49 @@
+[package]
+name = "agents"
+description = "Agents module: the subagents each Claude session launches — what they run and since when, their transcripts, and stall detection."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+# The activity (Claude hooks) of every session comes through the Provider module's contract.
+providers.workspace = true
+# A closed session (Session module's contract) drops its subagents.
+sessions.workspace = true
+# A subagent's tool calls are matched against its project's worktrees (Project module's
+# contract: `WorktreeAttribution`, `KnownProjectWorktrees`).
+projects.workspace = true
+# The stall thresholds are Settings → General's (Settings module's `GetSettings` contract).
+settings.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+# Tool inputs (hooks) and transcript lines (JSONL) are JSON.
+serde_json.workspace = true
+specta = { workspace = true, features = ["derive"] }
+tauri.workspace = true
+tauri-specta = { workspace = true, features = ["derive"] }
+tracing.workspace = true
+# Live tail of a subagent's transcript (TECHNICAL.md §2: `notify` is the watcher).
+notify.workspace = true
+# `O_NONBLOCK` when opening a file a hook names (the version the Files module uses).
+rustix.workspace = true
+
+[features]
+# Test defaults of the ports (`AgentPorts::with_defaults`) and the commands only the module's own
+# event handlers and job send, for this module's tests. Enabled only from `[dev-dependencies]`,
+# never in the app.
+test-support = []
+
+[dev-dependencies]
+# This crate's own tests use the test defaults of its ports and its internal commands.
+agents = { path = ".", features = ["test-support"] }
+# Scratch dirs, waiting, isolated git, migrated databases (shared test helpers).
+test-support.workspace = true
+# Subscribers run on a Tokio runtime (the app's is Tauri's); tests build their own.
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "sync"] }
+
+[lints]
+workspace = true

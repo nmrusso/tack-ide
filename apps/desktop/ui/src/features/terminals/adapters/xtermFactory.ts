@@ -1,0 +1,182 @@
+import { FitAddon } from "@xterm/addon-fit";
+import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { WebLinksAddon } from "@xterm/addon-web-links";
+import { openExternal } from "@/shared/adapters/opener";
+import { WebglAddon } from "@xterm/addon-webgl";
+import { Terminal, type IMarker } from "@xterm/xterm";
+import { cleanPastedText } from "../domain/pastedText";
+import { DEFAULT_APPEARANCE, xtermOptions } from "../domain/terminalAppearance";
+import type { TerminalAppearance } from "../domain/types";
+
+/** The slice of xterm the terminal pool uses; one per terminal tab. */
+export interface Xterm {
+  readonly cols: number;
+  readonly rows: number;
+  /** Renders into `parent` (once), with xterm's DOM renderer until `setWebgl(true)`. */
+  open: (parent: HTMLElement) => void;
+  /**
+   * GPU renderer on (a visible terminal) or off (a hidden one: WebGL contexts are scarce, so hidden
+   * terminals give theirs back). If WebGL cannot load, or its context is lost, the DOM renderer stays.
+   * Before `open` it only records the wish.
+   */
+  setWebgl: (enabled: boolean) => void;
+  /** Resizes the grid to the parent's size. */
+  fit: () => void;
+  focus: () => void;
+  /** Shows `data` (later, in order); `parsed` runs once it is in the buffer, never if disposed before. */
+  write: (data: string | Uint8Array, parsed?: () => void) => void;
+  onData: (listener: (data: string) => void) => void;
+  /** Return `false` from `handler` to let a key go to the app instead of the terminal. */
+  setKeyHandler: (handler: (event: KeyboardEvent) => boolean) => void;
+  /** The text selected now (`""` when nothing is). */
+  getSelection: () => string;
+  selectAll: () => void;
+  /**
+   * The buffer as text, one entry per line (a wrapped row joined to the one it continues, colors
+   * gone, trailing spaces trimmed): all of it, or from the start `markStart` marked (all of it when
+   * nothing was marked or that row is gone from the scrollback).
+   */
+  bufferLines: (from: "all" | "mark") => string[];
+  /** Marks the row where output written from now on starts (once what was written so far is parsed). */
+  markStart: () => void;
+  /** Font, colors, cursor and scrollback from now on (Settings → Terminal); refit after a font change. */
+  setAppearance: (appearance: TerminalAppearance) => void;
+  dispose: () => void;
+}
+
+/**
+ * Tries the GPU renderer; returns it, or `null` when it cannot load (xterm keeps its DOM renderer).
+ * `onLost` runs if the context is lost later (the addon is disposed: back to the DOM renderer).
+ */
+function loadWebgl(term: Terminal, onLost: () => void): WebglAddon | null {
+  try {
+    const webgl = new WebglAddon();
+    webgl.onContextLoss(() => {
+      webgl.dispose();
+      onLost();
+    });
+    term.loadAddon(webgl);
+    return webgl;
+  } catch {
+    // No WebGL2 here: the default renderer is already in place.
+    return null;
+  }
+}
+
+/** Links open in the browser (http/https only); xterm's defaults would `window.open` in the app. */
+function openLink(_event: MouseEvent, uri: string): void {
+  void openExternal(uri);
+}
+
+/**
+ * Cleans what the user pastes before xterm sends it: xterm only wraps it in the paste markers. It takes
+ * the event before xterm's own listeners do, and keeps the webview from typing the raw text as well.
+ */
+function filterPastes(term: Terminal): void {
+  const onPaste = (event: ClipboardEvent) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.clipboardData) term.paste(cleanPastedText(event.clipboardData.getData("text/plain")));
+  };
+  term.element?.addEventListener("paste", onPaste, { capture: true });
+}
+
+export function createXterm(appearance: TerminalAppearance = DEFAULT_APPEARANCE): Xterm {
+  const term = new Terminal({
+    allowProposedApi: true, // the unicode11 addon uses the proposed `unicode` API
+    lineHeight: 1.2,
+    linkHandler: { activate: openLink }, // hyperlinks a program writes (OSC 8)
+    ...xtermOptions(appearance),
+  });
+  const fitAddon = new FitAddon();
+  term.loadAddon(fitAddon);
+  term.loadAddon(new Unicode11Addon());
+  term.unicode.activeVersion = "11";
+  term.loadAddon(new WebLinksAddon(openLink)); // addresses found in the output
+
+  let start: IMarker | undefined;
+  const bufferLines = (from: "all" | "mark"): string[] => {
+    const buffer = term.buffer.active;
+    const first = from === "mark" && start && !start.isDisposed ? Math.max(0, start.line) : 0;
+    const lines: string[] = [];
+    for (let y = first; y < buffer.length; y += 1) {
+      const row = buffer.getLine(y);
+      if (!row) continue;
+      // A row continued below keeps its trailing spaces: they are part of the line.
+      const text = row.translateToString(!buffer.getLine(y + 1)?.isWrapped);
+      const previous = lines.at(-1);
+      if (row.isWrapped && previous !== undefined) lines[lines.length - 1] = previous + text;
+      else lines.push(text);
+    }
+    while (lines.length > 0 && lines.at(-1) === "") lines.pop();
+    return lines;
+  };
+
+  let opened = false;
+  let wantWebgl = false;
+  let webgl: WebglAddon | null = null;
+  const applyRenderer = () => {
+    if (!opened) return;
+    if (wantWebgl && !webgl) {
+      const loaded = loadWebgl(term, () => {
+        if (webgl === loaded) webgl = null;
+      });
+      webgl = loaded;
+    } else if (!wantWebgl && webgl) {
+      const current = webgl;
+      webgl = null;
+      current.dispose();
+    }
+  };
+  return {
+    get cols() {
+      return term.cols;
+    },
+    get rows() {
+      return term.rows;
+    },
+    open: (parent) => {
+      if (opened) return;
+      opened = true;
+      term.open(parent);
+      filterPastes(term);
+      applyRenderer();
+    },
+    setWebgl: (enabled) => {
+      wantWebgl = enabled;
+      applyRenderer();
+    },
+    fit: () => {
+      fitAddon.fit();
+    },
+    focus: () => {
+      term.focus();
+    },
+    write: (data, parsed) => {
+      term.write(data, parsed);
+    },
+    onData: (listener) => {
+      term.onData(listener);
+    },
+    setKeyHandler: (handler) => {
+      term.attachCustomKeyEventHandler(handler);
+    },
+    getSelection: () => term.getSelection(),
+    selectAll: () => {
+      term.selectAll();
+    },
+    bufferLines,
+    markStart: () => {
+      term.write("", () => {
+        start?.dispose();
+        start = term.registerMarker(0);
+      });
+    },
+    setAppearance: (next) => {
+      term.options = xtermOptions(next);
+    },
+    dispose: () => {
+      term.dispose();
+    },
+  };
+}

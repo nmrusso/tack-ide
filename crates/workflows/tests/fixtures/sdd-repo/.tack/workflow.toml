@@ -1,0 +1,37 @@
+# A copy of the SDD profile this repository uses (its own `.tack/workflow.toml`), kept as a
+# fixture so the tests never read the repository's planning files. The branch is the key: each
+# feature keeps `PLAN.md` (the tasks), `feature.md` and `tests.md` in `.CHANGELOG/<branch>/`.
+version = 1
+
+[workflow]
+name = "SDD (Tack IDE)"
+
+[ticket]
+# Branches are short kebab-case names (`m7-workflows`); `main` is no ticket.
+from_branch = '^(?P<id>[a-z0-9]+(?:-[a-z0-9]+)+)$'
+
+[[artifacts]]
+id = "plan"
+label = "Plan"
+path = ".CHANGELOG/{branch}/PLAN.md"
+kind = "tasks"
+# Only the `## Tasks` list: the `## Acceptance` checkboxes are criteria, not tasks.
+tasks = { pending = "[ ]", in_progress = "[>]", done = "[x]", blocked = "[!]", section = "Tasks" }
+
+[[artifacts]]
+id = "feature"
+label = "Feature"
+path = ".CHANGELOG/{branch}/feature.md"
+kind = "doc"
+
+[[artifacts]]
+id = "tests"
+label = "Tests"
+path = ".CHANGELOG/{branch}/tests.md"
+kind = "doc"
+
+[[artifacts]]
+id = "other"
+label = "Other"
+glob = ".CHANGELOG/{branch}/*.md"
+kind = "doc"

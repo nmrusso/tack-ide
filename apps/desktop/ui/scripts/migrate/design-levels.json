@@ -1,0 +1,20 @@
+{
+  "description": "Design-system levels: the shadcn primitives, PathText and SectionHeading become atoms. The old paths keep re-export shims until the strict step.",
+  "moves": {
+    "shared/ui/button": "shared/ui/atoms/button",
+    "shared/ui/checkbox": "shared/ui/atoms/checkbox",
+    "shared/ui/context-menu": "shared/ui/atoms/context-menu",
+    "shared/ui/dialog": "shared/ui/atoms/dialog",
+    "shared/ui/dropdown-menu": "shared/ui/atoms/dropdown-menu",
+    "shared/ui/input": "shared/ui/atoms/input",
+    "shared/ui/label": "shared/ui/atoms/label",
+    "shared/ui/path-text": "shared/ui/atoms/path-text",
+    "shared/ui/path-text.test": "shared/ui/atoms/path-text.test",
+    "shared/ui/popover": "shared/ui/atoms/popover",
+    "shared/ui/radio-group": "shared/ui/atoms/radio-group",
+    "shared/ui/section-heading": "shared/ui/atoms/section-heading",
+    "shared/ui/section-heading.test": "shared/ui/atoms/section-heading.test",
+    "shared/ui/select": "shared/ui/atoms/select",
+    "shared/ui/tabs": "shared/ui/atoms/tabs"
+  }
+}

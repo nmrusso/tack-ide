@@ -1,0 +1,29 @@
+[package]
+name = "shared"
+description = "Shared kernel: ids, base error, event bus and clock ports, and the concurrency helpers used by every module."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+# `report_command_failure`: every failed command, logged once in the same shape.
+tracing.workspace = true
+# `run_blocking` and the event subscribers run synchronous handlers on Tokio's blocking pool;
+# `recv_burst` times its window.
+tokio = { workspace = true, features = ["sync", "rt", "time"] }
+uuid = { workspace = true, features = ["v7", "std"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["sync", "macros", "rt"] }
+# The `command_error!` tests: the struct it declares derives `Serialize` and `specta::Type` (the
+# calling crates' dependencies, never the kernel's), and its report is read from a captured log.
+serde.workspace = true
+serde_json.workspace = true
+specta = { workspace = true, features = ["derive"] }
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

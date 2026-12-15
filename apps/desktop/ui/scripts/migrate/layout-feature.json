@@ -1,0 +1,23 @@
+{
+  "description": "T81: the layout feature. The panel layout, appearance, maximize and right-dock stores and the shell pieces wired to them leave shared/layout. Consumers outside the feature then import the public entry `@/layout`.",
+  "moves": {
+    "shared/layout/panelLayoutStore": "layout/store/panelLayoutStore",
+    "shared/layout/panelLayout": "layout/store/panelLayout",
+    "shared/layout/appearanceStore": "layout/store/appearanceStore",
+    "shared/layout/paneMaximize": "layout/store/paneMaximize",
+    "shared/layout/rightDock": "layout/store/rightDock",
+    "shared/layout/rightPanelStore": "layout/store/rightPanelStore",
+    "shared/layout/panelToggle": "layout/store/panelToggle",
+    "shared/layout/PanelRail": "layout/components/PanelRail",
+    "shared/layout/PanelToggleButton": "layout/components/PanelToggleButton",
+    "shared/layout/usePanelToggleLabel": "layout/components/usePanelToggleLabel",
+    "shared/layout/AppShell": "layout/components/AppShell",
+    "shared/layout/PanelResizeHandle": "layout/components/PanelResizeHandle",
+    "shared/layout/RightPanel": "layout/components/RightPanel",
+    "shared/layout/useDockDrag": "layout/components/useDockDrag",
+    "shared/layout/panelLayout.test": "layout/store/panelLayout.test",
+    "shared/layout/rightDock.test": "layout/store/rightDock.test",
+    "shared/layout/AppShell.test": "layout/components/AppShell.test",
+    "shared/layout/RightPanel.test": "layout/components/RightPanel.test"
+  }
+}

@@ -1,0 +1,16 @@
+pub(crate) mod launch_failure_view;
+pub(crate) mod location_source_view;
+pub(crate) mod restorable_session_view;
+pub(crate) mod restore_blocker_view;
+pub(crate) mod session_location_view;
+pub(crate) mod session_process_view;
+pub(crate) mod session_set_entry_error_view;
+pub(crate) mod session_set_entry_restore_view;
+pub(crate) mod session_set_entry_view;
+pub(crate) mod session_set_kind_view;
+pub(crate) mod session_set_restore_view;
+pub(crate) mod session_set_view;
+pub(crate) mod session_status_view;
+pub(crate) mod session_view;
+pub(crate) mod wait_reason_view;
+pub(crate) mod worktree_choice_view;

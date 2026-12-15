@@ -1,0 +1,67 @@
+import type { Translated } from "@/shared/i18n";
+import type { agentsEn } from "./en";
+
+export const agentsEs: Translated<typeof agentsEn> = {
+  panel: {
+    label: "Subagentes",
+    noSession: "Selecciona una sesión para ver sus subagentes",
+    empty: "Todavía no hay subagentes",
+    loadFailed: "No se pudieron cargar los subagentes",
+  },
+  run: {
+    unnamed: "Subagente {{id}}",
+    fallback: "Subagente",
+    tools: "Herramientas: {{count}}",
+    elapsed: "Tiempo: {{elapsed}}",
+    currentTool: "{{tool}} hace {{elapsed}}",
+  },
+  status: {
+    running: "En ejecución",
+    waiting: "Te espera hace {{elapsed}}",
+    stalled: "Trabado hace {{elapsed}} en {{tool}}",
+    silent: "Sin actividad hace {{elapsed}}",
+    done: "Terminado",
+    failed: "Falló: {{reason}}",
+  },
+  view: {
+    about: "Sobre {{name}}",
+    timeline: "Cronología de {{name}}",
+    close: "Volver a los subagentes",
+    jumpToLatest: "Ir a lo último",
+    finalMessage: "Mensaje final",
+    prompt: "Instrucción",
+    message: "Agente",
+    result: "Resultado",
+    raw: "Otro",
+    running: "En ejecución…",
+    output_one: "Salida ({{count}} línea)",
+    output_other: "Salida ({{count}} líneas)",
+    error_one: "Error ({{count}} línea)",
+    error_other: "Error ({{count}} líneas)",
+    noOutput: "Sin salida",
+    truncated: "(recortado)",
+    loading: "Cargando la transcripción…",
+    empty: "Todavía no escribió nada",
+    unavailable: "Este subagente todavía no tiene transcripción",
+    failed: "No se pudo leer la transcripción",
+  },
+  sidebar: {
+    label: "Subagentes de {{session}}",
+    finished_one: "{{count}} terminado",
+    finished_other: "{{count}} terminados",
+    finishedLabel: "Subagentes terminados de {{session}}",
+    tooltip: "{{name}}: {{status}}",
+    clear: "Quitar {{name}}",
+    clearFinished: "Quitar terminados",
+    clearFinishedOf: "Quitar los subagentes terminados de {{session}}",
+    clearFinishedMenu: "Quitar subagentes terminados",
+  },
+  counter: {
+    active: "Subagentes en ejecución: {{count}}",
+    waiting: "Te esperan: {{count}}",
+    flagged: "Trabados o sin actividad: {{count}}",
+  },
+  notification: {
+    silent: "Sin actividad hace {minutes} min",
+  },
+};
