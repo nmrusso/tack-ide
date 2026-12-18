@@ -26,6 +26,7 @@ impl ProcFsProcessStats {
     /// The live `/proc`, this process, the system's page size and clock tick rate, and the CPUs
     /// this process may use (read once: `available_parallelism` honors the CPU affinity and a
     /// cgroup quota, and the app's processes inherit both).
+    #[cfg(not(target_os = "macos"))]
     pub(crate) fn system() -> Self {
         let allowed_cpus = std::thread::available_parallelism()
             .ok()
@@ -86,6 +87,7 @@ fn unreadable(path: &Path, source: io::Error) -> ResourceError {
     }
 }
 
+#[cfg(not(target_os = "macos"))]
 fn system_value(variable: nix::unistd::SysconfVar) -> Option<u64> {
     let value = nix::unistd::sysconf(variable).ok()??;
     u64::try_from(value).ok().filter(|value| *value > 0)

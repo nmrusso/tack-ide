@@ -3432,6 +3432,7 @@ dependencies = [
 name = "resources"
 version = "0.1.0"
 dependencies = [
+ "libproc",
  "nix",
  "resources",
  "serde",

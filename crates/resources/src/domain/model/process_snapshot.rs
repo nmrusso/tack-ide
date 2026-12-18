@@ -7,7 +7,8 @@ use crate::domain::types::process_info::ProcessInfo;
 use crate::domain::types::usage_owner::UsageOwner;
 
 /// Every process of the system at one moment, with what it takes to compare two moments: the
-/// time since boot when it was taken, the clock tick rate CPU times are counted in and how many
+/// time when it was taken (since boot on Linux, since 1970 on macOS; start times count from the
+/// same moment), the clock tick rate CPU times are counted in and how many
 /// CPUs the app's processes can use (the online ones its affinity and cgroup allow).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcessSnapshot {
@@ -35,7 +36,7 @@ impl ProcessSnapshot {
         }
     }
 
-    /// Time since boot when it was taken.
+    /// When it was taken (since boot on Linux, since 1970 on macOS).
     pub fn uptime(&self) -> Duration {
         self.uptime
     }
