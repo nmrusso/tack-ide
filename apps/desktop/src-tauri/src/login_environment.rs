@@ -95,13 +95,13 @@ impl UserEnvironment {
     }
 }
 
-/// No login shell to ask (`$SHELL` unset): the fallback is used.
+/// No login shell to ask (no `$SHELL`, and the user's account names none): the fallback is used.
 pub struct NoLoginShell;
 
 impl LoginEnvironment for NoLoginShell {
     fn variables(&self) -> Result<Vec<(String, String)>, LoginEnvironmentError> {
         Err(LoginEnvironmentError::Failed(
-            "$SHELL is not set".to_owned(),
+            "no login shell: $SHELL is not set and the account names none".to_owned(),
         ))
     }
 }

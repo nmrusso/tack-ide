@@ -192,10 +192,6 @@ fn a_program_runs_with_its_args_and_env_in_the_cwd_and_its_exit_is_published() {
     assert_eq!(exit.exit_code, 4);
 }
 
-#[cfg_attr(
-    not(target_os = "linux"),
-    ignore = "PTY sessions are not ported to macOS yet"
-)]
 #[test]
 fn the_given_environment_replaces_the_apps_own() {
     // As the app builds them (its login-shell environment, Settings' shell).
@@ -267,10 +263,6 @@ fn the_given_environment_replaces_the_apps_own() {
     assert_eq!(exit.exit_code, 1, "{leaked} is not set");
 }
 
-#[cfg_attr(
-    not(target_os = "linux"),
-    ignore = "reads the process in /proc, Linux only"
-)]
 #[test]
 fn the_folder_its_process_works_in_follows_cd() {
     let shell = Shell::spawn();
@@ -293,10 +285,6 @@ fn the_folder_its_process_works_in_follows_cd() {
     assert_eq!(find(), Some(sub));
 }
 
-#[cfg_attr(
-    not(target_os = "linux"),
-    ignore = "reads the process in /proc, Linux only"
-)]
 #[test]
 fn its_process_is_named_by_pid_while_it_runs() {
     let shell = Shell::spawn();
@@ -310,14 +298,9 @@ fn its_process_is_named_by_pid_while_it_runs() {
         .expect("a pid while it runs");
 
     // The shell leads its own process session.
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).expect("a live process");
-    let after_name = &stat[stat.rfind(')').expect("comm") + 2..];
-    let session: u32 = after_name
-        .split_whitespace()
-        .nth(3)
-        .and_then(|field| field.parse().ok())
-        .expect("session id");
-    assert_eq!(session, pid);
+    let leader = nix::unistd::Pid::from_raw(i32::try_from(pid).expect("a pid"));
+    let session = nix::unistd::getsid(Some(leader)).expect("a live process");
+    assert_eq!(session, leader);
 
     let listed = shell
         .handlers

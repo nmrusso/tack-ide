@@ -28,6 +28,8 @@ const GIT_DIR: &str = ".git";
 ///   left out is the deepest.
 pub(crate) struct EntryWatches {
     root: PathBuf,
+    /// `root` with every link followed: what `fs::canonicalize` gives under it.
+    real_root: PathBuf,
     limits: WatchLimits,
     state: Mutex<State>,
 }
@@ -71,6 +73,7 @@ impl EntryWatches {
     pub(crate) fn new(root: &Path, entries: BTreeSet<OsString>, limits: WatchLimits) -> Self {
         Self {
             root: root.to_path_buf(),
+            real_root: fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf()),
             limits,
             state: Mutex::new(State {
                 entries,
@@ -292,7 +295,7 @@ impl Walk<'_> {
 
     /// An entry that is, or leads to, a folder of the root: one of its own, whatever its size.
     fn is_inside_the_root(&self, entry: &Path) -> bool {
-        fs::canonicalize(entry).is_ok_and(|folder| folder.starts_with(&self.watches.root))
+        fs::canonicalize(entry).is_ok_and(|folder| folder.starts_with(&self.watches.real_root))
     }
 
     fn run(&mut self) {

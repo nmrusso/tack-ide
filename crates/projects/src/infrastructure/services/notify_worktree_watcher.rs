@@ -1,9 +1,9 @@
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use shared::{DebounceWindows, Debouncer, MutexExt};
+use shared::{DebounceWindows, Debouncer, MutexExt, PathAlias};
 
 use crate::application::ports::worktree_change_listener::WorktreeChangeListener;
 use crate::application::ports::worktree_watcher::WorktreeWatcher;
@@ -52,9 +52,10 @@ impl WorktreeWatcher for NotifyWorktreeWatcher {
         // The follower adds the registry to the watcher, which is built after the debouncer
         // (its events go there).
         let following = Arc::new(OnceLock::new());
+        let real = std::fs::canonicalize(repository).unwrap_or_else(|_| repository.to_path_buf());
         let follower = Follower {
             project_id,
-            repository: repository.to_path_buf(),
+            repository: PathAlias::new(repository, real),
             listener,
             watcher: following.clone(),
         };
@@ -122,7 +123,9 @@ fn watch_registry(watcher: &mut RecommendedWatcher, repository: &Path) {
 /// Turns one project's bursts of raw events into change reports.
 struct Follower {
     project_id: ProjectId,
-    repository: PathBuf,
+    /// The common git dir as given and as the watcher may report it (links followed: FSEvents
+    /// on macOS).
+    repository: PathAlias,
     listener: Arc<dyn WorktreeChangeListener>,
     /// Set once the watcher is built.
     watcher: Arc<OnceLock<Weak<Mutex<RecommendedWatcher>>>>,
@@ -145,7 +148,7 @@ impl Follower {
         let event = match event {
             Ok(event) => event,
             Err(error) => {
-                tracing::warn!(%error, repository = %self.repository.display(), "worktree watch error");
+                tracing::warn!(%error, repository = %self.repository.given().display(), "worktree watch error");
                 return false;
             }
         };
@@ -154,7 +157,8 @@ impl Follower {
         }
         let mut relevant = false;
         for path in &event.paths {
-            let Ok(relative) = path.strip_prefix(&self.repository) else {
+            let path = self.repository.to_given(path);
+            let Ok(relative) = path.strip_prefix(self.repository.given()) else {
                 continue;
             };
             let parts: Vec<&str> = relative
@@ -180,7 +184,7 @@ impl Follower {
     fn follow_registry(&self) {
         if let Some(watcher) = self.watcher.get().and_then(Weak::upgrade) {
             let mut watcher = watcher.lock_unpoisoned();
-            watch_registry(&mut watcher, &self.repository);
+            watch_registry(&mut watcher, self.repository.given());
         }
     }
 }

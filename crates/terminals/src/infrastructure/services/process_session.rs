@@ -3,6 +3,10 @@ use std::time::{Duration, Instant};
 use nix::errno::Errno;
 use nix::sys::signal::Signal;
 use nix::unistd::Pid;
+use process::process_table;
+// The portable `waitid`: `nix` has it on Linux only.
+use rustix::io::Errno as WaitErrno;
+use rustix::process::{Pid as WaitPid, WaitId, WaitIdOptions, waitid};
 
 /// The process session a PTY child leads (the child calls `setsid`, so its pid is the session
 /// id): the shell plus everything it started, including background jobs that job control put
@@ -20,6 +24,8 @@ pub(crate) struct ProcessSession {
 
 impl ProcessSession {
     const POLL: Duration = Duration::from_millis(20);
+    /// How often a leader's exit is looked for where it may wait for its output (macOS).
+    const EXIT_POLL: Duration = Duration::from_millis(20);
 
     pub(crate) fn led_by(pid: u32) -> Option<Self> {
         i32::try_from(pid)
@@ -34,23 +40,32 @@ impl ProcessSession {
         self.leader.unsigned_abs()
     }
 
-    /// The folder the leader works in now (`/proc/<pid>/cwd`); `None` where there is no
-    /// `/proc` or it cannot be read. Only while the leader is not reaped (see the type's docs).
+    /// The folder the leader works in now (the process table's); `None` when it cannot be
+    /// read. Only while the leader is not reaped (see the type's docs).
     pub(crate) fn current_directory(&self) -> Option<std::path::PathBuf> {
-        std::fs::read_link(format!("/proc/{}/cwd", self.leader)).ok()
+        process_table::current_directory(self.leader_pid())
     }
 
     /// Blocks until the leader (a child of this process) has exited, **without reaping it**:
     /// it stays a zombie, so its pid (= the session id) cannot be reused while the session is
     /// ended. Whoever owns the child reaps it afterwards. `false` when that is not possible
     /// (then the caller must reap first and not signal the session afterwards).
-    pub(crate) fn wait_for_leader_exit(&self) -> bool {
-        // The portable `waitid`: `nix` has it on Linux only.
-        use rustix::io::Errno as WaitErrno;
-        use rustix::process::{Pid as WaitPid, WaitId, WaitIdOptions, waitid};
+    ///
+    /// `exiting` runs once if the leader is seen exiting before it is gone: on macOS its exit
+    /// waits until its terminal's output is read, so whoever holds that output back must let
+    /// it go (on Linux an exit waits for nobody, and it never runs).
+    pub(crate) fn wait_for_leader_exit(&self, exiting: impl FnMut()) -> bool {
         let Some(leader) = WaitPid::from_raw(self.leader) else {
             return false;
         };
+        if cfg!(target_os = "macos") {
+            self.poll_leader_exit(leader, exiting)
+        } else {
+            self.block_until_leader_exit(leader)
+        }
+    }
+
+    fn block_until_leader_exit(&self, leader: WaitPid) -> bool {
         let flags = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
         loop {
             match waitid(WaitId::Pid(leader), flags) {
@@ -62,6 +77,27 @@ impl ProcessSession {
                     return false;
                 }
             }
+        }
+    }
+
+    /// Polls the leader's exit, telling `exiting` once it is seen on its way out.
+    fn poll_leader_exit(&self, leader: WaitPid, mut exiting: impl FnMut()) -> bool {
+        let flags = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
+        let mut told = false;
+        loop {
+            match waitid(WaitId::Pid(leader), flags) {
+                Ok(Some(_)) => return true,
+                Ok(None) | Err(WaitErrno::INTR) => {}
+                Err(error) => {
+                    tracing::warn!(%error, leader = self.leader, "cannot wait for the pty child");
+                    return false;
+                }
+            }
+            if !told && process_table::is_exiting(self.leader_pid()) {
+                told = true;
+                exiting();
+            }
+            std::thread::sleep(Self::EXIT_POLL);
         }
     }
 
@@ -105,7 +141,6 @@ impl ProcessSession {
         !self.members().is_empty()
     }
 
-    #[cfg(target_os = "linux")]
     fn signal_members(&self, signal: Signal) {
         for member in self.members() {
             log_failure(
@@ -116,53 +151,12 @@ impl ProcessSession {
         }
     }
 
-    /// Without `/proc` the members are unknown: the leader's process group stands for them.
-    #[cfg(not(target_os = "linux"))]
-    fn signal_members(&self, signal: Signal) {
-        for member in self.members() {
-            log_failure(
-                nix::sys::signal::killpg(Pid::from_raw(member), signal),
-                member,
-                signal,
-            );
-        }
-    }
-
     /// Live (non-zombie) processes of this session.
-    #[cfg(target_os = "linux")]
     fn members(&self) -> Vec<i32> {
-        let Ok(entries) = std::fs::read_dir("/proc") else {
-            return Vec::new();
-        };
-        entries
-            .filter_map(Result::ok)
-            .filter_map(|entry| entry.file_name().to_str()?.parse::<i32>().ok())
-            .filter(|pid| self.is_live_member(*pid))
+        process_table::session_members(self.leader_pid())
+            .into_iter()
+            .filter_map(|member| i32::try_from(member).ok())
             .collect()
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    fn members(&self) -> Vec<i32> {
-        match nix::sys::signal::killpg(Pid::from_raw(self.leader), None) {
-            Ok(()) => vec![self.leader],
-            Err(_) => Vec::new(),
-        }
-    }
-
-    /// `/proc/<pid>/stat`: `pid (comm) state ppid pgrp session …`; `comm` may hold spaces and
-    /// parentheses, so fields are read after the last `)`.
-    #[cfg(target_os = "linux")]
-    fn is_live_member(&self, pid: i32) -> bool {
-        let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
-            return false;
-        };
-        let Some((_, fields)) = stat.rsplit_once(')') else {
-            return false;
-        };
-        let mut fields = fields.split_whitespace();
-        let state = fields.next();
-        let session = fields.nth(2).and_then(|sid| sid.parse::<i32>().ok());
-        session == Some(self.leader) && !matches!(state, Some("Z" | "X"))
     }
 }
 

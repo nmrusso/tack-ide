@@ -20,6 +20,8 @@ tauri.workspace = true
 tauri-specta = { workspace = true, features = ["derive"] }
 tracing.workspace = true
 portable-pty.workspace = true
+# The members of each PTY's process session and its leader's folder (`process_table`).
+process.workspace = true
 nix = { workspace = true, features = ["signal", "process"] }
 # `waitid(WNOWAIT)` on every Unix (`nix` has it on Linux only).
 rustix = { workspace = true, features = ["process"] }

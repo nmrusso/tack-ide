@@ -129,7 +129,6 @@ fn a_process_the_start_up_files_leave_holding_the_output_does_not_lose_the_envir
     );
 }
 
-#[cfg_attr(not(target_os = "linux"), ignore = "the setsid program, Linux only")]
 #[test]
 fn a_shell_that_wants_the_terminal_the_app_was_started_from_does_not_stop() {
     let shell = FakeShell::new("terminal_shell.sh");

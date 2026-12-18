@@ -73,6 +73,9 @@ tauri-plugin-notification = "2"
 # PTYs (Terminal module); `nix` signals each PTY's process session (same version portable-pty uses).
 portable-pty = "0.9"
 nix = { version = "0.28", default-features = false }
+# macOS's process table (`proc_listpids`, `proc_pidinfo`) for the process kernel: the members of a
+# process session, whether a process runs, its folder (Linux reads `/proc`). A safe API.
+libproc = "0.15"
 # Logs.
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

@@ -41,10 +41,34 @@ const BIN_FOLDERS: [BinFolder; 13] = [
     bin_folder(Some("N_PREFIX"), "n", "bin"),
 ];
 
+/// Where a package manager of the system keeps its programs, outside any home, when the system
+/// does not put it on the `PATH` of an app opened from the desktop: Homebrew (`/opt/homebrew` on
+/// Apple silicon, `/usr/local` on Intel), whose `shellenv` the user's `.zprofile` runs. An app
+/// opened from Finder or the Dock gets `/usr/bin:/bin:/usr/sbin:/sbin` only.
+#[cfg(target_os = "macos")]
+const SYSTEM_BIN_FOLDERS: &[&str] = &["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"];
+/// On Linux, the system's package managers install in folders every `PATH` has.
+#[cfg(not(target_os = "macos"))]
+const SYSTEM_BIN_FOLDERS: &[&str] = &[];
+
 /// The folders programs are usually installed in for one user, that exist, for a user whose
 /// environment is `environment` (its `HOME`, and the variables that move a tool elsewhere):
-/// what their shell's start-up files usually add to `PATH`. Empty without a `HOME`.
+/// what their shell's start-up files usually add to `PATH`. The user's own first, then the
+/// system's package managers' that an app opened from the desktop lacks (Homebrew on macOS,
+/// none on Linux), with or without a `HOME`.
 pub fn usual_bin_folders(environment: &[(String, String)]) -> Vec<PathBuf> {
+    let mut folders = users_bin_folders(environment);
+    folders.extend(
+        SYSTEM_BIN_FOLDERS
+            .iter()
+            .map(PathBuf::from)
+            .filter(|folder| folder.is_dir()),
+    );
+    folders
+}
+
+/// The user's own folders of [`usual_bin_folders`]; empty without a `HOME`.
+fn users_bin_folders(environment: &[(String, String)]) -> Vec<PathBuf> {
     let folder_in = |name: &str| {
         environment
             .iter()
