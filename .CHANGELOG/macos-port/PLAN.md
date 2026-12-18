@@ -6,8 +6,8 @@ Doc refs: TECHNICAL.md §2 (process, environment), §3.5 (Provider, Terminals, R
 
 ## Acceptance
 - [x] S1 Given the workspace on a macOS runner, When the gate runs, Then it compiles and every test passes; a test of a Linux-only adapter is skipped there by name, not silently.
-- [ ] S2 Given a session or a git, gh or language-server call on macOS, When it ends or is stopped, Then every process it started ends too, and none is left behind.
-- [ ] S3 Given the app opened from Finder or the Dock, When a session starts, Then it finds the programs the user's zsh finds (Homebrew in /opt/homebrew and /usr/local, nvm, ~/.local/bin).
+- [x] S2 Given a session or a git, gh or language-server call on macOS, When it ends or is stopped, Then every process it started ends too, and none is left behind.
+- [x] S3 Given the app opened from Finder or the Dock, When a session starts, Then it finds the programs the user's zsh finds (Homebrew in /opt/homebrew and /usr/local, nvm, ~/.local/bin).
 - [ ] S4 Given a running session on macOS, When the status bar shows its CPU and memory, Then they are the session's and its children's, as on Linux.
 - [ ] S5 Given the hook on macOS, When Claude Code or Codex reports activity or asks for permission, Then the app gets it only from the user's own processes, as on Linux.
 - [ ] S6 Given the app on macOS, When the user copies, pastes, undoes or quits with Cmd, Then it works in the terminals, editors and inputs; the app's shortcuts show and use Cmd.
@@ -20,10 +20,10 @@ Doc refs: TECHNICAL.md §2 (process, environment), §3.5 (Provider, Terminals, R
   - Scope: crates/process (waitid → portable wait), crates/providers (peer check with LocalPeerCred), crates/files (FolderHandle without O_PATH and /proc/self/fd), crates/test-support; a macOS job in a CI workflow that runs the gate. S1
   - Depends on: —
   - Done when: the gate is green on macos-14 and on Linux (macos-15: GitHub no longer offers macos-14)
-- [ ] T2 Processes on macOS: session end, setsid, relaunch — agent: rust-feature-builder
+- [x] T2 Processes on macOS: session end, setsid, relaunch — agent: rust-feature-builder
   - Scope: crates/process, crates/terminals (process_session without /proc), apps/desktop/src-tauri relaunch.rs. S2
   - Depends on: T1
-- [ ] T3 Environment of a Finder-launched app — agent: rust-feature-builder
+- [x] T3 Environment of a Finder-launched app — agent: rust-feature-builder
   - Scope: login_environment.rs, login_shell_environment.rs, crates/process usual_bin_folders; /private/tmp in path comparisons. S3
   - Depends on: T1
 - [ ] T4 Resource monitor for macOS — agent: rust-feature-builder
