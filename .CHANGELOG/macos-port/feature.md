@@ -38,3 +38,26 @@ Same lines as PLAN.md (S1–S9).
   (`#[cfg_attr(not(target_os = "linux"), ignore = "..")]`), so `cargo test` lists them; later tasks
   remove the attribute of what they port. A child test bounded by `ulimit -v` runs unbounded on
   macOS and still has to end in time.
+- Process sessions (T2): the process table is one module of the process kernel,
+  `process::process_table` (members of a session, whether a pid runs, its folder, whether it is
+  exiting): `/proc` on Linux, `libproc` (`proc_listpids`, `proc_pidinfo`, `sysctl` via
+  `kproc_info`) plus `getsid` on macOS. `libproc` (0.15, MIT, a safe API) is the one new crate, a
+  macOS-only dependency; T4 can read CPU and memory through it too. A zombie is not running: macOS
+  answers `getsid` with `ESRCH` and `kproc_info` with state 5 for one.
+- A session of its own without the `setsid` program: macOS has none, and calling `setsid` in the
+  child needs `unsafe`, so the session starter is `/usr/bin/perl -e 'POSIX::setsid(); exec …'`
+  (shipped with macOS), exiting 127 for a program that cannot run, as `setsid` does.
+- PTYs on macOS, measured on the runner: the output is not lost when a program exits at once, but a
+  session leader's exit waits until its terminal's output is read (the terminal is drained, then
+  revoked; holding the slave open does not change that). So the waiter polls the leader there
+  (`waitid` without waiting, every 20 ms) and, once it sees it exiting (`P_WEXIT`, `ps`'s `E`),
+  lets the output go as when it has exited. Linux keeps the blocking wait. Under a full output a
+  macOS PTY may write a line's `\r` twice; the flood tests ignore trailing `\r`s.
+- Relaunch waits for the previous instance on macOS too (`process_table::is_running`).
+- Environment of an app opened from Finder (T3): the login shell is `$SHELL`, else the account's
+  shell from the user database (`getpwuid`: the directory service on macOS), on every platform; the
+  fallback `PATH` gets Homebrew's `/opt/homebrew/{bin,sbin}` and `/usr/local/bin` on macOS, after the
+  user's own folders.
+- Paths through links (`/var` → `/private/var`, `/tmp` → `/private/tmp` on macOS): watchers keep the
+  folder as given and its real spelling (`shared::PathAlias`) and map what FSEvents reports back to
+  the given one; Linux reports the given one already, so nothing changes there.

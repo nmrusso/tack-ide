@@ -231,16 +231,11 @@ fn the_given_environment_replaces_the_apps_own() {
                 cwd: cwd.display().to_string(),
                 cols: 80,
                 rows: 24,
-                // Not a shell: it adds no variable of its own. It prints the values it finds,
-                // in this order, and fails when one is missing.
+                // Not a shell: it adds no variable of its own. It prints them all (BSD's
+                // `printenv` reads one name only).
                 launch: TerminalLaunch::Program {
-                    program: "/usr/bin/printenv".to_owned(),
-                    args: vec![
-                        leaked.clone(),
-                        "FROM_LOGIN_SHELL".to_owned(),
-                        "PATH".to_owned(),
-                        "TACK_SESSION_ID".to_owned(),
-                    ],
+                    program: "/usr/bin/env".to_owned(),
+                    args: Vec::new(),
                     env: Vec::new(),
                 },
             },
@@ -248,19 +243,22 @@ fn the_given_environment_replaces_the_apps_own() {
         )
         .expect("program spawned");
 
-    output.wait_for_line(SESSION_ID);
-    let printed: Vec<String> = output
-        .text()
-        .lines()
-        .map(|line| line.trim_end_matches('\r').to_owned())
-        .collect();
-    assert_eq!(
-        printed,
-        ["yes", "/usr/bin:/bin", SESSION_ID],
-        "{leaked} got through"
-    );
     let exit = next_event(&mut exits, TIMEOUT).expect("no exit within the timeout");
-    assert_eq!(exit.exit_code, 1, "{leaked} is not set");
+    assert_eq!(exit.exit_code, 0);
+    let text = output.text();
+    let printed: Vec<&str> = text
+        .lines()
+        .map(|line| line.trim_end_matches('\r'))
+        .collect();
+    let value = |name: &str| {
+        printed
+            .iter()
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+    };
+    assert_eq!(value("FROM_LOGIN_SHELL"), Some("yes"), "{printed:?}");
+    assert_eq!(value("PATH"), Some("/usr/bin:/bin"), "{printed:?}");
+    assert_eq!(value("TACK_SESSION_ID"), Some(SESSION_ID), "{printed:?}");
+    assert_eq!(value(&leaked), None, "{leaked} got through");
 }
 
 #[test]

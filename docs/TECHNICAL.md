@@ -84,7 +84,7 @@ worktree, instantly. Fixing something in an agent's worktree is one click.
 | File tree             | Custom virtualized tree with `@tanstack/react-virtual`          | Thousands of nodes without stutter; lazy loading per folder.            |
 | Filesystem (Rust)     | `ignore` (respects `.gitignore`), `notify` (watcher), `trash` (delete to the trash), `rustix` (operations relative to open folders) | Fast listing, live changes.                       |
 | Git and GitHub        | The `git` CLI only (no libgit2), `gh` for pull requests and CI  | The user's own git config and credentials; one adapter per tool.        |
-| Child processes       | `crates/process` (PATH lookup, bounded runs with a deadline, process groups via `nix`, a session of its own via `setsid`) | A short CLI call ends by its deadline; a long-lived child is stopped with everything it started. |
+| Child processes       | `crates/process` (PATH lookup, bounded runs with a deadline, process groups via `nix`, a session of its own via the `setsid` program on Linux and `perl`'s `POSIX::setsid` on macOS, the process table via `/proc` on Linux and `libproc` on macOS) | A short CLI call ends by its deadline; a long-lived child is stopped with everything it started. |
 | Tests                 | `cargo test` (+ `tokio::test`, dev-only helpers in `crates/test-support`), Vitest + Testing Library |                                     |
 
 ## 3. Architecture
@@ -369,6 +369,9 @@ own too ("Save for later"): a set of kind `single`.
   - Every wait ends: the page takes something; the process ends (`TerminalOutput::process_ended`: what it
     left in the PTY still goes, up to the limit again, before `TerminalExited`); or nobody reads any more
     (another view attached, the page reloaded, its window closed, the channel failed).
+  - On macOS a shell's exit itself waits until its output is read (its terminal is drained, then
+    revoked): a shell seen exiting (`process::process_table::is_exiting`) counts as ended, so what
+    it left still goes and its exit is not held back by a page that does not read.
   - A terminal that waits counts as printing (`CountTerminalOutput`), so its session does not look idle.
 - Every terminal belongs to a session (`session_id`), and the PTY receives
   `TACK_SESSION_ID` in its env to correlate hooks. Other modules start terminals with
@@ -376,19 +379,26 @@ own too ("Save for later"): a set of kind `single`.
   always the user's shell.
 - Other modules (not the UI) ask `FindTerminalProcess` (the pid of a terminal's process, its
   process session's leader) and `ListTerminalProcesses` (every running terminal's): see Resources.
+- Ending a terminal ends its process session: the shell and every job it started, background
+  ones in their own process groups included, found in the process table
+  (`process::process_table::session_members`: `/proc` on Linux, `libproc` and `getsid` on macOS)
+  and signalled while the shell is a zombie (its pid still reserved).
 
 #### Provider
 
 - **`Provider` entity**: `kind (Claude|Codex)`, `binary_path`, `version`, `available`.
 - **Detection**: `BinaryLocator` port (PATH + version with `--version`). The `PATH` is the one the
   user's login shell sets up, read in the background at startup (`login_shell_environment.rs`): an
-  interactive login shell in a session of its own, without a terminal (through the `setsid` program), read
+  interactive login shell (`$SHELL`, else the account's shell from the user database: the directory
+  service on macOS, where an app opened from Finder or the Dock may have no `$SHELL`) in a session of
+  its own, without a terminal (through the `setsid` program on Linux, `perl` on macOS), read
   up to an end marker, at most 15 s. It starts from the app's own environment without what the tools that
   started the app left there (`launcher_traces.rs`: under `pnpm dev`, `npm_config_prefix` makes nvm refuse to
   set `node` up, and `npm_*`, `CARGO_*`… would reach every session). Until it answers, or when it fails, the one cached by the last run is
   used; with none cached, a process waits for it at most 3 s from startup, then gets the app's own `PATH`
   with the folders CLIs are usually installed in added after it (`process::usual_bin_folders`:
-  `~/.local/bin`, the package managers' and the version managers').
+  `~/.local/bin`, the package managers' and the version managers', and on macOS Homebrew's
+  `/opt/homebrew/{bin,sbin}` and `/usr/local/bin`, which an app opened from Finder lacks).
 - **`launch_plan`** (domain service): builds the command for *new* or *resume*:
 
 | Provider | New                                                                  | Resume                     |
@@ -741,7 +751,8 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
      `"isFork": true`, the parent's `session_id`) whose payload might name no `agent_id` — when its
      `transcript_path` is a subagent's transcript (its `<id>` becomes the hook's subagent) or any file
      other than `<session_id>.jsonl` (`ClaudeHookEvent::is_main_agent`).
-  2. `/proc/<pid>/cwd` of the CLI's own process (Codex / no hooks, while it runs) → polling fallback.
+  2. The folder of the CLI's own process (Codex / no hooks, while it runs; `/proc/<pid>/cwd` on
+     Linux, `proc_pidinfo` on macOS: `process::process_table::current_directory`) → polling fallback.
      The process polled is the leader of the session's terminal (the process the terminal started:
      the CLI, its agent), never a shell or tool the agent spawned.
   The paths a tool call touches (the main agent's or a subagent's) never move the session.
@@ -806,6 +817,9 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
   The root's own folders come first, then the links, level by level. Folders that appear later count against
   the same limits. At a limit the app logs it once and the folders already watched keep working. The tree's
   watcher (`NotifyFileWatcher::watch`), the git-state watcher and the worktree watcher follow no links.
+- **Paths through links**: macOS reports a change under its real path (`/private/var/…` for a folder
+  opened as `/var/…`, `/private/tmp` for `/tmp`), Linux under the path watched. The watchers compare
+  and publish paths spelled from the folder as the app gave it (`shared::PathAlias`: given and real).
 - **Rules**: lazy loading per folder; dot-files **shown** by default and git-ignored entries **shown dimmed** (like `.env`), each with a toggle remembered per project; `.git` is never listed;
   binary files and files over N MB are not opened in the viewer (a notice and "open with…" are shown).
 - **Ignore rules are compiled once per working tree** (the folder holding `.git`; outside git, the listed
@@ -2235,7 +2249,7 @@ described.
 
 | Area                         | Limitation                                                                                   |
 | ---------------------------- | -------------------------------------------------------------------------------------------- |
-| Platform                     | **Linux only** for now (§1.2; Windows later, no date): `/proc` for a CLI's folder (Codex) and for CPU/memory (Resources), Unix sockets for the hooks, WebKitGTK for the previews. |
+| Platform                     | **Linux only** for now (§1.2; macOS being ported, Windows later, no date): `/proc` for CPU/memory (Resources), Unix sockets for the hooks, WebKitGTK for the previews. |
 | Processes                    | No daemon: closing the app stops every CLI, terminal, run and language server. A session comes back as its **conversation** (`--resume` / `resume <id>`), not as its process; runs are not restored (§1.2, §4.2, Runs). |
 | Codex status                 | Codex reports through `notify` only: no permission decisions (the Inbox lists a waiting Codex session as "open session" only), and terminal output activity is the fallback for Working / Idle. Its hooks rarely name a folder, so its location is polled from its process's folder (§3.5 Provider, Inbox). |
 | Codex resume                 | A Codex session whose id was never bound (no `thread-id` from `notify` and no matching rollout file) cannot be resumed; it can only be restarted fresh (§3.5 Session, Provider). |
