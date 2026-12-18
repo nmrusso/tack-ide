@@ -15,8 +15,10 @@
 - S5 infrastructure (providers hook socket) — a frame from the same uid is accepted; the peer check uses LocalPeerCred on macOS.
 - S6 UI (shortcuts) + app — shortcut labels render ⌘ on macOS; the Edit menu exists on macOS.
 - S7 infrastructure (files) — reveal runs `open -R <path>`; trash moves a scratch file to the trash (macOS only).
-- S8 CI (release.yml) — the macOS job checks the .app holds tack-hook and latest.json has the darwin entries.
-- S9 app (updater) — the updater picks the .app.tar.gz for darwin and refuses one whose signature is not the app's key.
+- S8 CI (`macos-bundle.yml`, run by `release.yml` and `macos-preview.yml`) — the `.app` has `Contents/MacOS/tack-hook`; it and `tack-ide` are universal (`lipo -archs`: x86_64 arm64); `codesign --verify` passes and the signature is ad hoc; `Info.plist` has the bundle id, executable and version; the `.dmg` mounts with the app and an Applications link; the `.app.tar.gz` holds only `Tack IDE.app/`. `release.yml` checks each update signature is the updater key's and names the version, and that `latest.json` has linux-x86_64, darwin-aarch64 and darwin-x86_64.
+  - app `bundle_config.rs` — the sidecar is only in `tauri.bundle.conf.json` (`cargo test` needs no staged hook), no Linux `files` copy, `pnpm build` passes the overlay, ad hoc `signingIdentity`, a valid `icons/icon.icns`.
+  - app `stage_tack_hook.rs` — the script, with fake `cargo`/`rustc`/`lipo`: `tack-hook-<triple>`; the host's when run by hand; for `universal-apple-darwin` both architectures and their `lipo` union; a failed build stages nothing.
+- S9 app (updater) `updater.rs` — `Installation`: an executable in `<name>.app/Contents/MacOS/` is a `MacApp`, which updates in-app (with the build's key and endpoint), like an AppImage; elsewhere (`/usr/bin`, `Contents/Resources`, no `.app`) it is `Unmanaged`. `scripts/updater-manifest.sh`'s `latest.json`, read by `tauri_plugin_updater::RemoteRelease`, gives `darwin-{aarch64,x86_64}[-app]` the universal `.app.tar.gz` and its signature and `linux-x86_64[-appimage]` the AppImage; a missing signature writes nothing. That the plugin installs the `.app.tar.gz` and refuses a foreign signature is the plugin's (`requireSignedVersion`, its own tests); proved end to end only by a real signed release on a Mac.
 
 ## Coverage Notes
 The real app on a Mac (dock, Finder launch, notarization prompts) is checked by hand before release.

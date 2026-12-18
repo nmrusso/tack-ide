@@ -38,3 +38,27 @@ Same lines as PLAN.md (S1–S9).
   (`#[cfg_attr(not(target_os = "linux"), ignore = "..")]`), so `cargo test` lists them; later tasks
   remove the attribute of what they port. A child test bounded by `ulimit -v` runs unbounded on
   macOS and still has to end in time.
+- `tack-hook` is the bundles' sidecar (`bundle.externalBin`), so the bundler installs it beside the
+  executable everywhere (`Contents/MacOS` in the `.app`) and Tauri signs it with the app. It lives in
+  `tauri.bundle.conf.json`, merged by `pnpm -C apps/desktop build` (`tauri build --config`): the app's
+  build script copies each sidecar and fails when it is not staged, which would break `cargo test` and
+  `tauri dev`. The Linux `files` entries are gone (one source of the hook).
+- The stage script names the hook `tack-hook-<triple>`; for `universal-apple-darwin` it stages both
+  architectures (the build script, run per architecture, copies them) and their `lipo` union (the
+  bundler's).
+- Ad hoc signature (`bundle.macOS.signingIdentity: "-"`): Apple Silicon runs no unsigned code.
+  `APPLE_SIGNING_IDENTITY` would override it, but the build never gets Apple's secrets: the release's
+  `apple-sign` job (Xcode's tools only) signs the built app with the Developer ID, notarizes and
+  staples it, and makes the `.dmg` again with `hdiutil`, as the updater key is kept away from the build.
+- The updater's archive (`.app.tar.gz`) is made by the workflow (`tar` of the `.app`, no AppleDouble
+  files), not by `createUpdaterArtifacts`, which would need the private key during the build; the
+  `sign` job signs it beside the AppImage. `latest.json` comes from `scripts/updater-manifest.sh`
+  (tested): `darwin-aarch64[-app]` and `darwin-x86_64[-app]` point at the one universal archive.
+- The updater is on in a macOS `.app` (`Installation::MacApp`: the executable is in
+  `<name>.app/Contents/MacOS/`), as in an AppImage.
+- The macOS build is one reusable workflow (`macos-bundle.yml`) called by the release and by
+  `macos-preview.yml`, which runs on a push to `desktop-ports` / `desktop-ports-pkg` and keeps the
+  unsigned `.dmg` as an artifact (no tag, no release): a branch run proves the release's macOS job.
+  The release's gate runs on macOS too.
+- The `.icns` is rendered from `tack-ide.svg` by `pnpm icons` (`tauri icon`), every size from that one
+  source.
