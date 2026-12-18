@@ -321,7 +321,7 @@ enum NotKept {
 /// Blocks until the hook waiting on `request` closes its end (or the connection fails), and says
 /// how its wait ended: only its own word tells one that waited in full.
 fn watch_until_closed(stream: &UnixStream, request: &HookRequestId) -> HookWaitEnd {
-    if stream.set_read_timeout(None).is_err() {
+    if hook_frame_reader::set_read_timeout(stream, None).is_err() {
         return HookWaitEnd::Cut;
     }
     let mut said = Vec::new();

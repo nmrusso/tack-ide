@@ -51,6 +51,10 @@ fn a_skill_added_and_edited_in_the_users_folder_is_published() {
     wait_for_change(&mut module.changes, WITHIN, |_| true).expect("codex prompt");
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "exact watch semantics of inotify; FSEvents (macOS) also reports changes from around the start of a watch"
+)]
 #[test]
 fn other_files_in_the_users_folder_and_the_project_publish_nothing() {
     let fixture = Fixture::new();
@@ -106,6 +110,10 @@ fn a_project_that_gets_its_first_skill_is_published_and_then_followed() {
         .expect("AGENTS.md added");
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "exact watch semantics of inotify; FSEvents (macOS) also reports changes from around the start of a watch"
+)]
 #[test]
 fn an_unwatched_project_publishes_nothing() {
     let fixture = Fixture::new();

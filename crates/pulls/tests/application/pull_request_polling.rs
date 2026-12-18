@@ -11,6 +11,10 @@ use crate::fakes::{LOGIN, Module, thread_exists};
 
 const THREAD: &str = "pulls-polling";
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "reads thread states in /proc, Linux only"
+)]
 #[test]
 fn it_syncs_then_refreshes_and_stopping_does_not_wait_for_a_refresh_under_way() {
     let module = Module::new();

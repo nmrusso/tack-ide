@@ -32,13 +32,16 @@ fn now_millis() -> i64 {
 
 /// `date -u` of `millis` with `format`.
 fn utc(millis: i64, format: &str) -> String {
-    let output = Command::new("date")
-        .arg("-u")
-        .arg("-d")
-        .arg(format!("@{}", millis.div_euclid(1_000)))
-        .arg(format!("+{format}"))
-        .output()
-        .expect("date runs");
+    let seconds = millis.div_euclid(1_000);
+    let mut date = Command::new("date");
+    date.arg("-u");
+    // GNU `date` reads the time with `-d @<seconds>`, BSD's (macOS) with `-r <seconds>`.
+    if cfg!(target_os = "linux") {
+        date.arg("-d").arg(format!("@{seconds}"));
+    } else {
+        date.arg("-r").arg(seconds.to_string());
+    }
+    let output = date.arg(format!("+{format}")).output().expect("date runs");
     String::from_utf8(output.stdout)
         .expect("utf-8")
         .trim()
