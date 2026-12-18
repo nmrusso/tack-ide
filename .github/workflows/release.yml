@@ -165,8 +165,9 @@ jobs:
         run: |
           deb="dist/tack-ide_${VERSION}_amd64.deb"
           appimage="dist/tack-ide_${VERSION}_amd64.AppImage"
+          # Newer dpkg lists `usr/...`, older `./usr/...`.
           dpkg -c "$deb" | tee "$RUNNER_TEMP/deb-contents.txt"
-          grep -Eq '[[:space:]]\./usr/bin/tack-hook$' "$RUNNER_TEMP/deb-contents.txt" \
+          grep -Eq '[[:space:]](\./)?usr/bin/tack-hook$' "$RUNNER_TEMP/deb-contents.txt" \
             || { echo "::error::the .deb has no usr/bin/tack-hook"; exit 1; }
           extract="$RUNNER_TEMP/appimage"
           mkdir -p "$extract"
