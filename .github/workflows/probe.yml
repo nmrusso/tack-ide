@@ -10,7 +10,7 @@ permissions: {}
 jobs:
   probe:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
@@ -20,4 +20,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: 1.95.0
-      - run: cargo run --manifest-path .github/probe/Cargo.toml
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: false
+      - run: cargo test -p catalog --test infrastructure an_unwatched_project_publishes_nothing -- --nocapture
+        env:
+          TACK_PROBE_FSEVENTS: "1"
+        continue-on-error: true
+      - run: for i in 1 2 3; do cargo test -p files --test infrastructure the_watcher_reports_a_saved_file_exactly_once -- --nocapture; done
+        env:
+          TACK_PROBE_FSEVENTS: "1"
+        continue-on-error: true

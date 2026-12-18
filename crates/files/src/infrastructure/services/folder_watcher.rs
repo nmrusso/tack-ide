@@ -63,12 +63,17 @@ impl FolderWatcher {
         let folders = Arc::new(Mutex::new(Folders::default()));
         let filter = folders.clone();
         let watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
+            let probe = std::env::var_os("TACK_PROBE_FSEVENTS").is_some();
+            let raw = format!("{event:?}");
             let kept = match event {
                 Ok(event) if !event.need_rescan() && !event.paths.is_empty() => {
                     filter.lock_unpoisoned().keep(event).map(Ok)
                 }
                 other => Some(other),
             };
+            if probe {
+                eprintln!("PROBE event {raw} -> kept {}", kept.is_some());
+            }
             if let Some(event) = kept {
                 handler(event);
             }
@@ -83,6 +88,9 @@ impl FolderWatcher {
         // Anchored before `notify` starts: what it reports from then on is never filtered out.
         // The lock is never held across `notify`, which joins the thread that takes it.
         let anchor = self.folders.lock_unpoisoned().add(folder, found);
+        if std::env::var_os("TACK_PROBE_FSEVENTS").is_some() {
+            eprintln!("PROBE watch {} anchor {:?}", folder.display(), anchor);
+        }
         if let Some(anchor) = anchor
             && let Err(error) = self.watcher.watch(&anchor, RecursiveMode::Recursive)
         {
@@ -100,6 +108,9 @@ impl FolderWatcher {
             .lock_unpoisoned()
             .remove(folder)
             .ok_or_else(notify::Error::watch_not_found)?;
+        if std::env::var_os("TACK_PROBE_FSEVENTS").is_some() {
+            eprintln!("PROBE unwatch {} released {:?}", folder.display(), released);
+        }
         for anchor in released {
             // Already gone when its folder is.
             self.watcher.unwatch(&anchor).ok();
