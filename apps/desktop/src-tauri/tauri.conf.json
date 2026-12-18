@@ -40,20 +40,16 @@
       "icons/48x48.png",
       "icons/64x64.png",
       "icons/256x256.png",
-      "icons/icon.png"
+      "icons/icon.png",
+      "icons/icon.icns"
     ],
     "linux": {
       "deb": {
-        "section": "devel",
-        "files": {
-          "/usr/bin/tack-hook": "binaries/tack-hook"
-        }
-      },
-      "appimage": {
-        "files": {
-          "/usr/bin/tack-hook": "binaries/tack-hook"
-        }
+        "section": "devel"
       }
+    },
+    "macOS": {
+      "signingIdentity": "-"
     }
   }
 }

@@ -34,6 +34,7 @@ mod pull_requests;
 mod relaunch;
 mod session_commands;
 mod shutdown;
+mod stage_tack_hook;
 mod storage_status;
 mod subagent_requests;
 mod terminal_commands;

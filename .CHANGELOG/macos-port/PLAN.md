@@ -35,6 +35,8 @@ Doc refs: TECHNICAL.md §2 (process, environment), §3.5 (Provider, Terminals, R
 - [ ] T6 macOS menu and Cmd shortcuts — agents: rust-feature-builder + ui-feature-builder
   - Scope: the app menu (Edit menu so Cmd+C/V/Z work in the webview), UI shortcut labels and bindings (Cmd vs Ctrl), terminal copy/paste. S6
   - Depends on: T1
-- [ ] T7 Package and release for macOS — agent: rust-feature-builder
+- [>] T7 Package and release for macOS — agent: rust-feature-builder
   - Scope: tauri.conf.json (tack-hook as externalBin, .icns), stage-tack-hook script for universal builds, updater for .app.tar.gz, release.yml macOS job, latest.json darwin entries, optional signing and notarization, docs/RELEASING.md. S8, S9
-  - Depends on: T2, T3, T4, T5, T6
+  - Depends on: T2, T3, T4, T5, T6 (packaging done ahead of them, so a tester can install a build)
+  - Status: built and checked in CI (`macos-preview.yml`, the unsigned `.dmg` as an artifact); finished only
+    after a real tagged release proves S8 and S9

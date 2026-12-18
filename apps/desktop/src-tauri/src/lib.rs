@@ -37,9 +37,9 @@
 //! - `activity`: the hook pipeline — listener on the app's socket, the activity bus and the
 //!   `tack-hook` program Claude sessions report through, and the decisions the inbox sends to
 //!   the hooks that wait for one; stopped on exit.
-//! - `updater`: in-app updates — AppImage builds that carry the updater key and endpoint only;
-//!   checked on startup (`update-available`), installed when the user confirms (`install_update`),
-//!   applied on the next start.
+//! - `updater`: in-app updates — AppImage and macOS `.app` builds that carry the updater key and
+//!   endpoint only; checked on startup (`update-available`), installed when the user confirms
+//!   (`install_update`), applied on the next start.
 //! - `relaunch`: `restart_app` restarts after the shutdown; a relaunched process waits for the
 //!   old one to be gone before the single-instance check.
 //! - `app_module` / `app_modules` / `module_lifecycles`: every module's lifecycle (start,
@@ -179,7 +179,7 @@ fn run_app(exit: &AppExit, legacy: Option<LegacyDataError>) -> Result<i32, tauri
     #[cfg(debug_assertions)]
     export_bindings(&commands);
     let invoke_handler = commands.invoke_handler();
-    // In-app updates: AppImage builds that carry the updater key and endpoint only.
+    // In-app updates: AppImage and macOS `.app` builds that carry the updater key and endpoint.
     let update_settings = UpdaterSettings::of_this_run();
     let mut context = tauri::generate_context!();
     if legacy.is_some() {

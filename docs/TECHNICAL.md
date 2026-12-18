@@ -2192,8 +2192,12 @@ module touches it.
 
 **App updates**
 
-- Distribution: AppImage (with Tauri's updater: signed releases, check on startup, user confirms) and
-  `.deb` (updated through the package, no in-app updater).
+- Distribution: AppImage and the macOS `.app` in a universal `.dmg` (with Tauri's updater: signed
+  releases, check on startup, user confirms; on macOS the update is the `.app.tar.gz`), and `.deb`
+  (updated through the package, no in-app updater). Every bundle carries `tack-hook` beside the app's
+  executable, as the bundler's sidecar (`tauri.bundle.conf.json`, added for a bundle build only). The
+  macOS app is signed ad hoc, or with a Developer ID and notarized when the release has Apple's
+  secrets.
 - The signature must name the version announced (`requireSignedVersion`): `latest.json` is not signed, so
   without it an older signed release could be offered as a newer one. How releases are signed:
   `docs/RELEASING.md`.
@@ -2260,7 +2264,7 @@ described.
 | Language servers             | At most 6 live at once (least recently used stops first), each stopped a grace period after its last document closes; the app never installs a server, it names the missing one (§3.5 Language). |
 | Previews                     | Child webviews use Tauri's `unstable` API (pinned `tauri`; re-check on upgrades). The native view sits over the page and hides while a menu, dialog, popover, toast or drag is over it. Loopback origins only (§3.5 Preview, §5). |
 | Pull requests                | GitHub only, through `gh` (installed and logged in), read-only. Polled (every 60 s, and ~2 s after a local ref change), so a change made on GitHub alone shows within a minute, or 5 once only ended subagents worked on it (§3.5 Pull requests). |
-| Updates                      | In-app updates only for AppImage builds that carry the updater key and endpoint; the `.deb` updates through the package manager (§6.1). |
+| Updates                      | In-app updates only for AppImage and macOS `.app` builds that carry the updater key and endpoint; the `.deb` updates through the package manager (§6.1). |
 | Code assistant               | Read-only on the CLIs' headless modes (`claude -p`, `codex exec`); it never writes files, and each request is bounded by a timeout (§3.5 Assistant). |
 | Folder trust                 | Covers language servers, the assistant and the app's git reads only: sessions, terminals and runs are started by the user and run what they run. For Codex, the assistant drops AGENTS.md in an untrusted folder but passes no flag that ignores the project's `.codex/` folder; that is left to Codex's own folder trust (§3.5 Project, Assistant). |
 

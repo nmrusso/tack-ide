@@ -1,8 +1,9 @@
 //! The activity pipeline (TECHNICAL.md §3.5 Provider, Status), owned here because it spans the
 //! app process: the Provider module's `HookListener` on the app's hook socket, the bus it
 //! publishes `ActivityReported` on, and the `ActivityHook` new sessions are planned with
-//! (`tack-hook`, found next to the app's executable — where the `.deb` and the AppImage put
-//! it, `/usr/bin` — and, in debug builds, in the workspace's cargo target dir).
+//! (`tack-hook`, found next to the app's executable — where the bundles put it: `/usr/bin` in the
+//! `.deb` and the AppImage, `Contents/MacOS` in the macOS `.app` — and, in debug builds, in the
+//! workspace's cargo target dir).
 //!
 //! Started before the providers are wired, stopped when the app exits (`shutdown`). Without the
 //! program or the socket, the app runs on without hooks (logged). Its `decisions()` answer the
@@ -114,8 +115,8 @@ pub fn hook_program_next_to(executable: &Path) -> Option<PathBuf> {
     program.is_file().then_some(program)
 }
 
-/// Where the hook program is: next to `executable` (bundled: the `.deb` and the AppImage install
-/// it beside the app), else in `dev_target_dir` (a development build of the workspace).
+/// Where the hook program is: next to `executable` (bundled: every bundle installs it beside the
+/// app), else in `dev_target_dir` (a development build of the workspace).
 pub fn hook_program_for(executable: &Path, dev_target_dir: Option<&Path>) -> Option<PathBuf> {
     hook_program_next_to(executable).or_else(|| {
         let program = dev_target_dir?.join(Activity::HOOK_PROGRAM);
