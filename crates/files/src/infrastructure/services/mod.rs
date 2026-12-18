@@ -3,6 +3,7 @@ pub(crate) mod entry_watches;
 pub(crate) mod file_ownership;
 pub(crate) mod folder_handle;
 pub(crate) mod folder_rules;
+pub(crate) mod folder_watcher;
 pub(crate) mod git_exclude;
 pub(crate) mod git_global_config;
 pub(crate) mod ignore_file;

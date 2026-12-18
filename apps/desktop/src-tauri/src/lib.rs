@@ -136,6 +136,8 @@ pub fn run() -> ExitCode {
             .ok()
     };
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting");
+    // Before any watcher starts: on macOS FSEvents follows at most a twelfth of it.
+    login_environment::raise_open_files_limit();
     // Before Tauri starts GTK.
     window_identity::set_app_id();
     legacy.log();

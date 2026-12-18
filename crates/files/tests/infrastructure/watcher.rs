@@ -167,10 +167,6 @@ fn watch_entries(
     (watcher, changes)
 }
 
-#[cfg_attr(
-    not(target_os = "linux"),
-    ignore = "exact watch semantics of inotify; FSEvents (macOS) also reports changes from around the start of a watch"
-)]
 #[test]
 fn watching_entries_follows_only_them_ignored_or_not() {
     let scratch = Scratch::new();

@@ -817,6 +817,15 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
   The root's own folders come first, then the links, level by level. Folders that appear later count against
   the same limits. At a limit the app logs it once and the folders already watched keep working. The tree's
   watcher (`NotifyFileWatcher::watch`), the git-state watcher and the worktree watcher follow no links.
+- **Folder watches on macOS** (`FolderWatcher`): FSEvents watches trees, and `notify` rebuilds its stream
+  (every path again) for each path no recursive watch covers and refuses paths past a twelfth of the
+  open-files limit, so a watch per folder crashed on a large tree. There the root gets one recursive watch,
+  as does each folder reached through a link outside it (or on another volume), and the watched folders
+  (the same ones as on Linux: ignore rules, entries, `WatchLimits`) filter what it reports, so both report
+  the same changes. A change made just before a watch starts, which FSEvents may still report, is dropped
+  in the watch's first seconds when its path's status time predates the watch. The app raises its own
+  open-files limit on macOS at start (an app opened from Finder gets 256; up to the hard limit, at most
+  10,240: `process::raise_open_files_limit`).
 - **Paths through links**: macOS reports a change under its real path (`/private/var/…` for a folder
   opened as `/var/…`, `/private/tmp` for `/tmp`), Linux under the path watched. The watchers compare
   and publish paths spelled from the folder as the app gave it (`shared::PathAlias`: given and real).

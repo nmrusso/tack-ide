@@ -19,11 +19,20 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use process::usual_bin_folders;
+use process::{raise_open_files_limit as raise_limit, usual_bin_folders};
 use shared::ProcessEnvironment;
 use storage::create_private_dir;
 
 use crate::launcher_traces::without_launcher_traces;
+
+/// Raises the app's own limit of open files where a desktop launch leaves it low (macOS: 256 for
+/// an app opened from Finder), which FSEvents watches count against and every process started
+/// for the user inherits (`process::raise_open_files_limit`). Logs the limit in effect.
+pub fn raise_open_files_limit() {
+    if let Some(limit) = raise_limit() {
+        tracing::info!(limit, "open files limit");
+    }
+}
 
 /// Port: the variables the user's login shell sets up. Blocking, bounded by a timeout.
 pub trait LoginEnvironment: Send + Sync {

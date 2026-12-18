@@ -14,6 +14,7 @@ mod entry_watcher;
 mod ignore_file_bounds;
 mod ignore_matchers;
 mod ignore_parity;
+mod large_tree;
 mod path_escapes;
 mod real_files;
 mod real_listing;

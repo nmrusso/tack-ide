@@ -85,3 +85,19 @@ Same lines as PLAN.md (S1–S9).
   The release's gate runs on macOS too.
 - The `.icns` is rendered from `tack-ide.svg` by `pnpm icons` (`tauri icon`), every size from that one
   source.
+- Watchers on macOS (T8): in `notify` 9 each path that no recursive watch covers rebuilds the FSEvents
+  stream (its thread stopped and joined, every path again), and paths past a twelfth of `RLIMIT_NOFILE`
+  are refused; a watch per folder crashed the test process (SIGSEGV) on a 1,500-folder tree. The Files
+  module's watcher keeps the folder set Linux watches (ignore rules, entries, `WatchLimits`) and only
+  changes how it is watched (`FolderWatcher`, behind the same `FileWatcher` port): on macOS one recursive
+  watch per tree (the root; a folder reached through a link outside it or on another volume) whose
+  events are kept only for a watched folder or its entries, spelled at the path each folder was watched
+  at. Batching with `update_paths` would still put every folder in the stream, and kqueue takes a file
+  descriptor per folder (256 for an app opened from Finder). The other watchers (worktrees, git state,
+  transcripts) hold a few paths each and are unchanged.
+- FSEvents may report a change made just before a watch started: in a watch's first 2 s, a path whose
+  status time (`ctime`) predates the watch is dropped, so a watch reports what Linux reports (a removed
+  path, gone from the disk, is always kept). The tests that relied on exact watch semantics run on macOS.
+- The app raises its soft open-files limit at start on macOS (`process::raise_open_files_limit`: up to the
+  hard limit, at most `OPEN_MAX`, 10,240; never lowered): an app opened from Finder gets 256, which left
+  `notify` 21 FSEvents paths for all the app's watchers. Linux is left alone.

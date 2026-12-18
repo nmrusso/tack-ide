@@ -21,12 +21,15 @@
 //!   through another CLI ([`git_config_pin_variables`]).
 //! - [`restricted_git_variables`]: what keeps that git from running what a repository names (its
 //!   filter drivers, hooks and transports), for folders the user does not trust.
+//! - [`raise_open_files_limit`]: the app's own limit of open files, raised on macOS (an app
+//!   opened from Finder gets 256), which its file watchers and the sessions' tools need.
 
 mod bounded_command;
 mod bounded_command_error;
 mod bounded_output;
 mod git_config_pins;
 mod git_restrictions;
+mod open_files_limit;
 mod output_drain;
 mod process_group_child;
 pub mod process_table;
@@ -44,6 +47,7 @@ pub use git_restrictions::{
     GIT_CONFIG_LISTING, GitConfigListingError, repository_commands_undone,
     restricted_git_variables, undoing_repository_commands,
 };
+pub use open_files_limit::raise_open_files_limit;
 pub use process_group_child::ProcessGroupChild;
 pub use resolve_error::ResolveError;
 pub use resolve_on_path::resolve_on_path;

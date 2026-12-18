@@ -3,20 +3,19 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
-use notify::{ErrorKind, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::ErrorKind;
 use shared::MutexExt;
 
 use crate::domain::types::watch_limits::WatchLimits;
-
-pub(crate) type SharedWatcher = Arc<Mutex<RecommendedWatcher>>;
+use crate::infrastructure::services::folder_watcher::SharedWatcher;
 
 /// Never watched: what changes in it is not reported either (`ChangedPaths`).
 const GIT_DIR: &str = ".git";
 
-/// The watches on the followed entries of one root: one non-recursive watch per folder under
-/// them, symlinks followed, within `WatchLimits`. The watcher it is given every time is the
+/// The watches on the followed entries of one root: each folder under them watched without
+/// recursion, symlinks followed, within `WatchLimits`. The watcher it is given every time is the
 /// root's, which also watches the root itself.
 ///
 /// - Under one entry a folder is watched at one path only, however many links lead to it (so a
@@ -380,10 +379,7 @@ impl Walk<'_> {
             self.full();
             return;
         }
-        let watched = self
-            .watcher
-            .lock_unpoisoned()
-            .watch(&folder.path, RecursiveMode::NonRecursive);
+        let watched = self.watcher.lock_unpoisoned().watch(&folder.path);
         if let Err(error) = watched {
             tracing::debug!(folder = %folder.path.display(), %error, "folder not watched");
             self.failed += 1;

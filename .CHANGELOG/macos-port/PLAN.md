@@ -40,3 +40,8 @@ Doc refs: TECHNICAL.md §2 (process, environment), §3.5 (Provider, Terminals, R
   - Depends on: T2, T3, T4, T5, T6 (packaging done ahead of them, so a tester can install a build)
   - Status: built and checked in CI (`macos-preview.yml`, the unsigned `.dmg` as an artifact); finished only
     after a real tagged release proves S8 and S9
+- [x] T8 Watchers on macOS — agent: rust-feature-builder
+  - Scope: crates/files (`FolderWatcher`: one recursive FSEvents watch per tree, filtered to the watched
+    folders; a change from before a watch dropped), crates/process (`raise_open_files_limit`), the app's
+    start; the macOS-ignored watcher tests run there. S1
+  - Depends on: T1

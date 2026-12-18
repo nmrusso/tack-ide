@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use notify::event::ModifyKind;
-use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{Event, EventKind};
 use shared::{DebounceWindows, Debouncer, EventBus, MutexExt, PathAlias};
 
 use crate::application::ports::file_watcher::FileWatcher;
@@ -13,13 +13,14 @@ use crate::domain::model::changed_paths::ChangedPaths;
 use crate::domain::model::file_root::FileRoot;
 use crate::domain::types::files_error::FilesError;
 use crate::domain::types::watch_limits::WatchLimits;
-use crate::infrastructure::services::entry_watches::{EntryWatches, SharedWatcher};
+use crate::infrastructure::services::entry_watches::EntryWatches;
+use crate::infrastructure::services::folder_watcher::{FolderWatcher, SharedWatcher};
 use crate::infrastructure::services::ignore_rules::IgnoreRules;
 
 /// What a root's watch covers.
 #[derive(Clone)]
 enum Extent {
-    /// Every folder the ignore rules do not match, one non-recursive watch each. Symlinks are
+    /// Every folder the ignore rules do not match, each watched without recursion. Symlinks are
     /// not followed.
     Tree(Arc<IgnoreRules>),
     /// The root's own entries, and some of them with what is under them, ignore rules or not.
@@ -64,7 +65,7 @@ fn watch_tree(rules: &IgnoreRules, watcher: &SharedWatcher, directory: &Path) ->
     let mut watcher = watcher.lock_unpoisoned();
     let mut failed = 0;
     for folder in rules.watchable_directories(directory) {
-        if let Err(error) = watcher.watch(&folder, RecursiveMode::NonRecursive) {
+        if let Err(error) = watcher.watch(&folder) {
             tracing::debug!(folder = %folder.display(), %error, "folder not watched");
             failed += 1;
         }
@@ -72,10 +73,10 @@ fn watch_tree(rules: &IgnoreRules, watcher: &SharedWatcher, directory: &Path) ->
     failed
 }
 
-/// `FileWatcher` over `notify` (inotify on Linux).
+/// `FileWatcher` over `notify` (`FolderWatcher`: inotify on Linux, FSEvents on macOS).
 ///
-/// A whole root (`watch`): every folder of it that the ignore rules do not match gets its own
-/// non-recursive watch (`node_modules`, `target` and `.git` are never watched); folders that
+/// A whole root (`watch`): every folder of it that the ignore rules do not match is watched
+/// without recursion (`node_modules`, `target` and `.git` are never watched); folders that
 /// appear later are added as they are reported, before the burst is published. Links are not
 /// followed. Some entries of a root (`watch_entries`): the root without recursion and the folders
 /// at and under each entry, links followed, within `WatchLimits` (`EntryWatches`), the ones
@@ -149,7 +150,7 @@ impl NotifyFileWatcher {
         })
         .map_err(|e| failed(e.to_string()))?;
         let events = debouncer.input();
-        let watcher = notify::recommended_watcher(move |event| {
+        let watcher = FolderWatcher::new(move |event| {
             // Refused only once the root is unwatched: nothing to do then.
             events.send(event);
         })
@@ -159,14 +160,14 @@ impl NotifyFileWatcher {
         // The root itself must be watched; a subfolder that cannot be is only logged.
         watcher
             .lock_unpoisoned()
-            .watch(root.as_path(), RecursiveMode::NonRecursive)
+            .watch(root.as_path())
             .map_err(|e| failed(e.to_string()))?;
         let unwatched = extent.start(&watcher, root.as_path());
         if unwatched > 0 {
             tracing::warn!(
                 root = %root.as_path().display(),
                 unwatched,
-                "some folders are not watched (inotify limit?)"
+                "some folders are not watched (watch limit?)"
             );
         }
         let replaced = self.roots.lock_unpoisoned().insert(
@@ -191,7 +192,7 @@ struct RootFollower {
     alias: PathAlias,
     extent: Extent,
     /// Set once the watcher is built.
-    watcher: Arc<OnceLock<Weak<Mutex<RecommendedWatcher>>>>,
+    watcher: Arc<OnceLock<Weak<Mutex<FolderWatcher>>>>,
     changes: Arc<dyn EventBus<FilesChanged>>,
 }
 
