@@ -53,7 +53,10 @@ fn killing_all_terminals_twice_kills_nothing_the_second_time() {
 
 /// A shell that exits by itself must not leave its background jobs running (they would keep
 /// the PTY open, and kill_all would no longer see them).
-#[cfg_attr(not(target_os = "linux"), ignore = "process sessions are ended through /proc, Linux only")]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "process sessions are ended through /proc, Linux only"
+)]
 #[test]
 fn a_shell_that_exits_by_itself_takes_its_background_jobs_with_it() {
     let mut shell = Shell::spawn();
