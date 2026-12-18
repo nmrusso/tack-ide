@@ -11,8 +11,10 @@ publish.workspace = true
 shared.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-# `killpg` ends a whole process group; `waitid(WNOWAIT)` sees the leader exit without reaping it.
+# `killpg` ends a whole process group.
 nix = { workspace = true, features = ["signal", "process"] }
+# `waitid(WNOWAIT)` sees the leader exit without reaping it (portable: `nix` has `waitid` on Linux only).
+rustix = { workspace = true, features = ["process"] }
 
 [dev-dependencies]
 nix = { workspace = true, features = ["signal"] }

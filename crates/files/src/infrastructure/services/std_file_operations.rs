@@ -125,7 +125,10 @@ impl FileOperations for StdFileOperations {
         // The `trash` crate takes only a path. It canonicalizes the parent alone (a symlink is
         // trashed as a link), which through the handle gives where the open folder is at that
         // moment; from there to its rename it works by path, the one window left.
-        trash::delete(folder.path_to(name)).map_err(|error| refused(error.to_string()))?;
+        let entry_path = folder
+            .path_to(name)
+            .map_err(|error| refused(error.to_string()))?;
+        trash::delete(entry_path).map_err(|error| refused(error.to_string()))?;
         if entry.is_some() && folder.identity(name) == entry {
             return Err(refused("its folder was replaced meanwhile".to_owned()));
         }

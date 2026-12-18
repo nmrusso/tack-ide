@@ -44,14 +44,18 @@ impl ProcessSession {
     /// it stays a zombie, so its pid (= the session id) cannot be reused while the session is
     /// ended. Whoever owns the child reaps it afterwards. `false` when that is not possible
     /// (then the caller must reap first and not signal the session afterwards).
-    #[cfg(target_os = "linux")]
     pub(crate) fn wait_for_leader_exit(&self) -> bool {
-        use nix::sys::wait::{Id, WaitPidFlag, waitid};
-        let flags = WaitPidFlag::WEXITED | WaitPidFlag::WNOWAIT;
+        // The portable `waitid`: `nix` has it on Linux only.
+        use rustix::io::Errno as WaitErrno;
+        use rustix::process::{Pid as WaitPid, WaitId, WaitIdOptions, waitid};
+        let Some(leader) = WaitPid::from_raw(self.leader) else {
+            return false;
+        };
+        let flags = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
         loop {
-            match waitid(Id::Pid(Pid::from_raw(self.leader)), flags) {
+            match waitid(WaitId::Pid(leader), flags) {
                 // Interrupted by a signal: wait again.
-                Err(Errno::EINTR) => {}
+                Err(WaitErrno::INTR) => {}
                 Ok(_) => return true,
                 Err(error) => {
                     tracing::warn!(%error, leader = self.leader, "cannot wait for the pty child");
@@ -59,11 +63,6 @@ impl ProcessSession {
                 }
             }
         }
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    pub(crate) fn wait_for_leader_exit(&self) -> bool {
-        false
     }
 
     /// Hang-up to every member (shells forward it to their jobs and exit); after `grace`, a

@@ -1,7 +1,7 @@
 //! Dev-only helpers shared by the crates' tests (`[dev-dependencies]` only, never a normal
 //! dependency): scratch directories, waiting without fixed sleeps, git isolated from the user's
 //! config, migrated temporary databases, event subscriptions, clocks, trusted folders, process
-//! liveness, inotify watches and captured logs.
+//! liveness, inotify watches (Linux) and captured logs.
 //!
 //! Not a layered module: `crates/arch-tests` classifies it as test support and does not scan it.
 //! Helpers fail loudly (panic) on broken setup, as test code does.
