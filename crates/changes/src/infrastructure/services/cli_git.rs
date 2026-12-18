@@ -467,7 +467,7 @@ impl Git for CliGit {
         {
             return Ok(FileContent::TooLarge { size });
         }
-        let bytes = git.run_ok(root, &["cat-file", "blob", &entry.object])?;
+        let bytes = git.blob(root, &entry.object)?;
         Ok(FileContent::from_bytes(&bytes))
     }
 

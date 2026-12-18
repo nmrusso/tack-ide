@@ -112,21 +112,59 @@ impl<'a> GitReads<'a> {
         args
     }
 
+    /// The bytes of `object`, a blob that a tree of this repository names. When a read that may not
+    /// fetch fails on it because it is not here, that is said as a refused fetch: git 2.56 says
+    /// only "bad file" then, with no word of the fetch it did not make.
+    pub(crate) fn blob(&self, directory: &Path, object: &str) -> Result<Vec<u8>, ChangesError> {
+        let output = self.run(directory, &["cat-file", "blob", "--end-of-options", object])?;
+        if output.status.success() {
+            return Ok(output.stdout);
+        }
+        let reason = describe(&output);
+        if !self.fetches
+            && !is_refused_fetch(&reason)
+            && self.is_partial_clone(directory)
+            && !self.has(directory, object)
+        {
+            return Err(self.refused("cat-file", &format!("{reason}\n{LAZY_FETCH_DISABLED}")));
+        }
+        Err(self.failure("cat-file", &output))
+    }
+
     /// Why `git <command>` failed: `NeedsTrust` or `WorktreeNotTrusted` only when it was refused
     /// a fetch because the user's trust does not cover it.
     pub(crate) fn failure(&self, command: &str, output: &BoundedOutput) -> ChangesError {
         let reason = describe(output);
-        match &self.refusal {
-            Some(refusal) if is_refused_fetch(&reason) => match refusal {
-                Refusal::Untrusted => ChangesError::NeedsTrust {
-                    command: command.to_owned(),
-                },
-                Refusal::OwnProject(root) => {
-                    ChangesError::WorktreeNotTrusted(root.display().to_string())
-                }
-            },
-            _ => failed(command, &reason),
+        if is_refused_fetch(&reason) {
+            self.refused(command, &reason)
+        } else {
+            failed(command, &reason)
         }
+    }
+
+    /// A fetch `git <command>` was refused, said as what the user could trust to lift it.
+    fn refused(&self, command: &str, reason: &str) -> ChangesError {
+        match &self.refusal {
+            Some(Refusal::Untrusted) => ChangesError::NeedsTrust {
+                command: command.to_owned(),
+            },
+            Some(Refusal::OwnProject(root)) => {
+                ChangesError::WorktreeNotTrusted(root.display().to_string())
+            }
+            None => failed(command, reason),
+        }
+    }
+
+    /// Whether the repository is a partial clone (objects may be missing on purpose).
+    fn is_partial_clone(&self, directory: &Path) -> bool {
+        self.run(directory, &["config", "--get", "extensions.partialClone"])
+            .is_ok_and(|output| output.status.success() && !output.stdout.is_empty())
+    }
+
+    /// Whether `object` is here (nothing is fetched to tell).
+    fn has(&self, directory: &Path, object: &str) -> bool {
+        self.run(directory, &["cat-file", "-e", "--end-of-options", object])
+            .is_ok_and(|output| output.status.success())
     }
 
     fn restrict(&self, git: &mut BoundedCommand) {
@@ -148,6 +186,11 @@ pub(super) fn lacks_an_object(error: &ChangesError) -> bool {
         _ => false,
     }
 }
+
+/// What git says when lazy fetches are off; added to a missing object's failure when git does not
+/// say it itself.
+const LAZY_FETCH_DISABLED: &str =
+    "warning: lazy fetching disabled; some objects may not be available";
 
 /// Whether git (C locale) says it needed to fetch an object and could not: its transport is not
 /// allowed or, on newer versions, lazy fetches are off.

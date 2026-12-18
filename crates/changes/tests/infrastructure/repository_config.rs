@@ -14,8 +14,8 @@ use changes::wiring::{
 };
 use changes::{
     ChangesError, ChangesUpdated, CompareWorktreesQuery, Git, ListChangesQuery,
-    ListPushedChangesQuery, ListWorktreeChangesQuery, OpenedWorktree, ReadFileLineChangesQuery,
-    ReadWorktreeFileStatusQuery,
+    ListPushedChangesQuery, ListWorktreeChangesQuery, OpenedWorktree, ReadFileAtRevisionQuery,
+    ReadFileLineChangesQuery, ReadWorktreeFileStatusQuery,
 };
 use shared::{BroadcastEventBus, TrustedRoots};
 use test_support::{FakeTrustedRoots, git, isolated_git, trusting_everything};
@@ -680,6 +680,28 @@ fn reading_an_untrusted_partial_clone_does_not_fetch_missing_objects() {
             "{name}: {result:?}"
         );
     }
+}
+
+/// Since git 2.55 a file read from a commit says only "bad file" when its object may not be
+/// fetched; the read still asks for trust.
+#[test]
+fn a_file_of_a_commit_missing_from_an_untrusted_partial_clone_needs_trust() {
+    let (origin, marker) = origin();
+    let repo = partial_clone(&origin.dir(), &marker.command("git-upload-pack"));
+
+    let read = handlers()
+        .read_file_at_revision
+        .handle(ReadFileAtRevisionQuery {
+            directory: repo.dir(),
+            path: "README.md".to_owned(),
+            revision: Some("HEAD".to_owned()),
+        });
+
+    assert!(!marker.take(), "nothing was fetched");
+    assert!(
+        matches!(read, Err(ChangesError::NeedsTrust { .. })),
+        "{read:?}"
+    );
 }
 
 #[test]
