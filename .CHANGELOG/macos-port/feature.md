@@ -24,3 +24,17 @@ Same lines as PLAN.md (S1–S9).
   app in System Settings the first time, and in-app updates still work.
 - The gate runs on GitHub's runners (`.github/workflows/ci.yml`, ubuntu and macOS) on the
   `desktop-ports` branch of the public repository; a tester with a Mac tries the app before release.
+- The gate runs on `macos-15`: GitHub no longer offers `macos-14` runners. The CI job has a 90-minute
+  timeout so a hanging test ends the job.
+- `waitid` comes from `rustix` (every Unix) instead of `nix` (Linux only), in `crates/process` and the
+  PTY host; the peer uid of the hook socket is `SO_PEERCRED` on Linux and `LOCAL_PEERCRED` on macOS.
+- `FolderHandle` on macOS: no `O_PATH`, so folders are opened to read (read permission needed, not
+  only search), and the path handed to the `trash` crate is `F_GETPATH` (where the folder is when
+  asked) instead of `/proc/self/fd/<fd>`.
+- A hook frame is read even when the hook already closed: macOS refuses a socket option once both
+  ends are shut down (`EINVAL`), and then a read cannot block anyway.
+- Tests of what is Linux-only (inotify watch counts, `/proc`, `ulimit -v`, the `setsid` program, the
+  freedesktop trash) and of what is not ported yet are ignored off Linux by name with the reason
+  (`#[cfg_attr(not(target_os = "linux"), ignore = "..")]`), so `cargo test` lists them; later tasks
+  remove the attribute of what they port. A child test bounded by `ulimit -v` runs unbounded on
+  macOS and still has to end in time.
