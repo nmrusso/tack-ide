@@ -64,6 +64,9 @@ impl PreviewHost for NoWebviews {
     fn stop_picking(&self, _: PreviewId) -> Result<(), RunError> {
         Ok(())
     }
+    fn takes_snapshots(&self) -> bool {
+        true
+    }
     fn snapshot(&self, _: PreviewId, _: SnapshotArea) -> Result<Vec<u8>, RunError> {
         Ok(Vec::new())
     }

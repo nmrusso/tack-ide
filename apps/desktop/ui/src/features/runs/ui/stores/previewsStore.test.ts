@@ -73,7 +73,7 @@ describe("annotations from picks", () => {
 describe("previews store", () => {
   it("follows a preview's page and its picking; forgets it when closed", () => {
     const store = usePreviewsStore.getState();
-    store.opened({ id: "pv-1", worktree: "/w", runId: "r1", url: "http://localhost:5173/", bounds: { x: 0, y: 0, width: 1, height: 1 }, visible: true, picking: null });
+    store.opened({ id: "pv-1", worktree: "/w", runId: "r1", url: "http://localhost:5173/", bounds: { x: 0, y: 0, width: 1, height: 1 }, visible: true, picking: null, canCapture: true });
     store.navigated({ previewId: "pv-1", url: "http://localhost:5173/cart", title: "Cart", canGoBack: true, canGoForward: false });
     store.setPicking("pv-1", "element");
     expect(usePreviewsStore.getState().previews["pv-1"]).toMatchObject({

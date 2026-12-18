@@ -18,10 +18,14 @@ pub struct PreviewView {
     pub bounds: PreviewRectView,
     pub visible: bool,
     pub picking: Option<PickModeView>,
+    /// Whether the app can capture its page (Capture, a marked element's image): not on macOS
+    /// yet, where the webview (WKWebView) is not reached from the app's safe Rust.
+    pub can_capture: bool,
 }
 
-impl From<&Preview> for PreviewView {
-    fn from(preview: &Preview) -> Self {
+impl PreviewView {
+    /// `preview` for the UI; `can_capture`: whether its host takes snapshots.
+    pub(crate) fn of(preview: &Preview, can_capture: bool) -> Self {
         Self {
             id: preview.id().to_string(),
             worktree: preview.worktree().map(|path| path.display().to_string()),
@@ -30,6 +34,7 @@ impl From<&Preview> for PreviewView {
             bounds: preview.bounds().into(),
             visible: preview.is_visible(),
             picking: preview.picking().map(Into::into),
+            can_capture,
         }
     }
 }

@@ -18,6 +18,7 @@ mod path_escapes;
 mod real_files;
 mod real_listing;
 mod real_operations;
+mod reveal;
 mod save_strategy;
 mod support;
 mod swapped_folders;

@@ -69,6 +69,8 @@ export function PreviewToolbar({
   const elementLabel = t("runs.preview.elementLabel");
   const elementTitle = useShortcutTitle(elementLabel, "preview.elementMode");
   const picking = preview?.picking ?? null;
+  const canCapture = preview?.canCapture ?? false;
+  const captureTitle = preview && !canCapture ? t("runs.preview.captureUnavailable") : t("runs.preview.captureLabel");
   const nav = (kind: "back" | "forward" | "reload") => {
     if (preview) navigate(preview.id, { kind });
   };
@@ -121,8 +123,8 @@ export function PreviewToolbar({
         size="xs"
         aria-pressed={picking === "region"}
         aria-label={t("runs.preview.captureLabel")}
-        title={t("runs.preview.captureLabel")}
-        disabled={!preview}
+        title={captureTitle}
+        disabled={!preview || !canCapture}
         onClick={() => {
           if (preview) void togglePicking(preview.id, "region");
         }}

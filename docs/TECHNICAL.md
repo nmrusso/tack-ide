@@ -838,7 +838,14 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
   working tree has its own lock, so reading one's rules never makes another's listing wait.
 - **Use cases**: `ListDirectory`, `ReadFile`, `WriteFile`, `WatchRoot`, `CreateFile`, `CreateDirectory`,
   `RenameEntry`, `MoveEntry`, `DuplicateEntry`, `DeleteEntry`, `CopyPath`, `RevealInSystem`.
+- **Reveal** (`SystemRevealer`): on Linux the file manager selects the entry over D-Bus
+  (`org.freedesktop.FileManager1.ShowItems`), else `xdg-open` opens its folder (`XdgSystemRevealer`); on
+  macOS `open -R <path>` selects it in Finder (`FinderSystemRevealer`; what `open` says when it refuses is
+  the error's reason).
 - **Delete goes to the system trash** (`trash` crate), never a direct `rm`; asks for confirmation if it is a folder.
+  Linux: the freedesktop trash. macOS: `NSFileManager`'s (`trashItemAtURL`), not the crate's default
+  (Finder through AppleScript: an Automation permission prompt and Finder's sound); Finder's "Put Back"
+  may then be missing (dragging the entry out restores it).
   No operation leaves the tree root: the canonical path is validated, then reads and changes go through
   **open folders** (`FolderHandle`: `openat` from `/` one folder at a time, never through a symlink), so
   a folder another process swaps for a symlink after the check makes the operation fail instead of
@@ -1461,7 +1468,16 @@ kind = "doc"
   `preview-picked` with the snapshot's path.
 - **Snapshots** (`capture_preview`): the visible view, the full page or a region, taken by WebKit
   itself (device pixels), saved as PNG (0600) under `<data>/tack-ide/preview/snapshots/`. Only files
-  there are read back (`read_preview_snapshot`) or sent.
+  there are read back (`read_preview_snapshot`) or sent. Linux only (WebKitGTK's): WKWebView's
+  (`takeSnapshot`) is not reached from safe Rust, so on macOS the host says it takes none
+  (`PreviewHost::takes_snapshots`, `PreviewView.canCapture`): Capture and "Capture the whole view" are
+  off with the reason in their tooltip, and a marked element comes without its image.
+- **macOS** (WKWebView), besides snapshots: `preview-navigated` comes from Tauri's page-load event
+  (a finished load: no title, no `pushState`, back and forward always offered); app shortcuts pressed
+  in a preview stay the page's (no native key events); a response is not checked again before it
+  replaces the page (WebKitGTK's response decision, `navigation_guards`), so a URL Rust cannot parse
+  may be shown, and the IPC is not switched off during a navigation. Commands stay bound to labels
+  and `plugin:preview|pick` to the previews' capability.
 - **Send to session** (`send_preview_annotations`): annotations (snapshot path, page, selector, size,
   source, note) composed into one English message (`annotation_composer`, pure) and typed into the
   session's prompt through `SendToSession` **without submitting**, so the user can add to it. A
@@ -1542,7 +1558,8 @@ kind = "doc"
 #### Resources (CPU and memory per session)
 
 How much CPU and memory each session costs, so a runaway agent (or its MCP servers) is spotted
-and the session to close is obvious. Linux, `/proc` only (no extra crates); decided 2026-12-14.
+and the session to close is obvious. Linux: `/proc` (no extra crates; decided 2026-12-14); macOS:
+`libproc` (`LibprocProcessStats`, chosen in `wiring`; the process kernel's crate).
 
 - **Owners** — one row each:
   - each **open session**: its CLI's process (the PTY child: `claude`, `codex`) and its whole tree.
@@ -1556,8 +1573,8 @@ and the session to close is obvious. Linux, `/proc` only (no extra crates); deci
   the tools the agent runs), plus the members of the process session the root leads (every PTY
   child calls `setsid`) that left the tree (a daemonized helper re-parented to init). Trees of
   other roots are cut off, so a pid is counted once; the app's tree is what is left of its own.
-- **Measures** (`ProcessStats` port, `ProcFsProcessStats` adapter; the rules are the domain's,
-  `ProcessSnapshot` and `ResourceUsage`):
+- **Measures** (`ProcessStats` port; adapters `ProcFsProcessStats` on Linux, `LibprocProcessStats` on
+  macOS; the rules are the domain's, `ProcessSnapshot` and `ResourceUsage`):
   - **CPU** as a share of **the whole machine**, 0–100 % everywhere (the button's total, rows, top
     processes, sparklines; decided 2026-12-14: per-core figures like "150 %" confused): the CPU
     time (`utime + stime` of `/proc/<pid>/stat`, in clock ticks) used between two samples over
@@ -1568,6 +1585,13 @@ and the session to close is obvious. Linux, `/proc` only (no extra crates); deci
     since the previous sample counts all its CPU time; a pid reused by another process (other
     start time) is a new process; one that died between samples is simply gone. No earlier
     sample (the first one): `null`.
+  - **On macOS** (`LibprocProcessStats`): every pid (`proc_listpids`), each with its parent, name, start
+    time, CPU time and resident size (`proc_pidinfo(PROC_PIDTASKALLINFO)`) and its session (`getsid`).
+    CPU times are Mach absolute time units, converted with the timebase's frequency (`hw.tbfrequency`,
+    read once: 24 MHz on Apple Silicon, 1 GHz on Intel); start and CPU times are microseconds and the
+    snapshot's clock is the time since 1970 (start times are wall-clock times). `cpuCount` is the
+    online CPUs (no cgroups). Another user's process (a `sudo` the agent ran) cannot be measured: it
+    keeps its place in the tree (`sysctl(KERN_PROC_PID)`) with no CPU or memory. Zombies are left out.
   - **In the UI**: a whole percent, one decimal under 10 % (one busy core of 16 is 6.3 %); every
     CPU figure's tooltip says how many cores it is ("1.3 of 16 cores", `cpuPercent / 100 ×
     cpuCount`), and so does the button's label. **High** from 25 % of the machine, **critical**
@@ -1575,7 +1599,8 @@ and the session to close is obvious. Linux, `/proc` only (no extra crates); deci
     (or its own peak above that).
   - **Memory**: PSS (`Pss:` of `/proc/<pid>/smaps_rollup`: each shared page split among the
     processes that map it, so shared libraries are not counted once per process), or RSS (`stat`
-    field `rss` × page size) for a process whose PSS cannot be read.
+    field `rss` × page size) for a process whose PSS cannot be read. macOS: the physical footprint
+    (`proc_pid_rusage`'s `ri_phys_footprint`, Activity Monitor's Memory), else the resident size.
   - **Process count**, and each row's **top 3 processes** (more CPU first, then more memory):
     name (`comm`), pid, CPU, memory. Zombies are left out.
 - **Sampling only while someone watches** (`UsageWatch` over the domain's `SamplingSchedule`; a
@@ -2276,7 +2301,7 @@ described.
 
 | Area                         | Limitation                                                                                   |
 | ---------------------------- | -------------------------------------------------------------------------------------------- |
-| Platform                     | **Linux only** for now (§1.2; macOS being ported, Windows later, no date): `/proc` for CPU/memory (Resources), Unix sockets for the hooks, WebKitGTK for the previews. |
+| Platform                     | **Linux** released; macOS being ported (§1.2; Windows later, no date): Unix sockets for the hooks; the previews' snapshots, native keys and response guard are WebKitGTK's (Linux only, §3.5 Preview). |
 | Processes                    | No daemon: closing the app stops every CLI, terminal, run and language server. A session comes back as its **conversation** (`--resume` / `resume <id>`), not as its process; runs are not restored (§1.2, §4.2, Runs). |
 | Codex status                 | Codex reports through `notify` only: no permission decisions (the Inbox lists a waiting Codex session as "open session" only), and terminal output activity is the fallback for Working / Idle. Its hooks rarely name a folder, so its location is polled from its process's folder (§3.5 Provider, Inbox). |
 | Codex resume                 | A Codex session whose id was never bound (no `thread-id` from `notify` and no matching rollout file) cannot be resumed; it can only be restarted fresh (§3.5 Session, Provider). |

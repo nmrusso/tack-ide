@@ -61,6 +61,9 @@ pub trait PreviewHost: Send + Sync {
     /// `PreviewNotFound` when the view is gone; `Preview` when the window refuses the call.
     fn stop_picking(&self, id: PreviewId) -> Result<(), RunError>;
 
+    /// Whether it can take snapshots (`snapshot`): WebKitGTK's own on Linux, none on macOS yet.
+    fn takes_snapshots(&self) -> bool;
+
     /// A PNG of `area`, taken natively (device pixels; the page cannot forge it).
     ///
     /// # Errors

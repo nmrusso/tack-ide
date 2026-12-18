@@ -35,6 +35,8 @@ export interface PreviewState {
   canGoBack: boolean;
   canGoForward: boolean;
   picking: PickMode | null;
+  /** Whether the app can capture its page (Capture, a mark's image): not on macOS yet. */
+  canCapture: boolean;
 }
 
 /** The widths a preview can show the page at (CSS pixels); `fill` takes the whole pane. */
