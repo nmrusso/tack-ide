@@ -4,7 +4,9 @@ import { selectUiLanguage, useAppSettingsStore } from "@/features/settings";
 import { initI18n, resolveLanguage } from "@/shared/i18n";
 import { DiffWindow, isDiffWindow } from "@/features/changes";
 import { CHANGES_SLOTS } from "@/features/workbench";
+import { hostKeyPlatform } from "@/shared/adapters/hostKeyPlatform";
 import { renderErrorLog } from "@/shared/adapters/renderErrorLog";
+import { setKeyPlatform } from "@/shared/shortcuts";
 import { resources } from "./i18n/resources";
 import { AppBoundary } from "./AppBoundary";
 import { App } from "./App";
@@ -15,6 +17,8 @@ if (!root) throw new Error("#root element missing");
 
 // The saved language is read before the first render, so the UI never shows in another one first.
 async function start(target: HTMLElement): Promise<void> {
+  // The app's keys and their hints follow the system's convention (⌘ on macOS), decided once, here.
+  setKeyPlatform(hostKeyPlatform());
   await useAppSettingsStore.getState().load();
   await initI18n(resolveLanguage(selectUiLanguage(useAppSettingsStore.getState())), resources);
   // The popped-out diff's window (`#diff-window`) loads the same UI and shows only the diff.

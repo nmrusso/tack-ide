@@ -29,6 +29,13 @@ impl RecordingListener {
         self.reported.lock().expect("lock").clone()
     }
 
+    /// Forgets what was reported once the watch settled: FSEvents (macOS) may report a change
+    /// made right before the watch started.
+    fn settle(&self) {
+        eventually(SETTLE, || false);
+        self.reported.lock().expect("lock").clear();
+    }
+
     /// Waits until `count` reports came, then for any more within `SETTLE`.
     fn reports_after(&self, count: usize) -> Vec<ProjectId> {
         eventually(TIMEOUT, || self.reported().len() >= count);
@@ -62,6 +69,7 @@ fn each_burst_of_registry_changes_is_reported_once() {
     watcher
         .watch(project_id, &repository, listener.clone())
         .expect("watching");
+    listener.settle();
 
     for branch in ["one", "two", "three"] {
         fs::write(

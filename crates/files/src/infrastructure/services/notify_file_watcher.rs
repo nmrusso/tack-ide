@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use notify::event::ModifyKind;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use shared::{DebounceWindows, Debouncer, EventBus, MutexExt};
+use shared::{DebounceWindows, Debouncer, EventBus, MutexExt, PathAlias};
 
 use crate::application::ports::file_watcher::FileWatcher;
 use crate::domain::events::files_changed::FilesChanged;
@@ -135,8 +135,11 @@ impl NotifyFileWatcher {
         // The follower adds new folders to the watcher, which is built after the debouncer
         // (its events go there).
         let following = Arc::new(OnceLock::new());
+        let real =
+            std::fs::canonicalize(root.as_path()).unwrap_or_else(|_| root.as_path().to_path_buf());
         let follower = RootFollower {
             root: root.clone(),
+            alias: PathAlias::new(root.as_path(), real),
             extent: extent.clone(),
             watcher: following.clone(),
             changes: self.changes.clone(),
@@ -184,6 +187,8 @@ impl NotifyFileWatcher {
 /// appear.
 struct RootFollower {
     root: FileRoot,
+    /// The root as given and as the watcher may report it (links followed: FSEvents on macOS).
+    alias: PathAlias,
     extent: Extent,
     /// Set once the watcher is built.
     watcher: Arc<OnceLock<Weak<Mutex<RecommendedWatcher>>>>,
@@ -196,7 +201,7 @@ impl RootFollower {
         let mut batch = ChangedPaths::new(self.root.clone());
         let mut replaced = BTreeSet::new();
         for event in events {
-            Self::record(event, &mut batch, &mut replaced);
+            self.record(event, &mut batch, &mut replaced);
         }
         if let Some(watcher) = self.watcher.get().and_then(Weak::upgrade) {
             self.extent
@@ -208,8 +213,9 @@ impl RootFollower {
     }
 
     /// Adds what `event` says changed to `batch`, and to `replaced` the paths where something
-    /// appeared or went away.
+    /// appeared or went away, each spelled from the root as given.
     fn record(
+        &self,
         event: notify::Result<Event>,
         batch: &mut ChangedPaths,
         replaced: &mut BTreeSet<PathBuf>,
@@ -229,13 +235,18 @@ impl RootFollower {
         if matches!(event.kind, EventKind::Access(_)) {
             return;
         }
+        let paths: Vec<PathBuf> = event
+            .paths
+            .iter()
+            .map(|path| self.alias.to_given(path).into_owned())
+            .collect();
         if matches!(
             event.kind,
             EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_))
         ) {
-            replaced.extend(event.paths.iter().cloned());
+            replaced.extend(paths.iter().cloned());
         }
-        for path in &event.paths {
+        for path in &paths {
             batch.add(path);
         }
     }

@@ -84,7 +84,7 @@ worktree, instantly. Fixing something in an agent's worktree is one click.
 | File tree             | Custom virtualized tree with `@tanstack/react-virtual`          | Thousands of nodes without stutter; lazy loading per folder.            |
 | Filesystem (Rust)     | `ignore` (respects `.gitignore`), `notify` (watcher), `trash` (delete to the trash), `rustix` (operations relative to open folders) | Fast listing, live changes.                       |
 | Git and GitHub        | The `git` CLI only (no libgit2), `gh` for pull requests and CI  | The user's own git config and credentials; one adapter per tool.        |
-| Child processes       | `crates/process` (PATH lookup, bounded runs with a deadline, process groups via `nix`, a session of its own via `setsid`) | A short CLI call ends by its deadline; a long-lived child is stopped with everything it started. |
+| Child processes       | `crates/process` (PATH lookup, bounded runs with a deadline, process groups via `nix`, a session of its own via the `setsid` program on Linux and `perl`'s `POSIX::setsid` on macOS, the process table via `/proc` on Linux and `libproc` on macOS) | A short CLI call ends by its deadline; a long-lived child is stopped with everything it started. |
 | Tests                 | `cargo test` (+ `tokio::test`, dev-only helpers in `crates/test-support`), Vitest + Testing Library |                                     |
 
 ## 3. Architecture
@@ -369,6 +369,9 @@ own too ("Save for later"): a set of kind `single`.
   - Every wait ends: the page takes something; the process ends (`TerminalOutput::process_ended`: what it
     left in the PTY still goes, up to the limit again, before `TerminalExited`); or nobody reads any more
     (another view attached, the page reloaded, its window closed, the channel failed).
+  - On macOS a shell's exit itself waits until its output is read (its terminal is drained, then
+    revoked): a shell seen exiting (`process::process_table::is_exiting`) counts as ended, so what
+    it left still goes and its exit is not held back by a page that does not read.
   - A terminal that waits counts as printing (`CountTerminalOutput`), so its session does not look idle.
 - Every terminal belongs to a session (`session_id`), and the PTY receives
   `TACK_SESSION_ID` in its env to correlate hooks. Other modules start terminals with
@@ -376,19 +379,26 @@ own too ("Save for later"): a set of kind `single`.
   always the user's shell.
 - Other modules (not the UI) ask `FindTerminalProcess` (the pid of a terminal's process, its
   process session's leader) and `ListTerminalProcesses` (every running terminal's): see Resources.
+- Ending a terminal ends its process session: the shell and every job it started, background
+  ones in their own process groups included, found in the process table
+  (`process::process_table::session_members`: `/proc` on Linux, `libproc` and `getsid` on macOS)
+  and signalled while the shell is a zombie (its pid still reserved).
 
 #### Provider
 
 - **`Provider` entity**: `kind (Claude|Codex)`, `binary_path`, `version`, `available`.
 - **Detection**: `BinaryLocator` port (PATH + version with `--version`). The `PATH` is the one the
   user's login shell sets up, read in the background at startup (`login_shell_environment.rs`): an
-  interactive login shell in a session of its own, without a terminal (through the `setsid` program), read
+  interactive login shell (`$SHELL`, else the account's shell from the user database: the directory
+  service on macOS, where an app opened from Finder or the Dock may have no `$SHELL`) in a session of
+  its own, without a terminal (through the `setsid` program on Linux, `perl` on macOS), read
   up to an end marker, at most 15 s. It starts from the app's own environment without what the tools that
   started the app left there (`launcher_traces.rs`: under `pnpm dev`, `npm_config_prefix` makes nvm refuse to
   set `node` up, and `npm_*`, `CARGO_*`… would reach every session). Until it answers, or when it fails, the one cached by the last run is
   used; with none cached, a process waits for it at most 3 s from startup, then gets the app's own `PATH`
   with the folders CLIs are usually installed in added after it (`process::usual_bin_folders`:
-  `~/.local/bin`, the package managers' and the version managers').
+  `~/.local/bin`, the package managers' and the version managers', and on macOS Homebrew's
+  `/opt/homebrew/{bin,sbin}` and `/usr/local/bin`, which an app opened from Finder lacks).
 - **`launch_plan`** (domain service): builds the command for *new* or *resume*:
 
 | Provider | New                                                                  | Resume                     |
@@ -741,7 +751,8 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
      `"isFork": true`, the parent's `session_id`) whose payload might name no `agent_id` — when its
      `transcript_path` is a subagent's transcript (its `<id>` becomes the hook's subagent) or any file
      other than `<session_id>.jsonl` (`ClaudeHookEvent::is_main_agent`).
-  2. `/proc/<pid>/cwd` of the CLI's own process (Codex / no hooks, while it runs) → polling fallback.
+  2. The folder of the CLI's own process (Codex / no hooks, while it runs; `/proc/<pid>/cwd` on
+     Linux, `proc_pidinfo` on macOS: `process::process_table::current_directory`) → polling fallback.
      The process polled is the leader of the session's terminal (the process the terminal started:
      the CLI, its agent), never a shell or tool the agent spawned.
   The paths a tool call touches (the main agent's or a subagent's) never move the session.
@@ -806,6 +817,9 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
   The root's own folders come first, then the links, level by level. Folders that appear later count against
   the same limits. At a limit the app logs it once and the folders already watched keep working. The tree's
   watcher (`NotifyFileWatcher::watch`), the git-state watcher and the worktree watcher follow no links.
+- **Paths through links**: macOS reports a change under its real path (`/private/var/…` for a folder
+  opened as `/var/…`, `/private/tmp` for `/tmp`), Linux under the path watched. The watchers compare
+  and publish paths spelled from the folder as the app gave it (`shared::PathAlias`: given and real).
 - **Rules**: lazy loading per folder; dot-files **shown** by default and git-ignored entries **shown dimmed** (like `.env`), each with a toggle remembered per project; `.git` is never listed;
   binary files and files over N MB are not opened in the viewer (a notice and "open with…" are shown).
 - **Ignore rules are compiled once per working tree** (the folder holding `.git`; outside git, the listed
@@ -1696,9 +1710,9 @@ apps/desktop/ui/
 │   │   ├── lib/                 # pure TS (format, paths, records, the CodeMirror theme tokens…)
 │   │   ├── hooks/               # generic React hooks (useSubscription, usePointerDrag…)
 │   │   ├── state/               # app-wide UI state with no feature: toasts, overlays
-│   │   ├── adapters/            # platform without a feature: opener, clipboard, localPreferences, commandError…
+│   │   ├── adapters/            # platform without a feature: opener, clipboard, localPreferences, commandError, hostKeyPlatform…
 │   │   ├── i18n/                # the i18next engine and the `common` catalog
-│   │   ├── shortcuts/           # the shortcut registry, dispatcher and their components
+│   │   ├── shortcuts/           # the shortcut registry (and its key platform), dispatcher and their components
 │   │   └── testing/             # generic test harness (below)
 │   └── features/<x>/            # one folder per feature (below)
 │       ├── domain/              # types (DTO aliases of the bindings), pure rules, ports, *.fixtures.ts
@@ -1803,6 +1817,29 @@ UI rules:
   convention as Linux terminal emulators. Plain `Ctrl+<letter>` belongs to the terminal (readline, Claude
   Code and Codex bind most of them). Plain `Ctrl+<key>` is fine for scoped shortcuts (editor, tree),
   which only apply when the terminal does not have focus.
+- **macOS**: the table below is Linux's. On macOS a default's `Ctrl` is `⌘` (a shell never gets a `⌘` key;
+  `Ctrl` stays the terminal's, `Ctrl+C` its interrupt) and `Alt+<digit>` is `⌘<digit>` (Option types
+  characters on a Mac: `|`, `@`, `#` on a Spanish layout); `Ctrl+Tab` stays (`⌘Tab` is the system's app
+  switcher). Three follow the Mac instead: Settings `⌘,`, delete in the tree `⌘⌫` (no Del key), comment on a
+  diff line `⌃M` (`⌘M` is Minimize). The global rule there: any `⌘` combination but the menus' and the
+  system's (`⌘C`, `⌘V`, `⌘X`, `⌘Z`, `⇧⌘Z`, `⌘A`, `⌘H`, `⌥⌘H`, `⌘M`, `⌘Q`, `⌘Tab`, `⌘Space`), `⌃Tab`
+  and function keys. Hints show the Mac's symbols in its order (`⇧⌘T`, `⌃⇥`, `⌘↩`); bindings are still
+  stored as text (`Shift+Meta+T`, `Cmd` is read as `Meta`). The platform is decided once, at startup
+  (`main.tsx` reads the webview's user agent through `shared/adapters/hostKeyPlatform` and calls the
+  registry's `setKeyPlatform`); nothing else asks the system. A key pressed with `⌘` sends no release on
+  macOS, so with `⌘` down a press is fresh unless the webview flags it a repeat, and releasing `⌘` forgets
+  the keys pressed with it.
+- **macOS menu bar** (`app_menu.rs`, Linux has none): the app menu (About, Services, Hide, Hide Others,
+  Show All, Quit `⌘Q`), Edit (Undo, Redo, Cut, Copy, Paste, Select All: without them a WKWebView's `⌘C`,
+  `⌘V`, `⌘Z`, `⌘A` do nothing in inputs and editors) and Window (Minimize, Zoom, Full Screen). It replaces
+  Tauri's default menu, whose Close Window (`⌘W`) would end every session at a slip; the window's close
+  button still closes it. Quit is the app's own item and ends the event loop as closing the window does
+  (`RunEvent::Exit`), not AppKit's `terminate:`. The page sees a key before the menu, so the app's
+  shortcuts win. The menu's texts are English (macOS's own items are AppKit's).
+- **Terminal keys on macOS**: `⌘C` copies the terminal's selection (with nothing selected it goes on to the
+  Edit menu), `⌘V` is the Edit menu's Paste (the terminal's paste filter takes it), `⌘A` selects all
+  (xterm), `Ctrl+C` is the interrupt. Option is not Meta (`macOptionIsMeta` off, as Terminal's and iTerm's
+  default): it types the layout's characters; readline's `Meta` keys need `Esc` then the key.
 
 | Action                   | Shortcut                 |
 | ------------------------ | ------------------------ |
@@ -1832,7 +1869,7 @@ UI rules:
 | Run / stop the context's program | `F5` / `Shift+F5` |
 | Open the run's preview   | `Ctrl+Shift+R`           |
 | Mark an element in the preview | `Ctrl+Shift+G` (also while the page has the keyboard); `Esc` stops picking (preview toolbar) |
-| Copy the terminal's selection | `Ctrl+Shift+C` (plain `Ctrl+C` stays the terminal's interrupt) |
+| Copy the terminal's selection | `Ctrl+Shift+C` (plain `Ctrl+C` stays the terminal's interrupt); on macOS also `⌘C` |
 
 - **Layout** (no tab bar on top):
   - **Left sidebar**, two resizable sections: the **file tree** of the context's root (the active session's own
@@ -2239,7 +2276,7 @@ described.
 
 | Area                         | Limitation                                                                                   |
 | ---------------------------- | -------------------------------------------------------------------------------------------- |
-| Platform                     | **Linux only** for now (§1.2; Windows later, no date): `/proc` for a CLI's folder (Codex) and for CPU/memory (Resources), Unix sockets for the hooks, WebKitGTK for the previews. |
+| Platform                     | **Linux only** for now (§1.2; macOS being ported, Windows later, no date): `/proc` for CPU/memory (Resources), Unix sockets for the hooks, WebKitGTK for the previews. |
 | Processes                    | No daemon: closing the app stops every CLI, terminal, run and language server. A session comes back as its **conversation** (`--resume` / `resume <id>`), not as its process; runs are not restored (§1.2, §4.2, Runs). |
 | Codex status                 | Codex reports through `notify` only: no permission decisions (the Inbox lists a waiting Codex session as "open session" only), and terminal output activity is the fallback for Working / Idle. Its hooks rarely name a folder, so its location is polled from its process's folder (§3.5 Provider, Inbox). |
 | Codex resume                 | A Codex session whose id was never bound (no `thread-id` from `notify` and no matching rollout file) cannot be resumed; it can only be restarted fresh (§3.5 Session, Provider). |

@@ -58,11 +58,11 @@ impl LoginShellEnvironment {
         }
     }
 
-    /// The user's `$SHELL`; `None` when it is unset or empty.
+    /// The user's login shell: `$SHELL`, else the one of their account (the directory service
+    /// on macOS: an app opened from Finder or the Dock may have no `$SHELL`). `None` when
+    /// neither names one.
     pub fn of_user(timeout: Duration) -> Option<Self> {
-        std::env::var_os("SHELL")
-            .filter(|shell| !shell.is_empty())
-            .map(|shell| Self::new(shell, timeout))
+        process::user_shell().map(|shell| Self::new(shell, timeout))
     }
 }
 

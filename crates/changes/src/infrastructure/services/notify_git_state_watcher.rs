@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use rustix::fs::OFlags;
-use shared::{DebounceWindows, Debouncer, MutexExt};
+use shared::{DebounceWindows, Debouncer, MutexExt, PathAlias};
 
 use crate::application::ports::git_state_listener::GitStateListener;
 use crate::application::ports::git_state_watcher::GitStateWatcher;
@@ -69,7 +69,10 @@ impl GitStateWatcher for NotifyGitStateWatcher {
             location: location.clone(),
             files: GitFiles {
                 git_dir: git_dir.clone(),
-                common: common.clone(),
+                common: PathAlias::new(
+                    &common,
+                    fs::canonicalize(&common).unwrap_or_else(|_| common.clone()),
+                ),
             },
             listener,
         };
@@ -174,8 +177,9 @@ fn read_dot_git(path: &Path) -> io::Result<String> {
 struct GitFiles {
     /// Its own git dir (`index`, `HEAD`).
     git_dir: PathBuf,
-    /// The repository's common git dir (`refs/`, `packed-refs`).
-    common: PathBuf,
+    /// The repository's common git dir (`refs/`, `packed-refs`), as given and as the watcher
+    /// may report it (links followed: FSEvents on macOS).
+    common: PathAlias,
 }
 
 impl GitFiles {
@@ -194,7 +198,9 @@ impl GitFiles {
         if path == self.git_dir.join("HEAD") {
             return Some(RefreshReason::Head);
         }
-        if path == self.common.join("packed-refs") || path.starts_with(self.common.join("refs")) {
+        let in_common = self.common.to_given(path);
+        let common = self.common.given();
+        if in_common == common.join("packed-refs") || in_common.starts_with(common.join("refs")) {
             return Some(RefreshReason::Refs);
         }
         None

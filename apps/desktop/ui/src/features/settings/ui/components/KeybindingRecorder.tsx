@@ -4,11 +4,13 @@ import { useTranslation } from "react-i18next";
 import { useSettingsDialogStore } from "@/features/settings/ui/stores/settingsDialogStore";
 import {
   bindingConflicts,
+  defaultBindings,
   formatKeyCombo,
   getShortcut,
   isTerminalSafeBinding,
   keyComboFromEvent,
   keyComboParts,
+  keyPlatform,
   sameKeyCombo,
   shortcutLabel,
   type KeyCombo,
@@ -27,7 +29,7 @@ function movesFocus(event: KeyboardEvent): boolean {
 /** The change that binds `shortcut` to `combo`: its default back (no override) or an override; conflicts unbound. */
 function bindingPatch(shortcut: Shortcut, combo: KeyCombo, conflicts: readonly string[]) {
   const set: Record<string, string | null> = Object.fromEntries(conflicts.map((id) => [id, null]));
-  const [onlyDefault, ...more] = shortcut.defaults;
+  const [onlyDefault, ...more] = defaultBindings(shortcut.id);
   const isDefault = onlyDefault !== undefined && more.length === 0 && sameKeyCombo(onlyDefault, combo);
   if (isDefault) return { keybindings: { reset: [shortcut.id], set } };
   return { keybindings: { set: { ...set, [shortcut.id]: formatKeyCombo(combo) } } };
@@ -120,7 +122,7 @@ export function KeybindingRecorder({ shortcut, onDone }: KeybindingRecorderProps
       {breaksTerminalRule && (
         <p role="alert" className="flex items-start gap-1.5 text-xs text-warning">
           <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          {t("settings.keyboard.terminalRule")}
+          {t(keyPlatform() === "mac" ? "settings.keyboard.terminalRuleMac" : "settings.keyboard.terminalRule")}
         </p>
       )}
       {error && (

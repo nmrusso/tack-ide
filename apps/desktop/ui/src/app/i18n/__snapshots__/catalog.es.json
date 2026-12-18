@@ -1379,6 +1379,7 @@
   "settings.keyboard.resetAll": "Restablecer todos los atajos",
   "settings.keyboard.save": "Guardar",
   "settings.keyboard.terminalRule": "Los atajos que funcionan en toda la app también funcionan sobre la terminal: este les quita las teclas al shell y a las CLI de los agentes. Mejor Ctrl+Shift+<tecla>, Alt+<dígito>, Ctrl+Tab o una tecla de función.",
+  "settings.keyboard.terminalRuleMac": "Los atajos que funcionan en toda la app también funcionan sobre la terminal: este les quita las teclas al shell y a las CLI de los agentes, o a los menús. Mejor ⌘ con una tecla (no ⌘C, ⌘V, ⌘X, ⌘Z, ⌘A, ⌘H, ⌘M ni ⌘Q), ⌃⇥ o una tecla de función.",
   "settings.keyboard.unbind": "Quitar las teclas de {{action}}",
   "settings.language.en": "English",
   "settings.language.es": "Español",

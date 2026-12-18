@@ -22,6 +22,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use process::process_table;
+
 /// The argument that marks a relaunched process: `--relaunched-from=<old pid>`.
 pub const RELAUNCHED_FROM: &str = "--relaunched-from=";
 /// How long a relaunched process waits for the old one before going on anyway.
@@ -70,7 +72,7 @@ pub fn wait_for_exit(pid: u32, timeout: Duration) -> bool {
     }
     let deadline = Instant::now() + timeout;
     loop {
-        if !is_running(pid) {
+        if !process_table::is_running(pid) {
             return true;
         }
         if Instant::now() >= deadline {
@@ -78,18 +80,6 @@ pub fn wait_for_exit(pid: u32, timeout: Duration) -> bool {
         }
         thread::sleep(POLL_EVERY);
     }
-}
-
-/// Whether `pid` is a live process (`/proc/<pid>/stat`, not a zombie). Linux only: elsewhere
-/// it says no, so the previous instance is not waited for.
-fn is_running(pid: u32) -> bool {
-    let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
-        return false;
-    };
-    let state = stat
-        .rsplit_once(')')
-        .and_then(|(_, rest)| rest.split_whitespace().next());
-    !matches!(state, Some("Z" | "X") | None)
 }
 
 /// First thing on startup: a process relaunched by `restart_app` waits for the old one to be gone

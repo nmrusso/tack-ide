@@ -96,6 +96,8 @@ export const settingsEn = {
     conflict: "Already used here by: {{actions}}. Saving unbinds it there.",
     terminalRule:
       "Shortcuts that work anywhere also work over the terminal: this one takes the keys away from the shell and the agent CLIs. Prefer Ctrl+Shift+<key>, Alt+<digit>, Ctrl+Tab or a function key.",
+    terminalRuleMac:
+      "Shortcuts that work anywhere also work over the terminal: this one takes the keys away from the shell and the agent CLIs, or from the menus. Prefer ⌘ with a key (not ⌘C, ⌘V, ⌘X, ⌘Z, ⌘A, ⌘H, ⌘M or ⌘Q), ⌃⇥ or a function key.",
     export: "Export…",
     import: "Import…",
     exportTitle: "Export shortcuts",

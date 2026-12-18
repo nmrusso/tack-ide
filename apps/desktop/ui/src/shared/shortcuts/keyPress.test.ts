@@ -43,6 +43,19 @@ describe("key presses", () => {
     expect(isFreshPress(down(first))).toBe(true);
   });
 
+  it("knows macOS sends no release of a key pressed with Cmd: each new press with Cmd is fresh", () => {
+    // Cmd+Shift+W twice with Cmd held: the W's release never arrives.
+    expect(isFreshPress(down(first, { metaKey: true, shiftKey: true }))).toBe(true);
+    expect(isFreshPress(down(first, { metaKey: true, shiftKey: true, repeat: true }))).toBe(false);
+    expect(isFreshPress(down(first, { metaKey: true, shiftKey: true }))).toBe(true);
+  });
+
+  it("forgets the keys pressed with Cmd once Cmd is released (their own release never comes)", () => {
+    down(first, { metaKey: true });
+    up(first, { key: "Meta", code: "MetaLeft" });
+    expect(isFreshPress(down(first))).toBe(true);
+  });
+
   it("stays right with two dispatchers listening", () => {
     const detachSecond = attachShortcutDispatcher();
     expect(isFreshPress(down(first))).toBe(true);

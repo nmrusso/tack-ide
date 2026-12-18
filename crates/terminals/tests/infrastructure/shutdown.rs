@@ -4,10 +4,6 @@ use crate::support::{Shell, is_alive, process_group};
 
 /// The app-exit path: a shell with a background job (in its own process group, since the
 /// interactive shell has job control) leaves no process behind.
-#[cfg_attr(
-    not(target_os = "linux"),
-    ignore = "process sessions are ended through /proc, Linux only"
-)]
 #[test]
 fn killing_all_terminals_ends_the_shell_and_its_background_jobs() {
     let shell = Shell::spawn();
@@ -53,10 +49,6 @@ fn killing_all_terminals_twice_kills_nothing_the_second_time() {
 
 /// A shell that exits by itself must not leave its background jobs running (they would keep
 /// the PTY open, and kill_all would no longer see them).
-#[cfg_attr(
-    not(target_os = "linux"),
-    ignore = "process sessions are ended through /proc, Linux only"
-)]
 #[test]
 fn a_shell_that_exits_by_itself_takes_its_background_jobs_with_it() {
     let mut shell = Shell::spawn();
