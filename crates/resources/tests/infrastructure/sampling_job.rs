@@ -22,6 +22,10 @@ impl ResourceOwners for NoOwners {
     }
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "reads the live /proc, Linux only (a macOS adapter is planned)"
+)]
 #[test]
 fn the_job_samples_while_watched_and_sleeps_otherwise() {
     let bus = Arc::new(BroadcastEventBus::<ResourceUsageSampled>::default());

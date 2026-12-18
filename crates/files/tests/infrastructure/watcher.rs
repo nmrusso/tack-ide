@@ -113,6 +113,10 @@ fn new_folders_are_watched_and_ignored_or_git_folders_are_not() {
     assert!(leaked.is_empty(), "{leaked:?}");
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn the_tree_never_follows_a_link_there_before_or_after() {
     let scratch = Scratch::new();
@@ -163,6 +167,10 @@ fn watch_entries(
     (watcher, changes)
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "exact watch semantics of inotify; FSEvents (macOS) also reports changes from around the start of a watch"
+)]
 #[test]
 fn watching_entries_follows_only_them_ignored_or_not() {
     let scratch = Scratch::new();

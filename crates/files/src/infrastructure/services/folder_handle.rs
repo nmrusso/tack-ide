@@ -1,11 +1,15 @@
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io;
-use std::os::fd::{AsRawFd, OwnedFd};
+#[cfg(target_os = "linux")]
+use std::os::fd::AsRawFd;
+use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
+#[cfg(target_vendor = "apple")]
+use std::os::unix::ffi::OsStringExt;
 use std::path::{Component, Path, PathBuf};
 
-use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, RenameFlags, Stat};
+use rustix::fs::{AtFlags, Dev, Dir, FileType, Mode, OFlags, RenameFlags, Stat};
 use rustix::io::Errno;
 
 use crate::domain::types::files_error::FilesError;
@@ -21,7 +25,16 @@ pub(crate) struct FolderHandle(OwnedFd);
 
 impl FolderHandle {
     /// Enough to act inside the folder, with search permission only (as by path).
+    #[cfg(target_os = "linux")]
     const FOLDER: OFlags = OFlags::PATH
+        .union(OFlags::DIRECTORY)
+        .union(OFlags::NOFOLLOW)
+        .union(OFlags::CLOEXEC);
+
+    /// Enough to act inside the folder. There is no `O_PATH` here: the folder is opened to read,
+    /// which needs read permission on it too, not only search permission.
+    #[cfg(not(target_os = "linux"))]
+    const FOLDER: OFlags = OFlags::RDONLY
         .union(OFlags::DIRECTORY)
         .union(OFlags::NOFOLLOW)
         .union(OFlags::CLOEXEC);
@@ -86,7 +99,7 @@ impl FolderHandle {
     }
 
     /// Which entry `name` is now (device and inode); `None` when it cannot be told.
-    pub(crate) fn identity(&self, name: &OsStr) -> Option<(u64, u64)> {
+    pub(crate) fn identity(&self, name: &OsStr) -> Option<(Dev, u64)> {
         self.stat(name).ok().map(|stat| (stat.st_dev, stat.st_ino))
     }
 
@@ -151,10 +164,31 @@ impl FolderHandle {
         File::from(self.readable()?).sync_all()
     }
 
-    /// A path to the entry `name` for what takes nothing but a path: it leads to this open
-    /// folder wherever it is by then, and is valid while the handle lives.
-    pub(crate) fn path_to(&self, name: &OsStr) -> PathBuf {
-        PathBuf::from(format!("/proc/self/fd/{}", self.0.as_raw_fd())).join(name)
+    /// A path to the entry `name` for what takes nothing but a path.
+    pub(crate) fn path_to(&self, name: &OsStr) -> io::Result<PathBuf> {
+        Ok(self.path()?.join(name))
+    }
+
+    /// A path to this folder: it leads to the open folder wherever it is by then, and is valid
+    /// while the handle lives.
+    #[cfg(target_os = "linux")]
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the same signature as where the path is asked for and can fail"
+    )]
+    fn path(&self) -> io::Result<PathBuf> {
+        Ok(PathBuf::from(format!(
+            "/proc/self/fd/{}",
+            self.0.as_raw_fd()
+        )))
+    }
+
+    /// Where this folder is now (`F_GETPATH`; there is no `/proc` here): a later move of the
+    /// folder is not followed.
+    #[cfg(target_vendor = "apple")]
+    fn path(&self) -> io::Result<PathBuf> {
+        let path = rustix::fs::getpath(&self.0)?;
+        Ok(PathBuf::from(OsString::from_vec(path.into_bytes())))
     }
 
     /// The folder itself, open for reading (the handle only reaches its entries).

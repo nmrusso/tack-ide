@@ -21,6 +21,8 @@ tauri-specta = { workspace = true, features = ["derive"] }
 tracing.workspace = true
 portable-pty.workspace = true
 nix = { workspace = true, features = ["signal", "process"] }
+# `waitid(WNOWAIT)` on every Unix (`nix` has it on Linux only).
+rustix = { workspace = true, features = ["process"] }
 
 [features]
 # Test seams for this module's tests and the tests of the modules built on it: real PTYs with a

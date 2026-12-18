@@ -1,16 +1,20 @@
-# Release: on a `v*` tag, run the gate, build the `.deb` and the AppImage, sign the AppImage for the
-# in-app updater (when the signing secret exists) and draft a GitHub release with `latest.json`.
+# Release: on a `v*` tag, run the gate (Linux and macOS), build the `.deb` and the AppImage, and the
+# universal macOS `.dmg` and `.app.tar.gz`; sign and notarize the macOS app with an Apple Developer
+# ID (when the Apple secrets exist), sign the AppImage and the `.app.tar.gz` for the in-app updater
+# (when the updater's key exists) and draft a GitHub release with `latest.json`.
 # Nothing is published: a maintainer reviews the draft and publishes it (docs/RELEASING.md).
 #
 # Each job gets only what it needs:
 #
-# | Job     | Runs                                              | Token          | Signing key   |
-# | ------- | ------------------------------------------------- | -------------- | ------------- |
-# | plan    | nothing of the repository                         | read           | is it there?  |
-# | gate    | dependencies' build scripts, plugins and tests    | read           | no            |
-# | build   | dependencies' build scripts and plugins           | read           | no            |
-# | sign    | the Tauri CLI of the lockfile (no install script) | read           | one step only |
-# | release | git, jq and gh                                    | contents:write | no            |
+# | Job          | Runs                                              | Token          | Secrets              |
+# | ------------ | ------------------------------------------------- | -------------- | -------------------- |
+# | plan         | nothing of the repository                         | read           | are they there?      |
+# | gate         | dependencies' build scripts, plugins and tests    | read           | no                   |
+# | build        | dependencies' build scripts and plugins           | read           | no                   |
+# | build-macos  | the same (`macos-bundle.yml`)                     | read           | no                   |
+# | apple-sign   | codesign, hdiutil, notarytool (Xcode's tools)     | read           | Apple's, two steps   |
+# | sign         | the Tauri CLI of the lockfile (no install script) | read           | updater key, 1 step  |
+# | release      | git, jq, gh and `updater-manifest.sh`             | contents:write | no                   |
 #
 # Repository settings it reads:
 # - secret   TAURI_SIGNING_PRIVATE_KEY           the updater's private key (`tauri signer generate`)
@@ -18,8 +22,12 @@
 # - variable TACK_UPDATER_PUBKEY               the matching public key (compiled into the app)
 # - variable TACK_UPDATER_ENDPOINT             optional; defaults to this repository's
 #                                                `releases/latest/download/latest.json`
-# Without the private key the artifacts are unsigned, the app is built without the updater and
-# no `latest.json` is produced.
+# - secrets  APPLE_CERTIFICATE (the Developer ID Application certificate and key, .p12 in base64),
+#            APPLE_CERTIFICATE_PASSWORD, APPLE_ID, APPLE_PASSWORD (an app-specific password),
+#            APPLE_TEAM_ID: optional, all five or none
+# Without the updater's private key the artifacts are unsigned for the updater, the app is built
+# without it and no `latest.json` is produced. Without the Apple secrets the macOS app is signed
+# ad hoc only: users allow it once in System Settings.
 name: Release
 
 on:
@@ -53,6 +61,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       signed: ${{ steps.signing.outputs.signed }}
+      apple_signed: ${{ steps.apple.outputs.signed }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -79,11 +88,35 @@ jobs:
             echo "::warning::no TAURI_SIGNING_PRIVATE_KEY secret or TACK_UPDATER_PUBKEY variable: unsigned build, in-app updates off"
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Whether the macOS app is signed with a Developer ID
+        id: apple
+        env:
+          # Only whether each is there.
+          HAS_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          HAS_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
+          HAS_ID: ${{ secrets.APPLE_ID != '' }}
+          HAS_PASSWORD: ${{ secrets.APPLE_PASSWORD != '' }}
+          HAS_TEAM: ${{ secrets.APPLE_TEAM_ID != '' }}
+        run: |
+          present=$(printf '%s\n' "$HAS_CERTIFICATE" "$HAS_CERTIFICATE_PASSWORD" "$HAS_ID" "$HAS_PASSWORD" "$HAS_TEAM" | grep -c true || true)
+          if [ "$present" = 5 ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          elif [ "$present" = 0 ]; then
+            echo "::warning::no Apple secrets: the macOS app is signed ad hoc, not notarized"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::only $present of the 5 APPLE_* secrets are set: set all of them or none"
+            exit 1
+          fi
 
   gate:
-    name: Gate
+    name: Gate (${{ matrix.os }})
     needs: plan
-    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:
@@ -91,6 +124,7 @@ jobs:
         with:
           persist-credentials: false
       - name: System dependencies
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
@@ -113,7 +147,7 @@ jobs:
       - run: pnpm -C apps/desktop/ui test --run
 
   build:
-    name: Build the bundles
+    name: Build the Linux bundles
     needs: [plan, gate]
     runs-on: ubuntu-22.04
     permissions:
@@ -150,7 +184,8 @@ jobs:
             export TACK_UPDATER_PUBKEY="$UPDATER_PUBKEY"
             export TACK_UPDATER_ENDPOINT="$UPDATER_ENDPOINT"
           fi
-          pnpm -C apps/desktop tauri build
+          # With `tauri.bundle.conf.json`: `tack-hook` as the bundles' sidecar.
+          pnpm -C apps/desktop build
 
       - name: Collect the artifacts
         run: |
@@ -201,16 +236,127 @@ jobs:
           compression-level: 0
           retention-days: 5
 
+  build-macos:
+    name: Build the macOS app
+    needs: [plan, gate]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/macos-bundle.yml
+    with:
+      updater: ${{ needs.plan.outputs.signed == 'true' }}
+
+  # Signs the app built ad hoc with the Developer ID, notarizes and staples it, and makes the `.dmg`
+  # again around it. Only Xcode's tools run here; the certificate is in one step, the Apple ID in
+  # another. It replaces the `macos-bundles` artifact.
+  apple-sign:
+    name: Sign and notarize the macOS app
+    needs: [plan, build-macos]
+    if: needs.plan.outputs.apple_signed == 'true'
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: macos-bundles
+          path: dist
+      - name: Unpack the app
+        run: |
+          echo "KEYCHAIN=$RUNNER_TEMP/signing.keychain-db" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/app"
+          tar -xzf "dist/tack-ide_${VERSION}_universal.app.tar.gz" -C "$RUNNER_TEMP/app"
+          test -d "$RUNNER_TEMP/app/Tack IDE.app"
+
+      - name: Sign with the Developer ID
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          password=$(openssl rand -base64 24)
+          security create-keychain -p "$password" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$password" "$KEYCHAIN"
+          printf %s "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$KEYCHAIN" -P "$APPLE_CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$KEYCHAIN" >/dev/null
+          identity=$(security find-identity -v -p codesigning "$KEYCHAIN" \
+            | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -n 1)
+          [ -n "$identity" ] || { echo "::error::APPLE_CERTIFICATE holds no Developer ID Application identity"; exit 1; }
+          app="$RUNNER_TEMP/app/Tack IDE.app"
+          # The sidecar first, then the app (which seals it); the hardened runtime, as notarizing requires.
+          for target in "$app/Contents/MacOS/tack-hook" "$app"; do
+            codesign --force --options runtime --timestamp --keychain "$KEYCHAIN" --sign "$identity" "$target"
+          done
+          codesign --verify --deep --strict --verbose=2 "$app"
+          # The `.dmg`, as the bundler makes it: the app and a link to /Applications.
+          mkdir -p "$RUNNER_TEMP/dmg"
+          cp -R "$app" "$RUNNER_TEMP/dmg/"
+          ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
+          echo "IDENTITY=$identity" >> "$GITHUB_ENV"
+
+      - name: Notarize and staple
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          notarize() {
+            xcrun notarytool submit "$1" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" \
+              --team-id "$APPLE_TEAM_ID" --wait --output-format json | tee "$RUNNER_TEMP/notary.json"
+            [ "$(jq -r .status "$RUNNER_TEMP/notary.json")" = Accepted ] \
+              || { echo "::error::notarization of $1 was not accepted"; exit 1; }
+          }
+          app="$RUNNER_TEMP/app/Tack IDE.app"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/app.zip"
+          notarize "$RUNNER_TEMP/app.zip"
+          xcrun stapler staple "$app"
+          rm -rf "$RUNNER_TEMP/dmg/Tack IDE.app"
+          cp -R "$app" "$RUNNER_TEMP/dmg/"
+          dmg="dist/tack-ide_${VERSION}_universal.dmg"
+          rm "$dmg"
+          hdiutil create -volname "Tack IDE" -srcfolder "$RUNNER_TEMP/dmg" -ov -format UDZO "$dmg"
+          codesign --force --timestamp --keychain "$KEYCHAIN" --sign "$IDENTITY" "$dmg"
+          notarize "$dmg"
+          xcrun stapler staple "$dmg"
+          COPYFILE_DISABLE=1 tar --no-mac-metadata -czf "dist/tack-ide_${VERSION}_universal.app.tar.gz" \
+            -C "$RUNNER_TEMP/app" "Tack IDE.app"
+          spctl --assess --type execute --verbose "$app"
+          ls -l dist
+
+      - name: Remove the keychain
+        if: always()
+        run: security delete-keychain "$KEYCHAIN" || true
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: macos-bundles
+          path: dist
+          overwrite: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
+
   sign:
-    name: Sign the AppImage
-    needs: [plan, build]
-    if: needs.plan.outputs.signed == 'true'
+    name: Sign the updates
+    needs: [plan, build, build-macos, apple-sign]
+    # After the Developer ID signature, when there is one: the update is the app users get.
+    if: >-
+      !cancelled() && needs.plan.outputs.signed == 'true' &&
+      needs.build.result == 'success' && needs.build-macos.result == 'success' &&
+      (needs.apple-sign.result == 'success' || needs.plan.outputs.apple_signed == 'false')
     runs-on: ubuntu-22.04
     permissions:
       contents: read
     env:
       VERSION: ${{ needs.plan.outputs.version }}
-      APPIMAGE: tack-ide_${{ needs.plan.outputs.version }}_amd64.AppImage
+      UPDATES: >-
+        tack-ide_${{ needs.plan.outputs.version }}_amd64.AppImage
+        tack-ide_${{ needs.plan.outputs.version }}_universal.app.tar.gz
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -227,6 +373,10 @@ jobs:
         with:
           name: bundles
           path: dist
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: macos-bundles
+          path: dist
 
       # The only step that gets the key. It runs the Tauri CLI and nothing that was built here.
       # The version goes in the signature: the updater refuses one that does not name it.
@@ -234,36 +384,44 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm -C apps/desktop tauri signer sign --app-version "$VERSION" "$GITHUB_WORKSPACE/dist/$APPIMAGE"
+        run: |
+          for update in $UPDATES; do
+            pnpm -C apps/desktop tauri signer sign --app-version "$VERSION" "$GITHUB_WORKSPACE/dist/$update"
+          done
 
-      - name: The signature is the updater's key's and names the version
+      - name: The signatures are the updater's key's and name the version
         env:
           UPDATER_PUBKEY: ${{ vars.TACK_UPDATER_PUBKEY }}
         run: |
           # Both are minisign files in base64: their second line is 2 bytes of algorithm, then 8 of
           # key id; the signature's third line is the signed (trusted) comment.
           key_id() { sed -n 2p | base64 -d | od -An -tx1 -j2 -N8; }
-          base64 -d "dist/$APPIMAGE.sig" > "$RUNNER_TEMP/signature"
-          if [ "$(key_id < "$RUNNER_TEMP/signature")" != "$(printf %s "$UPDATER_PUBKEY" | base64 -d | key_id)" ]; then
-            echo "::error::TAURI_SIGNING_PRIVATE_KEY is not the key of TACK_UPDATER_PUBKEY: no app would accept the update"
-            exit 1
-          fi
-          sed -n 3p "$RUNNER_TEMP/signature" | tr '\t' '\n' | grep -Fxq "version:$VERSION" \
-            || { echo "::error::the signature does not name version $VERSION"; exit 1; }
+          mkdir -p signatures
+          for update in $UPDATES; do
+            base64 -d "dist/$update.sig" > "$RUNNER_TEMP/signature"
+            if [ "$(key_id < "$RUNNER_TEMP/signature")" != "$(printf %s "$UPDATER_PUBKEY" | base64 -d | key_id)" ]; then
+              echo "::error::TAURI_SIGNING_PRIVATE_KEY is not the key of TACK_UPDATER_PUBKEY: no app would accept the update"
+              exit 1
+            fi
+            sed -n 3p "$RUNNER_TEMP/signature" | tr '\t' '\n' | grep -Fxq "version:$VERSION" \
+              || { echo "::error::the signature of $update does not name version $VERSION"; exit 1; }
+            cp "dist/$update.sig" signatures/
+          done
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: signature
-          path: dist/${{ env.APPIMAGE }}.sig
+          path: signatures
           if-no-files-found: error
           retention-days: 5
 
   release:
     name: Draft the release
-    needs: [plan, build, sign]
-    # An unsigned release skips `sign`; a failed one drafts nothing.
+    needs: [plan, build, build-macos, apple-sign, sign]
+    # An unsigned release skips `apple-sign` or `sign`; a failed job drafts nothing.
     if: >-
-      !cancelled() && needs.build.result == 'success' &&
+      !cancelled() && needs.build.result == 'success' && needs.build-macos.result == 'success' &&
+      (needs.apple-sign.result == 'success' || needs.plan.outputs.apple_signed == 'false') &&
       (needs.sign.result == 'success' || needs.plan.outputs.signed == 'false')
     runs-on: ubuntu-22.04
     # It may write to the repository, so it runs nothing that comes from a dependency.
@@ -283,6 +441,10 @@ jobs:
           name: bundles
           path: dist
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: macos-bundles
+          path: dist
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         if: env.SIGNED == 'true'
         with:
           name: signature
@@ -291,29 +453,22 @@ jobs:
       - name: latest.json (the updater's manifest)
         if: env.SIGNED == 'true'
         run: |
-          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/tack-ide_${VERSION}_amd64.AppImage"
-          notes=$(git for-each-ref "refs/tags/${GITHUB_REF_NAME}" --format='%(contents)')
-          jq -n \
-            --arg version "$VERSION" \
-            --arg notes "$notes" \
-            --arg pub_date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg url "$url" \
-            --rawfile signature "dist/tack-ide_${VERSION}_amd64.AppImage.sig" \
-            '{
-              version: $version,
-              notes: $notes,
-              pub_date: $pub_date,
-              platforms: {
-                "linux-x86_64-appimage": { signature: $signature, url: $url },
-                "linux-x86_64": { signature: $signature, url: $url }
-              }
-            }' > dist/latest.json
-          cat dist/latest.json
+          NOTES=$(git for-each-ref "refs/tags/${GITHUB_REF_NAME}" --format='%(contents)') \
+            sh apps/desktop/scripts/updater-manifest.sh "$VERSION" \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" dist \
+            > "$RUNNER_TEMP/latest.json"
+          cat "$RUNNER_TEMP/latest.json"
+          for platform in linux-x86_64 darwin-aarch64 darwin-x86_64; do
+            jq -e --arg platform "$platform" '.platforms[$platform].url' "$RUNNER_TEMP/latest.json" >/dev/null \
+              || { echo "::error::latest.json has no $platform"; exit 1; }
+          done
+          mv "$RUNNER_TEMP/latest.json" dist/latest.json
 
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          ls -l dist
           gh release create "$GITHUB_REF_NAME" dist/* \
             --draft \
             --verify-tag \

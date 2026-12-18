@@ -108,6 +108,10 @@ fn an_uptime_that_says_nothing_is_unavailable() {
     ));
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "reads the live /proc, Linux only (a macOS adapter is planned)"
+)]
 #[test]
 fn the_live_proc_shows_this_process_and_its_memory() {
     let stats = system_process_stats();

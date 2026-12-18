@@ -74,6 +74,10 @@ fn isolated_scratch() -> Option<PathBuf> {
     Some(dir)
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "the freedesktop trash, Linux only; the macOS one is the real user trash"
+)]
 #[test]
 fn deleting_moves_files_folders_and_links_to_the_trash() {
     let scratch = Scratch::new();
@@ -135,6 +139,10 @@ fn with_namesakes() -> Scratch {
     scratch
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "the freedesktop trash, Linux only; the macOS one is the real user trash"
+)]
 #[test]
 fn deleting_never_follows_a_folder_swapped_for_a_link() {
     let scratch = with_namesakes();

@@ -51,6 +51,10 @@ fn a_skill_added_and_edited_in_the_users_folder_is_published() {
     wait_for_change(&mut module.changes, WITHIN, |_| true).expect("codex prompt");
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "exact watch semantics of inotify; FSEvents (macOS) also reports changes from around the start of a watch"
+)]
 #[test]
 fn other_files_in_the_users_folder_and_the_project_publish_nothing() {
     let fixture = Fixture::new();
@@ -106,6 +110,10 @@ fn a_project_that_gets_its_first_skill_is_published_and_then_followed() {
         .expect("AGENTS.md added");
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "exact watch semantics of inotify; FSEvents (macOS) also reports changes from around the start of a watch"
+)]
 #[test]
 fn an_unwatched_project_publishes_nothing() {
     let fixture = Fixture::new();
@@ -163,6 +171,10 @@ fn watch_project(fixture: &Fixture) -> crate::support::Module {
     module
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_link_to_a_large_tree_takes_a_bounded_number_of_watches() {
     let fixture = Fixture::new();
@@ -191,6 +203,10 @@ fn a_link_to_a_large_tree_takes_a_bounded_number_of_watches() {
     );
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_skills_folder_that_is_a_link_to_a_large_tree_is_bounded_when_it_appears_later() {
     let fixture = Fixture::new();
@@ -205,6 +221,10 @@ fn a_skills_folder_that_is_a_link_to_a_large_tree_is_bounded_when_it_appears_lat
     assert!((1..=MOST_LINKED).contains(&held), "{held} watches");
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_link_loop_is_watched_once() {
     let fixture = Fixture::new();

@@ -80,7 +80,8 @@ pub fn wait_for_exit(pid: u32, timeout: Duration) -> bool {
     }
 }
 
-/// Whether `pid` is a live process (`/proc/<pid>/stat`, not a zombie). Linux only.
+/// Whether `pid` is a live process (`/proc/<pid>/stat`, not a zombie). Linux only: elsewhere
+/// it says no, so the previous instance is not waited for.
 fn is_running(pid: u32) -> bool {
     let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
         return false;

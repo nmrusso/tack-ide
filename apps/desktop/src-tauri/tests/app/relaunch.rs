@@ -94,6 +94,10 @@ fn an_appimage_relaunches_the_appimage_file_not_its_mounted_executable() {
 
 // --- waiting for the previous process (a fake one) ---
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "the previous process is seen in /proc, Linux only"
+)]
 #[test]
 fn waits_until_the_previous_process_exits() {
     let mut old = Command::new("sleep").arg("0.4").spawn().expect("sleep");
@@ -117,6 +121,10 @@ fn waits_until_the_previous_process_exits() {
     reaper.join().expect("reaper").expect("waited");
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "the previous process is seen in /proc, Linux only"
+)]
 #[test]
 fn gives_up_after_the_timeout_when_the_previous_process_lingers() {
     let mut old = Command::new("sleep").arg("30").spawn().expect("sleep");
@@ -145,6 +153,10 @@ fn a_previous_process_that_is_already_gone_is_not_waited_for() {
     assert!(started.elapsed() < Duration::from_secs(1));
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "the previous process is seen in /proc, Linux only"
+)]
 #[test]
 fn an_exited_process_not_yet_reaped_counts_as_gone() {
     // Its parent has not waited for it (a zombie): it holds no lock nor socket any more.

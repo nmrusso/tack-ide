@@ -115,7 +115,8 @@ fn assert_silent_success(output: &Output) {
 /// Accepts the hook and reads its frame; the connection stays open.
 fn accept_request(listener: &UnixListener) -> (UnixStream, Value) {
     let mut stream = accept_hook(listener);
-    stream.set_read_timeout(Some(TIMEOUT)).expect("timeout");
+    // macOS refuses the option once the hook closed its end: then a read never blocks.
+    stream.set_read_timeout(Some(TIMEOUT)).ok();
     let envelope = read_frame(&mut stream);
     (stream, envelope)
 }

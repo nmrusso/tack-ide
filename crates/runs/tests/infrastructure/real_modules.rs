@@ -250,7 +250,7 @@ impl App {
 }
 
 fn alive(pid: &str) -> bool {
-    Path::new("/proc").join(pid.trim()).exists()
+    pid.trim().parse().is_ok_and(test_support::process_exists)
 }
 
 #[test]

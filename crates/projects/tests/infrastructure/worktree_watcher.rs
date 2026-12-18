@@ -102,6 +102,10 @@ fn nothing_is_reported_once_unwatched() {
     assert!(watcher.watched().is_empty());
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn links_in_the_registry_are_not_followed() {
     let scratch = scratch_dir();
@@ -123,6 +127,10 @@ fn links_in_the_registry_are_not_followed() {
     assert_eq!(inotify_watches_in(&outside), 0);
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_registry_that_is_a_link_is_not_followed_there_before_or_after() {
     let scratch = scratch_dir();

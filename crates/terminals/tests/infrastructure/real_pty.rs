@@ -192,6 +192,10 @@ fn a_program_runs_with_its_args_and_env_in_the_cwd_and_its_exit_is_published() {
     assert_eq!(exit.exit_code, 4);
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "PTY sessions are not ported to macOS yet"
+)]
 #[test]
 fn the_given_environment_replaces_the_apps_own() {
     // As the app builds them (its login-shell environment, Settings' shell).
@@ -263,6 +267,10 @@ fn the_given_environment_replaces_the_apps_own() {
     assert_eq!(exit.exit_code, 1, "{leaked} is not set");
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "reads the process in /proc, Linux only"
+)]
 #[test]
 fn the_folder_its_process_works_in_follows_cd() {
     let shell = Shell::spawn();
@@ -285,6 +293,10 @@ fn the_folder_its_process_works_in_follows_cd() {
     assert_eq!(find(), Some(sub));
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "reads the process in /proc, Linux only"
+)]
 #[test]
 fn its_process_is_named_by_pid_while_it_runs() {
     let shell = Shell::spawn();

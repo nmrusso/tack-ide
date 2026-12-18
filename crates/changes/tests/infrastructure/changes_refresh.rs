@@ -205,6 +205,10 @@ fn reading_the_changes_announces_nothing_so_a_refresh_never_feeds_itself() {
     assert!(on.announced(SETTLE).is_empty());
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn links_in_the_refs_are_not_followed() {
     let mut on = following();
@@ -220,6 +224,10 @@ fn links_in_the_refs_are_not_followed() {
     on.announced_for(&root).expect("a new ref is announced");
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn refs_that_are_a_link_are_left_out_and_the_rest_is_followed() {
     let mut on = following();

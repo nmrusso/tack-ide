@@ -76,10 +76,5 @@ pub fn list(handlers: &ProviderHandlers) -> Vec<Value> {
 
 /// Whether process `pid` is gone (or a zombie waiting to be reaped).
 pub fn process_is_gone(pid: u32) -> bool {
-    match fs::read_to_string(format!("/proc/{pid}/stat")) {
-        Err(_) => true,
-        Ok(stat) => stat
-            .rsplit_once(") ")
-            .is_some_and(|(_, rest)| rest.starts_with('Z')),
-    }
+    test_support::process_is_gone(pid)
 }
