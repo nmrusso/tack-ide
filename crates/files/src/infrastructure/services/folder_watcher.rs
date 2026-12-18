@@ -20,9 +20,12 @@ pub(crate) type SharedWatcher = Arc<Mutex<FolderWatcher>>;
 ///   per folder costs one rebuild each, ever larger, and a large tree crashed the process. So one
 ///   recursive watch per tree (an anchor: the first folder watched, the root, and each folder
 ///   reached through a link outside the trees already anchored, or on another volume), and the
-///   watched folders filter what it reports. FSEvents may report a change made just before a tree
+///   watched folders filter what it reports, as inotify would: the creation of a watched folder
+///   itself is reported only by its parent. FSEvents may report a change made just before a tree
 ///   was anchored: in the anchor's first seconds, a path whose status last changed (`ctime`)
-///   before the anchor is not reported.
+///   before the anchor is not reported. It also reports a path again in a later batch with the
+///   same flags: a path whose status (inode, `ctime`) has not changed since it was reported with
+///   the same kind of change is not reported again.
 pub(crate) struct FolderWatcher {
     watcher: RecommendedWatcher,
     #[cfg(target_os = "macos")]
@@ -63,17 +66,12 @@ impl FolderWatcher {
         let folders = Arc::new(Mutex::new(Folders::default()));
         let filter = folders.clone();
         let watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
-            let probe = std::env::var_os("TACK_PROBE_FSEVENTS").is_some();
-            let raw = format!("{event:?}");
             let kept = match event {
                 Ok(event) if !event.need_rescan() && !event.paths.is_empty() => {
                     filter.lock_unpoisoned().keep(event).map(Ok)
                 }
                 other => Some(other),
             };
-            if probe {
-                eprintln!("PROBE event {raw} -> kept {}", kept.is_some());
-            }
             if let Some(event) = kept {
                 handler(event);
             }
@@ -88,9 +86,6 @@ impl FolderWatcher {
         // Anchored before `notify` starts: what it reports from then on is never filtered out.
         // The lock is never held across `notify`, which joins the thread that takes it.
         let anchor = self.folders.lock_unpoisoned().add(folder, found);
-        if std::env::var_os("TACK_PROBE_FSEVENTS").is_some() {
-            eprintln!("PROBE watch {} anchor {:?}", folder.display(), anchor);
-        }
         if let Some(anchor) = anchor
             && let Err(error) = self.watcher.watch(&anchor, RecursiveMode::Recursive)
         {
@@ -108,9 +103,6 @@ impl FolderWatcher {
             .lock_unpoisoned()
             .remove(folder)
             .ok_or_else(notify::Error::watch_not_found)?;
-        if std::env::var_os("TACK_PROBE_FSEVENTS").is_some() {
-            eprintln!("PROBE unwatch {} released {:?}", folder.display(), released);
-        }
         for anchor in released {
             // Already gone when its folder is.
             self.watcher.unwatch(&anchor).ok();
@@ -127,10 +119,13 @@ mod anchored {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-    use notify::Event;
+    use notify::{Event, EventKind};
 
     /// How long after an anchor starts FSEvents may still report a change from before it.
     const SETTLING: Duration = Duration::from_secs(2);
+
+    /// Most paths remembered for telling a repeat from a change (forgotten all at once past it).
+    const REMEMBERED_AT_MOST: usize = 4096;
 
     /// A folder about to be watched: where it really is (links followed) and its volume.
     pub(super) struct Found {
@@ -147,6 +142,24 @@ mod anchored {
         }
     }
 
+    /// What is at a path now: its inode and when its status last changed (seconds, nanoseconds).
+    /// `None` when nothing is.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    struct Status {
+        inode: u64,
+        changed: (i64, i64),
+    }
+
+    impl Status {
+        fn of(path: &Path) -> Option<Self> {
+            let metadata = fs::symlink_metadata(path).ok()?;
+            Some(Self {
+                inode: metadata.ino(),
+                changed: (metadata.ctime(), metadata.ctime_nsec()),
+            })
+        }
+    }
+
     /// A recursive watch: the folder it was asked at, where that really is, and when.
     struct Anchor {
         given: PathBuf,
@@ -157,24 +170,28 @@ mod anchored {
     }
 
     impl Anchor {
-        /// `path` (reported under this anchor) changed before the anchor started, and FSEvents
-        /// may still be reporting such changes.
-        fn predates(&self, path: &Path) -> bool {
+        /// What is at a path (reported under this anchor) last changed before the anchor
+        /// started, and FSEvents may still be reporting such changes.
+        fn predates(&self, status: Option<Status>) -> bool {
             if self.started_at.elapsed() > SETTLING {
                 return false;
             }
-            let (Ok(metadata), Ok(started)) = (
-                fs::symlink_metadata(path),
-                self.started.duration_since(UNIX_EPOCH),
-            ) else {
+            let (Some(status), Ok(started)) = (status, self.started.duration_since(UNIX_EPOCH))
+            else {
                 return false;
             };
             let started = (
                 i64::try_from(started.as_secs()).unwrap_or(i64::MAX),
                 i64::from(started.subsec_nanos()),
             );
-            (metadata.ctime(), metadata.ctime_nsec()) < started
+            status.changed < started
         }
+    }
+
+    /// The kinds of change a path was reported with while its status stayed the same.
+    struct Reported {
+        status: Option<Status>,
+        kinds: Vec<EventKind>,
     }
 
     /// The watched folders and the anchors that cover them.
@@ -186,6 +203,8 @@ mod anchored {
         /// Where each path watched at really is.
         real_of: HashMap<PathBuf, PathBuf>,
         anchors: Vec<Anchor>,
+        /// The paths reported lately, as FSEvents spelled them.
+        reported: HashMap<PathBuf, Reported>,
     }
 
     impl Folders {
@@ -241,10 +260,10 @@ mod anchored {
 
         /// `event` with only its paths that a watched folder reports, spelled under the paths
         /// it was watched at; `None` when there is none.
-        pub(super) fn keep(&self, mut event: Event) -> Option<Event> {
+        pub(super) fn keep(&mut self, mut event: Event) -> Option<Event> {
             let mut kept = BTreeSet::new();
             for path in &event.paths {
-                self.spell(path, &mut kept);
+                self.spell(path, event.kind, &mut kept);
             }
             if kept.is_empty() {
                 return None;
@@ -253,23 +272,57 @@ mod anchored {
             Some(event)
         }
 
-        /// Adds to `kept` each path a watched folder reports `path` at: the folder itself, or
-        /// an entry of it.
-        fn spell(&self, path: &Path, kept: &mut BTreeSet<PathBuf>) {
+        /// Adds to `kept` each path a watched folder reports `path` at (the folder itself, or an
+        /// entry of it), unless the change is older than its anchor or a repeat.
+        fn spell(&mut self, path: &Path, kind: EventKind, kept: &mut BTreeSet<PathBuf>) {
             let Some((anchor, real)) = self.locate(path) else {
                 return;
             };
-            if anchor.predates(path) {
-                return;
-            }
-            if let Some(paths) = self.by_real.get(&real) {
-                kept.extend(paths.iter().cloned());
+            let mut spelled = Vec::new();
+            // inotify reports a folder's creation in its parent only.
+            if !matches!(kind, EventKind::Create(_))
+                && let Some(paths) = self.by_real.get(&real)
+            {
+                spelled.extend(paths.iter().cloned());
             }
             if let (Some(parent), Some(name)) = (real.parent(), real.file_name())
                 && let Some(paths) = self.by_real.get(parent)
             {
-                kept.extend(paths.iter().map(|folder| folder.join(name)));
+                spelled.extend(paths.iter().map(|folder| folder.join(name)));
             }
+            if spelled.is_empty() {
+                return;
+            }
+            let status = Status::of(path);
+            let predates = anchor.predates(status);
+            if predates || self.repeats(path, status, kind) {
+                return;
+            }
+            kept.extend(spelled);
+        }
+
+        /// `path` was reported with `kind` already, and what is there has not changed since.
+        /// Remembers it otherwise.
+        fn repeats(&mut self, path: &Path, status: Option<Status>, kind: EventKind) -> bool {
+            if self.reported.len() >= REMEMBERED_AT_MOST && !self.reported.contains_key(path) {
+                self.reported.clear();
+            }
+            let reported = self
+                .reported
+                .entry(path.to_path_buf())
+                .or_insert_with(|| Reported {
+                    status,
+                    kinds: Vec::new(),
+                });
+            if reported.status != status {
+                reported.status = status;
+                reported.kinds.clear();
+            }
+            if reported.kinds.contains(&kind) {
+                return true;
+            }
+            reported.kinds.push(kind);
+            false
         }
 
         /// The anchor `path` was reported under, and where `path` really is. `notify` spells it

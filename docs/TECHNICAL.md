@@ -823,7 +823,9 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
   as does each folder reached through a link outside it (or on another volume), and the watched folders
   (the same ones as on Linux: ignore rules, entries, `WatchLimits`) filter what it reports, so both report
   the same changes. A change made just before a watch starts, which FSEvents may still report, is dropped
-  in the watch's first seconds when its path's status time predates the watch. The app raises its own
+  in the watch's first seconds when its path's status time predates the watch; a path FSEvents reports
+  again with nothing changed there (same inode and status time) is not reported twice; a watched
+  folder's own creation is reported by its parent only. The app raises its own
   open-files limit on macOS at start (an app opened from Finder gets 256; up to the hard limit, at most
   10,240: `process::raise_open_files_limit`).
 - **Paths through links**: macOS reports a change under its real path (`/private/var/…` for a folder

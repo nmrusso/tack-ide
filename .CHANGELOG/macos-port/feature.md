@@ -95,9 +95,15 @@ Same lines as PLAN.md (S1–S9).
   at. Batching with `update_paths` would still put every folder in the stream, and kqueue takes a file
   descriptor per folder (256 for an app opened from Finder). The other watchers (worktrees, git state,
   transcripts) hold a few paths each and are unchanged.
-- FSEvents may report a change made just before a watch started: in a watch's first 2 s, a path whose
-  status time (`ctime`) predates the watch is dropped, so a watch reports what Linux reports (a removed
-  path, gone from the disk, is always kept). The tests that relied on exact watch semantics run on macOS.
+- FSEvents, measured on the runner (a probe of `notify` 9): it reports changes made just before a
+  watch started (its history from the stream's start id), it reports a path again in a later batch
+  with the same, sticky, flags (one file written once came twice, 300 ms apart), and file timestamps
+  are exact to the microsecond. So in a watch's first 2 s a path whose status time (`ctime`)
+  predates the watch is dropped (a removed path, gone from the disk, is always kept); a path whose
+  inode and `ctime` have not changed since it was reported with the same kind of change is not
+  reported again (a real change always moves its `ctime`); and a watched folder's own creation is
+  reported by its parent only, as inotify does (reported as the root itself, it meant "everything"
+  and hid the rest of the burst). The tests that relied on exact watch semantics run on macOS.
 - The app raises its soft open-files limit at start on macOS (`process::raise_open_files_limit`: up to the
   hard limit, at most `OPEN_MAX`, 10,240; never lowered): an app opened from Finder gets 256, which left
   `notify` 21 FSEvents paths for all the app's watchers. Linux is left alone.
