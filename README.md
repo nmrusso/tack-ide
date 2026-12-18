@@ -11,7 +11,18 @@ each one changed.
 
 ![Several agents working side by side](site/media/flow-multi-agent.gif)
 
-> **Status:** early. There is no release yet; to try it, build it from source (below).
+> **Status:** early. Linux (x86_64) only.
+
+## Install
+
+Download the latest version from [Releases](https://github.com/nmrusso/tack-ide/releases/latest):
+
+- **AppImage**: `chmod +x tack-ide_*_amd64.AppImage`, then run it. Updates arrive in the app; you
+  confirm each one.
+- **.deb** (Debian, Ubuntu and derivatives): `sudo apt install ./tack-ide_*_amd64.deb`. Updates come
+  with the package.
+
+Tack IDE runs the real `claude` and `codex` CLIs: install at least one and log in first.
 
 ## What it does
 
