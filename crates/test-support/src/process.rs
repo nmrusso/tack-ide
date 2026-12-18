@@ -25,3 +25,19 @@ pub fn process_is_gone(pid: u32) -> bool {
     let state = state.trim();
     state.is_empty() || state.starts_with('Z')
 }
+
+/// Whether process `pid` is in the process table: running, or a zombie nobody reaped yet.
+#[cfg(target_os = "linux")]
+pub fn process_exists(pid: u32) -> bool {
+    std::path::Path::new(&format!("/proc/{pid}")).exists()
+}
+
+/// Whether process `pid` is in the process table: running, or a zombie nobody reaped yet.
+#[cfg(not(target_os = "linux"))]
+pub fn process_exists(pid: u32) -> bool {
+    let output = std::process::Command::new("ps")
+        .args(["-o", "pid=", "-p", &pid.to_string()])
+        .output()
+        .expect("ps runs");
+    !String::from_utf8_lossy(&output.stdout).trim().is_empty()
+}

@@ -218,6 +218,10 @@ fn a_command_that_closes_its_output_without_the_marker_and_goes_on_times_out() {
     );
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "the `setsid` program and `/proc` are Linux only"
+)]
 #[test]
 fn in_a_new_session_it_leads_its_session_and_has_no_terminal() {
     // `/proc/<pid>/stat` after the name: state, ppid, pgrp, session, controlling terminal.

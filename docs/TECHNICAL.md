@@ -51,7 +51,8 @@ worktree, instantly. Fixing something in an agent's worktree is one click.
 ### 1.2 Out of scope (for now)
 
 - Keeping processes alive with the app closed (daemon). The MVP **resumes the conversation**, not the process.
-- **Linux first.** A Windows version is planned for later (no date); macOS is not planned.
+- **Linux first.** macOS is being ported (the workspace builds and passes the gate on macOS; the app is
+  not released there yet). A Windows version is planned for later (no date).
 - Kanban and canvas.
 - Replacing the terminal with a custom chat (bubbles, like opcode or the Claude desktop app): the
   agent's CLI runs as is in the terminal.
@@ -126,7 +127,7 @@ Hexagonal architecture + DDD, expressed in Rust.
 | Command errors           | Each module's presentation declares its `{ kind, message }` error with `shared::command_error!` (`SessionCommandError`, `SessionErrorKind`). A module error's `Display` describes only itself; its cause travels through `source()`, and the message renders the whole chain once (`shared::error_chain`). A failed command is logged once, at its boundary (`.report_failure()` on its result). |
 | Transactions             | Local SQLite, a single writer: explicit transaction in the repository when an operation touches more than one table. No generic unit of work. |
 | Validation               | Validation in value object constructors (`SessionName::new`) + `application/validations` for input rules.      |
-| Tests location           | Integration tests in `crates/<module>/tests/` mirroring the layers; **inline unit tests** (`#[cfg(test)]`) allowed only in `domain` (Rust idiom, can access `pub(crate)`), inline or, when they outgrow the file, in a sibling `<name>/tests.rs` that `<name>.rs` declares as `#[cfg(test)] mod tests;`. Shared test helpers (scratch dirs, waiting without fixed sleeps, isolated git, migrated databases) live in `crates/test-support`. |
+| Tests location           | Integration tests in `crates/<module>/tests/` mirroring the layers; **inline unit tests** (`#[cfg(test)]`) allowed only in `domain` (Rust idiom, can access `pub(crate)`), inline or, when they outgrow the file, in a sibling `<name>/tests.rs` that `<name>.rs` declares as `#[cfg(test)] mod tests;`. Shared test helpers (scratch dirs, waiting without fixed sleeps, isolated git, migrated databases) live in `crates/test-support`. A test of something that exists on Linux only (inotify, `/proc`) is ignored elsewhere by name, `#[cfg_attr(not(target_os = "linux"), ignore = "<why>")]`, never passed silently. |
 | Free functions           | A file holds one main type named after it, **or** the module-level functions of one stateless concept (pure rules, a parser, an event handler, a gateway); never a unit struct used as a namespace. Callers name the module: `port_allocator::choose(..)`, `on_terminal_exited::start(..)`. |
 | Event handlers           | `presentation/event_handlers/on_<event>.rs`: a module-level `start(subscription, handler…)` that subscribes (`EventSubscription::spawn_subscriber`, the handler runs on the blocking pool) and, per event, builds **one** command and calls its handler. |
 | Gateways                 | `presentation/gateways`: `<name>_gateway::start(app, subscription)` forwards a bus to the UI as a typed Tauri event; terminal output goes through `Channel`s, which only queue: what a process prints without end waits for the page (`shared::OutputFlow`, §3.5 Terminal). |
@@ -455,7 +456,7 @@ own too ("Save for later"): a set of kind `single`.
 - **Wire protocol** (hook → app): one frame per connection on the app's Unix socket —
   `$TACK_HOOK_SOCKET` (set on every session's environment), else
   `$XDG_RUNTIME_DIR/tack-ide/hooks.sock`, else `/tmp/tack-ide-<uid>/hooks.sock` (folder
-  `0700`, socket `0600`). Only connections of the user's own processes are read (`SO_PEERCRED`). A frame is a `u32` big-endian length N (1 ..= 8 MiB) and N bytes of JSON:
+  `0700`, socket `0600`). Only connections of the user's own processes are read (`SO_PEERCRED` on Linux, `LOCAL_PEERCRED` on macOS). A frame is a `u32` big-endian length N (1 ..= 8 MiB) and N bytes of JSON:
   `{"v": 1, "provider": "claude" | "codex", "session_id": "<TACK_SESSION_ID>", "payload": {…}}`.
   The listener (`HookListener`) decodes it and publishes `ActivityReported`.
   **Two-way for decisions**: a `PermissionRequest` frame also carries `"request_id": "<id>"` (ASCII
@@ -828,7 +829,9 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
   **open folders** (`FolderHandle`: `openat` from `/` one folder at a time, never through a symlink), so
   a folder another process swaps for a symlink after the check makes the operation fail instead of
   redirecting it. The `trash` crate takes only a path: it gets one through the open folder, and the
-  moment between its own canonicalization and its rename is the only one left.
+  moment between its own canonicalization and its rename is the only one left. On Linux an open
+  folder is `O_PATH` and its path is `/proc/self/fd/<fd>`; macOS has neither, so it is opened to read
+  (read permission needed too) and its path is where it is when asked (`F_GETPATH`).
 - **Save with version control**: `ReadFile` returns the content and its `FileVersion` (hash + mtime);
   `WriteFile` receives the expected version and fails with `FileChangedSinceRead` if the agent modified it in
   between. What an agent wrote is never silently overwritten.

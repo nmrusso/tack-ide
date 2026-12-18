@@ -244,7 +244,7 @@ fn a_directory_owned_by_someone_else_is_refused() {
 }
 
 fn nix_is_root() -> bool {
-    fs::metadata("/proc/self").is_ok_and(|m| std::os::unix::fs::MetadataExt::uid(&m) == 0)
+    nix::unistd::geteuid().is_root()
 }
 
 #[test]

@@ -172,6 +172,10 @@ impl FolderHandle {
     /// A path to this folder: it leads to the open folder wherever it is by then, and is valid
     /// while the handle lives.
     #[cfg(target_os = "linux")]
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the same signature as where the path is asked for and can fail"
+    )]
     fn path(&self) -> io::Result<PathBuf> {
         Ok(PathBuf::from(format!(
             "/proc/self/fd/{}",

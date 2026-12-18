@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,7 +16,8 @@ fn recorded_pid(fake: &FakeRun) -> i32 {
 
 /// Whether `pid` is gone for good soon: not running and not left as a zombie (reaped).
 fn reaped(pid: i32) -> bool {
-    eventually(TIMEOUT, || !Path::new(&format!("/proc/{pid}")).exists())
+    let pid = u32::try_from(pid).expect("a pid");
+    eventually(TIMEOUT, || !test_support::process_exists(pid))
 }
 
 /// The supervisor owns the CLI: however it ends before reaping it — its thread cannot start

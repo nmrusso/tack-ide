@@ -32,7 +32,7 @@ pub use events::{drain, next_event, wait_for_event};
 pub use git::{git, isolated_git};
 pub use inotify::{inotify_watches_in, inotify_watches_on};
 pub use logs::logged;
-pub use process::process_is_gone;
+pub use process::{process_exists, process_is_gone};
 pub use scratch::{ScratchDir, scratch_dir, scratch_dir_in};
 pub use trust::{FakeTrustedRoots, trusting_everything};
 pub use waiting::{TIMEOUT, eventually, eventually_progressing, eventually_some};

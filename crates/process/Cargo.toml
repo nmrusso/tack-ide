@@ -17,7 +17,7 @@ nix = { workspace = true, features = ["signal", "process"] }
 rustix = { workspace = true, features = ["process"] }
 
 [dev-dependencies]
-nix = { workspace = true, features = ["signal"] }
+nix = { workspace = true, features = ["signal", "process"] }
 test-support.workspace = true
 
 [lints]
