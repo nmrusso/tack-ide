@@ -241,6 +241,10 @@ fn only_a_hook_that_says_so_ended_because_its_wait_ran_out() {
     }
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "a read shutdown fails the peer's writes on Linux only"
+)]
 #[test]
 fn a_reply_that_cannot_be_written_keeps_the_io_error_as_its_cause() {
     let mut on = listening();

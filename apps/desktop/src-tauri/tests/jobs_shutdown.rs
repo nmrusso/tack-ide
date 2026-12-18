@@ -54,6 +54,10 @@ fn threads_named(prefix: &str) -> usize {
         .count()
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts threads in /proc, Linux only"
+)]
 #[test]
 fn the_exit_stops_every_modules_jobs() {
     let scratch = scratch_dir();

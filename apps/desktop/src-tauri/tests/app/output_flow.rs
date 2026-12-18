@@ -294,6 +294,10 @@ fn assert_numbered(text: &str, first: u32, last: u32) {
     assert_eq!(expected.next(), None, "the end is missing");
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "PTY sessions are not ported to macOS yet"
+)]
 #[test]
 fn a_page_that_reads_gets_a_flood_whole_and_in_order() {
     let app = App::start();
@@ -330,6 +334,10 @@ fn several_floods_nobody_reads_hold_no_more_than_their_limits_while_one_is_read(
     }
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "PTY sessions are not ported to macOS yet"
+)]
 #[test]
 fn killing_a_terminal_the_page_never_read_ends_it() {
     let app = App::start();
@@ -360,6 +368,10 @@ fn a_page_that_goes_away_holds_no_terminal_back() {
     assert!(eventually(TIMEOUT, || app.has_ended(&closed)));
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "PTY sessions are not ported to macOS yet"
+)]
 #[test]
 fn a_reloaded_page_gets_the_output_of_a_session_that_waited_for_the_one_before() {
     let app = App::start();
@@ -450,6 +462,10 @@ fn flooding_child() {
     assert!(growth < GROWTH, "grew {} MiB", growth / MIB);
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "bounds memory with ulimit -v, Linux only"
+)]
 #[test]
 fn memory_stays_bounded_while_four_terminals_flood_a_page_that_does_not_read_them() {
     let output = scratch_dir();

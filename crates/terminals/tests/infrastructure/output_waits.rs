@@ -135,6 +135,10 @@ fn a_process_nobody_reads_waits_while_another_terminal_prints_all_it_has() {
     assert!(counted(&shell).expect("still running") > before);
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "PTY sessions are not ported to macOS yet"
+)]
 #[test]
 fn what_waits_arrives_in_order_and_whole_once_it_is_read() {
     let output = FlowedOutput::new();
@@ -156,6 +160,10 @@ fn what_waits_arrives_in_order_and_whole_once_it_is_read() {
     assert_reader_ended(output);
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "PTY sessions are not ported to macOS yet"
+)]
 #[test]
 fn a_process_that_exits_while_its_output_waits_leaves_all_of_it_before_its_exit() {
     let output = FlowedOutput::full();
@@ -169,6 +177,10 @@ fn a_process_that_exits_while_its_output_waits_leaves_all_of_it_before_its_exit(
     assert_reader_ended(output);
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "PTY sessions are not ported to macOS yet"
+)]
 #[test]
 fn killing_a_terminal_that_waits_ends_it_and_its_reader() {
     let output = FlowedOutput::new();
@@ -188,6 +200,10 @@ fn killing_a_terminal_that_waits_ends_it_and_its_reader() {
     assert_reader_ended(output);
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "PTY sessions are not ported to macOS yet"
+)]
 #[test]
 fn quitting_the_app_ends_the_terminals_that_wait() {
     let output = FlowedOutput::new();

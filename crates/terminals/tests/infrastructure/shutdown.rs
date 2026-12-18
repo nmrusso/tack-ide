@@ -4,6 +4,10 @@ use crate::support::{Shell, is_alive, process_group};
 
 /// The app-exit path: a shell with a background job (in its own process group, since the
 /// interactive shell has job control) leaves no process behind.
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "process sessions are ended through /proc, Linux only"
+)]
 #[test]
 fn killing_all_terminals_ends_the_shell_and_its_background_jobs() {
     let shell = Shell::spawn();

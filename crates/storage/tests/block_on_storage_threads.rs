@@ -23,6 +23,10 @@ fn test_runtime() -> tokio::runtime::Runtime {
         .expect("runtime")
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts threads in /proc, Linux only"
+)]
 #[test]
 fn a_thousand_calls_do_not_grow_the_thread_count() {
     let runtime = test_runtime();

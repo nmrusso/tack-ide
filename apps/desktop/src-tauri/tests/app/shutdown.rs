@@ -148,6 +148,10 @@ fn closing_the_app_kills_every_shell_and_its_background_jobs() {
     assert!(!is_alive(job), "the background job outlived the app");
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "process sessions are ended through /proc, Linux only"
+)]
 #[test]
 fn a_job_left_by_a_shell_that_exited_before_the_app_closed_is_gone() {
     let mut fixture = fixture();

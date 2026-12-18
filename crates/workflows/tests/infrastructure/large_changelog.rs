@@ -205,6 +205,10 @@ fn open_panel(root: &str, ticket: &str) -> PanelReads {
     }
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "watching then unwatching thousands of folders crashes the process on macOS (FSEvents)"
+)]
 #[test]
 fn a_linked_worktree_of_a_large_sdd_repository_shows_its_ticket_quickly() {
     let repo = repo(&[(".gitignore", "node_modules/\ntarget/\n*.log\n.env\n")]);
