@@ -14,6 +14,7 @@ import {
   registerShortcutHandler,
   resetShortcutHandlers,
   resetShortcutOverrides,
+  setKeyPlatform,
 } from "@/shared/shortcuts";
 import { attachTerminal, fakeXterms, resetTerminalPool } from "@/features/terminals/testing";
 import { useTerminalAppearance } from "@/features/terminals";
@@ -84,6 +85,7 @@ beforeEach(() => {
 afterEach(() => {
   detach();
   resetShortcutOverrides();
+  setKeyPlatform("pc");
 });
 
 describe("opening Settings", () => {
@@ -363,6 +365,23 @@ describe("Settings → Keyboard", () => {
     await user.keyboard("{Escape}");
     expect(dialog()).toBeInTheDocument();
     expect(within(dialog()).getByRole("textbox", { name: "Press the new keys for Plans index" })).toHaveTextContent("Esc");
+  });
+
+  it("on macOS shows ⌘, records Cmd and stores it as Meta, and warns with the Mac's rule", async () => {
+    setKeyPlatform("mac");
+    const user = await renderSettings();
+    await openSection(user, "Keyboard");
+    expect(within(row("New session")).getByLabelText("⇧⌘T")).toBeInTheDocument();
+    await user.click(within(row("Plans index")).getByRole("button", { name: "Change the keys of Plans index" }));
+
+    await user.keyboard("{Control>}k{/Control}");
+    expect(within(row("Plans index")).getByRole("alert")).toHaveTextContent(/Prefer ⌘ with a key/);
+    await user.keyboard("{Meta>}{Shift>}Y{/Shift}{/Meta}");
+    expect(within(dialog()).getByRole("textbox", { name: "Press the new keys for Plans index" })).toHaveTextContent("⇧⌘Y");
+    expect(within(row("Plans index")).queryByRole("alert")).not.toBeInTheDocument();
+    await user.click(within(row("Plans index")).getByRole("button", { name: "Save" }));
+
+    expect(api.updateSettings).toHaveBeenLastCalledWith({ keybindings: { set: { "plans.index": "Shift+Meta+Y" } } });
   });
 
   it("does not warn for a scoped shortcut on plain Ctrl+<key>", async () => {

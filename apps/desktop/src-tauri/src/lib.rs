@@ -34,6 +34,7 @@
 //! - `webview_authority`: the app's commands answer its own webviews only, by label.
 //! - `navigation_guards`: where each webview may navigate (the app's own: the app's origin).
 //! - `window_identity`: the app id of the windows, which a dock matches to the desktop entry.
+//! - `app_menu`: the menu bar of macOS (app, Edit and Window menus; no `Cmd+W`), none on Linux.
 //! - `activity`: the hook pipeline — listener on the app's socket, the activity bus and the
 //!   `tack-hook` program Claude sessions report through, and the decisions the inbox sends to
 //!   the hooks that wait for one; stopped on exit.
@@ -51,6 +52,7 @@
 pub mod activity;
 pub mod app_exit;
 pub mod app_lifecycle_event;
+pub mod app_menu;
 pub mod app_module;
 pub mod app_modules;
 pub mod app_state;
@@ -202,6 +204,8 @@ fn run_app(exit: &AppExit, legacy: Option<LegacyDataError>) -> Result<i32, tauri
         .plugin(tauri_plugin_opener::init())
         // The one command a preview's page may call (`capabilities/preview.json`): its picks.
         .plugin(runs::wiring::preview_plugin());
+    // macOS: the app and Edit menus (`Cmd+Q`, `Cmd+C`/`V`/`Z` in the webview); Linux has no menu bar.
+    let builder = app_menu::install(builder);
     let builder = updater::register_plugins(builder, &mut context, update_settings.as_ref());
     // The app's commands answer its own webviews only, each kept where it belongs.
     let app = webview_authority::guard(builder, invoke_handler, context.config())

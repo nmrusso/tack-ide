@@ -107,3 +107,27 @@ Same lines as PLAN.md (S1–S9).
 - The app raises its soft open-files limit at start on macOS (`process::raise_open_files_limit`: up to the
   hard limit, at most `OPEN_MAX`, 10,240; never lowered): an app opened from Finder gets 256, which left
   `notify` 21 FSEvents paths for all the app's watchers. Linux is left alone.
+- Menu bar on macOS (T6): the app's own (`app_menu.rs`) instead of Tauri's default: the app menu, Edit
+  (AppKit's Undo, Redo, Cut, Copy, Paste, Select All: a WKWebView's `⌘C`/`⌘V`/`⌘Z`/`⌘A` need them) and
+  Window (Minimize, Zoom, Full Screen). No Close Window: Tauri's default binds it to `⌘W`, which would end
+  every session at a slip (the close button stays). Quit (`⌘Q`) is the app's own item calling
+  `AppHandle::exit`, so it ends the event loop as closing the window does; AppKit's `terminate:` exits the
+  process from inside the loop (the log may lose its last lines). The menu is data (`macos_sections`),
+  tested everywhere; Tauri builds it in a test on Linux only (AppKit makes menus on the main thread). Its
+  texts are English: the native menu does not go through the UI's i18n.
+- Keys on macOS (T6): one decision, `KeyPlatform` (`mac` | `pc`) in `shared/shortcuts`, set once by
+  `main.tsx` from the webview's user agent (`shared/adapters/hostKeyPlatform`); defaults, matching, hints,
+  the terminal rule and the Settings warning follow it. Each shortcut keeps its Linux defaults and gets
+  their Mac form (`macKeyCombo`: Ctrl → ⌘, Alt+digit → ⌘digit, Ctrl+Tab kept) unless it names its own
+  (Settings `⌘,`, tree delete `⌘⌫`, diff comment `⌃M`). User overrides are kept as recorded, whatever the
+  platform. Hints use the Mac's symbols in its order with no separator (`⇧⌘T`); storage stays text.
+- Session slots are `⌘1…9` on macOS, not `⌥1…9`: Option+digit types `|`, `@`, `#` on Spanish and other
+  layouts, and `⌘<digit>` is the Mac's convention for tabs.
+- Terminal on macOS (T6): `⌘C` with a selection copies it (the terminal's key handler, through
+  `terminal.copy`'s action), as WebKit's Copy item may stay disabled in xterm's empty text field; `⌘V`
+  is left to the Edit menu's Paste (the paste filter takes it). Option is not Meta (`macOptionIsMeta`
+  off): it must type the layout's characters, as in Terminal and iTerm by default. No `⌘K` to clear the
+  terminal: not asked, and `⌘K` is the editor's assistant.
+- macOS sends no keyup for a key pressed with ⌘: with ⌘ down a keydown is a fresh press unless flagged a
+  repeat (reliable there), and releasing ⌘ forgets the held keys (`keyPress.ts`), so `⇧⌘W` closes one
+  session per press.

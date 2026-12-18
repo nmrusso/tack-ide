@@ -10,6 +10,7 @@
 
 mod activity;
 mod agent_commands;
+mod app_menu;
 mod app_modules;
 mod app_state;
 mod bindings;

@@ -9,6 +9,7 @@ import {
   isTerminalSafeBinding,
   bindingConflicts,
   resetShortcutHandlers,
+  setKeyPlatform,
 } from "@/shared/shortcuts";
 import { attachTerminal, prepareTerminal, resetTerminalPool, setTerminalInput } from "../stores/terminalPool";
 import { copyTerminalSelection, copyTerminalText } from "./terminalClipboard";
@@ -60,6 +61,7 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = "";
+  setKeyPlatform("pc");
 });
 
 describe("copying from a terminal", () => {
@@ -87,6 +89,53 @@ describe("copying from a terminal", () => {
     expect(passes).toBe(false);
     expect(clipboard.writeClipboardText).toHaveBeenCalledWith("Error: boom");
     expect(term.keyHandler?.(new KeyboardEvent("keydown", { key: "c", ctrlKey: true }))).toBe(true);
+  });
+
+  describe("on macOS", () => {
+    beforeEach(() => {
+      setKeyPlatform("mac");
+    });
+
+    const key = (init: KeyboardEventInit) => new KeyboardEvent("keydown", { key: "c", code: "KeyC", cancelable: true, ...init });
+
+    it("Cmd+C copies the terminal's selection, and Ctrl+C still reaches the process as the interrupt", async () => {
+      render(<Host />);
+      const { term, focus } = shownTerminal("s-mac");
+      focus();
+      term.selection = "Error: boom";
+
+      const cmdC = key({ metaKey: true });
+      const passes = term.keyHandler?.(cmdC);
+      await settle();
+
+      expect(passes).toBe(false);
+      expect(cmdC.defaultPrevented).toBe(true);
+      expect(clipboard.writeClipboardText).toHaveBeenCalledWith("Error: boom");
+      expect(term.keyHandler?.(key({ ctrlKey: true }))).toBe(true);
+    });
+
+    it("Cmd+C with nothing selected is left to the webview (its Edit menu), and Cmd+Shift+C copies too", async () => {
+      render(<Host />);
+      const { term, focus } = shownTerminal("s-mac");
+      focus();
+
+      const cmdC = key({ metaKey: true });
+      expect(term.keyHandler?.(cmdC)).toBe(true);
+      expect(cmdC.defaultPrevented).toBe(false);
+
+      term.selection = "ok";
+      expect(term.keyHandler?.(key({ metaKey: true, shiftKey: true }))).toBe(false);
+      await settle();
+      expect(clipboard.writeClipboardText).toHaveBeenCalledWith("ok");
+    });
+
+    it("Cmd+V is left to the webview: its Paste reaches the terminal's paste filter", () => {
+      const { term } = shownTerminal("s-mac");
+      const cmdV = new KeyboardEvent("keydown", { key: "v", code: "KeyV", metaKey: true, cancelable: true });
+
+      expect(term.keyHandler?.(cmdV)).toBe(true);
+      expect(cmdV.defaultPrevented).toBe(false);
+    });
   });
 
   it("copies nothing when nothing is selected; says so when the clipboard refuses", async () => {

@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
+import { setKeyPlatform } from "@/shared/shortcuts";
 import { resetStores } from "./resetStores";
 
 // Every store goes through `trackStore`, so `resetStores()` can put them all back.
@@ -17,6 +18,8 @@ vi.mock("zustand", async (importOriginal) => {
 beforeEach(() => {
   // Every test starts from every store's initial state: no store has a reset of its own.
   resetStores();
+  // And with Linux's keys, whatever the machine running the tests: a test of macOS's sets them.
+  setKeyPlatform("pc");
 });
 
 afterEach(() => {

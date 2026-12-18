@@ -1,12 +1,14 @@
 import type { TFunction } from "i18next";
 import type { TranslationKey } from "@/shared/i18n";
 import {
-  formatKeyCombo,
+  keyComboLabel,
   keyComboParts,
+  macKeyCombo,
   matchesKeyCombo,
   parseKeyCombo,
   type KeyCombo,
 } from "./keyCombo";
+import { assignKeyPlatform, keyPlatform, type KeyPlatform } from "./keyPlatform";
 
 /**
  * Where a shortcut applies. `global`: anywhere in the app, including over the terminal (xterm lets
@@ -100,12 +102,23 @@ export type ShortcutId =
 export interface Shortcut {
   /** Stable action id: what user overrides (Settings → Keyboard) are keyed by. */
   id: ShortcutId;
-  /** Default bindings; the first one is the one shown in hints. Use `effectiveBindings` to match. */
+  /**
+   * Default bindings on Linux; the first one is the one shown in hints. `defaultBindings` gives this
+   * platform's, `effectiveBindings` what to match.
+   */
   defaults: readonly KeyCombo[];
+  /** Default bindings on macOS: the Linux ones in the Mac's form (`macKeyCombo`), unless named. */
+  macDefaults: readonly KeyCombo[];
   labelKey: TranslationKey;
   /** Interpolation values for `labelKey`. */
   labelValues?: Readonly<Record<string, string | number>>;
   scope: ShortcutScope;
+}
+
+interface DefineOptions {
+  labelValues?: Shortcut["labelValues"];
+  /** The macOS defaults, where the Linux ones' Mac form would be wrong there. */
+  mac?: string;
 }
 
 function define(
@@ -113,11 +126,13 @@ function define(
   keys: string,
   labelKey: TranslationKey,
   scope: ShortcutScope,
-  labelValues?: Shortcut["labelValues"],
+  { labelValues, mac }: DefineOptions = {},
 ): Shortcut {
+  const defaults = keys.split(" ").map(parseKeyCombo);
   return {
     id,
-    defaults: keys.split(" ").map(parseKeyCombo),
+    defaults,
+    macDefaults: mac === undefined ? defaults.map(macKeyCombo) : mac.split(" ").map(parseKeyCombo),
     labelKey,
     scope,
     ...(labelValues ? { labelValues } : {}),
@@ -130,7 +145,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   define("session.new", "Ctrl+Shift+T", "shortcuts.session.new", "global"),
   define("session.close", "Ctrl+Shift+W", "shortcuts.session.close", "global"),
   ...SESSION_SLOTS.map((n) =>
-    define(`session.goTo${n}`, `Alt+${n}`, "shortcuts.session.goTo", "global", { index: n }),
+    define(`session.goTo${n}`, `Alt+${n}`, "shortcuts.session.goTo", "global", { labelValues: { index: n } }),
   ),
   define("session.next", "Ctrl+Tab", "shortcuts.session.next", "global"),
   define("session.previous", "Ctrl+Shift+Tab", "shortcuts.session.previous", "global"),
@@ -158,7 +173,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
   define("files.newFile", "Ctrl+N", "files.shortcuts.newFile", "tree"),
   define("files.newFolder", "Ctrl+Shift+N", "files.shortcuts.newFolder", "tree"),
   define("files.rename", "F2", "files.shortcuts.rename", "tree"),
-  define("files.delete", "Del", "files.shortcuts.delete", "tree"),
+  // Finder's Move to Trash on macOS: a Mac keyboard has no Del key.
+  define("files.delete", "Del", "files.shortcuts.delete", "tree", { mac: "Cmd+Backspace" }),
   define("files.duplicate", "Ctrl+D", "files.shortcuts.duplicate", "tree"),
   define("markdown.toggleSource", "Ctrl+Shift+V", "files.shortcuts.toggleMarkdownSource", "editor"),
   // M6 language: LSP navigation in the editor.
@@ -169,12 +185,14 @@ export const SHORTCUTS: readonly Shortcut[] = [
   // Copy as Linux terminal emulators do: plain Ctrl+C is the terminal's interrupt.
   define("terminal.copy", "Ctrl+Shift+C", "shortcuts.terminal.copy", "global"),
   define("shortcuts.sheet", "F1", "shortcuts.sheet.open", "global"),
-  // `Ctrl+,` is the usual one, but plain `Ctrl+<key>` belongs to the terminal (§5 rule).
-  define("settings.open", "Ctrl+Shift+,", "shortcuts.settings.open", "global"),
+  // `Ctrl+,` is the usual one, but plain `Ctrl+<key>` belongs to the terminal (§5 rule); on macOS
+  // `Cmd+,` is the system's own and never reaches the terminal.
+  define("settings.open", "Ctrl+Shift+,", "shortcuts.settings.open", "global", { mac: "Cmd+," }),
   define("diff.nextHunk", "F7", "changes.shortcuts.nextHunk", "diff"),
   define("diff.previousHunk", "Shift+F7", "changes.shortcuts.previousHunk", "diff"),
   // M11 reviews. The diff is read-only, so plain Ctrl+M is free there (CodeMirror binds it only in editable views).
-  define("review.addComment", "Ctrl+M", "reviews.shortcuts.addComment", "diff"),
+  // On macOS Cmd+M is the Window menu's Minimize; Ctrl is free there outside the terminal.
+  define("review.addComment", "Ctrl+M", "reviews.shortcuts.addComment", "diff", { mac: "Ctrl+M" }),
   define("review.submitComment", "Ctrl+Enter", "reviews.shortcuts.submitComment", "diff"),
   define("review.cancelComment", "Esc", "reviews.shortcuts.cancelComment", "diff"),
   // M10 inbox: the panel opens anywhere; its keys act on the current request while its list has focus.
@@ -285,9 +303,26 @@ export function shortcutBindingsVersion(): number {
   return version;
 }
 
-/** The bindings an action answers to now: the user's override, else its defaults. */
+/**
+ * Sets the platform whose keys the defaults and hints follow (the composition root, once at startup;
+ * tests). Re-renders what shows a binding.
+ */
+export function setKeyPlatform(platform: KeyPlatform): void {
+  if (platform === keyPlatform()) return;
+  assignKeyPlatform(platform);
+  version += 1;
+  for (const listener of listeners) listener();
+}
+
+/** An action's default bindings on the app's platform (`Shortcut.defaults` on Linux, `macDefaults` on macOS). */
+export function defaultBindings(id: ShortcutId): readonly KeyCombo[] {
+  const shortcut = getShortcut(id);
+  return keyPlatform() === "mac" ? shortcut.macDefaults : shortcut.defaults;
+}
+
+/** The bindings an action answers to now: the user's override, else its defaults on this platform. */
 export function effectiveBindings(id: ShortcutId): readonly KeyCombo[] {
-  return overrides.get(id) ?? getShortcut(id).defaults;
+  return overrides.get(id) ?? defaultBindings(id);
 }
 
 /** The binding shown for an action (its first effective one), or `null` when it is unbound. */
@@ -319,15 +354,15 @@ export function scopedShortcutFor(scope: ShortcutScope, event: KeyboardEvent): S
 }
 
 /**
- * Key hint of an action's effective binding: `"Ctrl+Shift+T"`, or its parts for `<kbd>` rendering;
- * `""` / `[]` when the action is unbound.
+ * Key hint of an action's effective binding, as the platform shows it: `"Ctrl+Shift+T"` (`"⇧⌘T"` on
+ * macOS), or its parts for `<kbd>` rendering; `""` / `[]` when the action is unbound.
  */
 export function formatShortcut(id: ShortcutId): string;
 export function formatShortcut(id: ShortcutId, options: { parts: true }): string[];
 export function formatShortcut(id: ShortcutId, options?: { parts: true }): string | string[] {
   const combo = effectiveBinding(id);
   if (!combo) return options?.parts ? [] : "";
-  return options?.parts ? keyComboParts(combo) : formatKeyCombo(combo);
+  return options?.parts ? keyComboParts(combo) : keyComboLabel(combo);
 }
 
 /** Translated label of a shortcut, with its interpolation values (`"Go to session 3"`). */
@@ -347,18 +382,62 @@ const CONTROL_CHARACTER_KEYS: ReadonlySet<string> = new Set(["2", "6", "-", "/",
 const isFunctionKey = (key: string) => /^F\d{1,2}$/.test(key);
 
 /**
+ * What ⌘ cannot take on macOS: the Edit and app menus' keys (Undo, Redo, Cut, Copy, Paste, Select All,
+ * Hide, Hide Others, Minimize, Quit: `apps/desktop/src-tauri/src/app_menu.rs`) and the system's app
+ * switcher and Spotlight.
+ */
+const MAC_TAKEN: readonly KeyCombo[] = [
+  "Cmd+Z",
+  "Cmd+Shift+Z",
+  "Cmd+X",
+  "Cmd+C",
+  "Cmd+V",
+  "Cmd+A",
+  "Cmd+H",
+  "Cmd+Alt+H",
+  "Cmd+M",
+  "Cmd+Q",
+  "Cmd+Tab",
+  "Cmd+Shift+Tab",
+  "Cmd+Space",
+].map(parseKeyCombo);
+
+/**
+ * The rule for global shortcuts on macOS: a shell never gets a ⌘ key, so any ⌘ combination but the
+ * menus' and the system's (`MAC_TAKEN`) is free; Ctrl+Tab (with Shift) and function keys too. Ctrl's
+ * are the shell's, and Option's type characters.
+ */
+function isMacTerminalSafe(combo: KeyCombo): boolean {
+  const { ctrl, alt, meta, key } = combo;
+  if (meta) return !ctrl && !MAC_TAKEN.some((taken) => sameKeyCombo(taken, combo));
+  if (ctrl) return !alt && key === "Tab";
+  return !alt && isFunctionKey(key);
+}
+
+/**
  * The rule for global shortcuts (TECHNICAL.md §5): while a terminal has focus the app may only
  * claim what shells and agent CLIs leave free — `Ctrl+Shift+<key>` (not one that is a control
  * character), `Alt+<digit>`, `Ctrl+Tab`, and function keys (with Shift at most). Anything else
- * bound globally takes a key away from the terminal.
+ * bound globally takes a key away from the terminal. On macOS: ⌘ combinations (`isMacTerminalSafe`).
  */
-export function isTerminalSafeBinding(combo: KeyCombo): boolean {
+export function isTerminalSafeBinding(combo: KeyCombo, platform: KeyPlatform = keyPlatform()): boolean {
+  if (platform === "mac") return isMacTerminalSafe(combo);
   const { ctrl, alt, shift, meta, key } = combo;
   if (meta) return false;
   if (ctrl && shift && !alt) return !CONTROL_CHARACTER_KEYS.has(key);
   if (alt && !ctrl && !shift) return /^\d$/.test(key);
   if (ctrl && !shift && !alt) return key === "Tab";
   return !ctrl && !alt && isFunctionKey(key);
+}
+
+const TERMINAL_COPY_ON_MAC = parseKeyCombo("Cmd+C");
+
+/**
+ * Whether a keydown in a terminal is the platform's own Copy, which copies the terminal's selection:
+ * ⌘C on macOS. None on Linux, where plain Ctrl+C is the interrupt (Ctrl+Shift+C is `terminal.copy`).
+ */
+export function isTerminalCopyKey(event: KeyboardEvent): boolean {
+  return keyPlatform() === "mac" && matchesKeyCombo(TERMINAL_COPY_ON_MAC, event);
 }
 
 /** Whether two combos are the same keys. */

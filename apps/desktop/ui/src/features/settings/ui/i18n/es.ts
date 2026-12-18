@@ -100,6 +100,8 @@ export const settingsEs: Translated<typeof settingsEn> = {
     conflict: "Ya la usa aquí: {{actions}}. Al guardar se le quita.",
     terminalRule:
       "Los atajos que funcionan en toda la app también funcionan sobre la terminal: este les quita las teclas al shell y a las CLI de los agentes. Mejor Ctrl+Shift+<tecla>, Alt+<dígito>, Ctrl+Tab o una tecla de función.",
+    terminalRuleMac:
+      "Los atajos que funcionan en toda la app también funcionan sobre la terminal: este les quita las teclas al shell y a las CLI de los agentes, o a los menús. Mejor ⌘ con una tecla (no ⌘C, ⌘V, ⌘X, ⌘Z, ⌘A, ⌘H, ⌘M ni ⌘Q), ⌃⇥ o una tecla de función.",
     export: "Exportar…",
     import: "Importar…",
     exportTitle: "Exportar atajos",

@@ -1721,9 +1721,9 @@ apps/desktop/ui/
 │   │   ├── lib/                 # pure TS (format, paths, records, the CodeMirror theme tokens…)
 │   │   ├── hooks/               # generic React hooks (useSubscription, usePointerDrag…)
 │   │   ├── state/               # app-wide UI state with no feature: toasts, overlays
-│   │   ├── adapters/            # platform without a feature: opener, clipboard, localPreferences, commandError…
+│   │   ├── adapters/            # platform without a feature: opener, clipboard, localPreferences, commandError, hostKeyPlatform…
 │   │   ├── i18n/                # the i18next engine and the `common` catalog
-│   │   ├── shortcuts/           # the shortcut registry, dispatcher and their components
+│   │   ├── shortcuts/           # the shortcut registry (and its key platform), dispatcher and their components
 │   │   └── testing/             # generic test harness (below)
 │   └── features/<x>/            # one folder per feature (below)
 │       ├── domain/              # types (DTO aliases of the bindings), pure rules, ports, *.fixtures.ts
@@ -1828,6 +1828,29 @@ UI rules:
   convention as Linux terminal emulators. Plain `Ctrl+<letter>` belongs to the terminal (readline, Claude
   Code and Codex bind most of them). Plain `Ctrl+<key>` is fine for scoped shortcuts (editor, tree),
   which only apply when the terminal does not have focus.
+- **macOS**: the table below is Linux's. On macOS a default's `Ctrl` is `⌘` (a shell never gets a `⌘` key;
+  `Ctrl` stays the terminal's, `Ctrl+C` its interrupt) and `Alt+<digit>` is `⌘<digit>` (Option types
+  characters on a Mac: `|`, `@`, `#` on a Spanish layout); `Ctrl+Tab` stays (`⌘Tab` is the system's app
+  switcher). Three follow the Mac instead: Settings `⌘,`, delete in the tree `⌘⌫` (no Del key), comment on a
+  diff line `⌃M` (`⌘M` is Minimize). The global rule there: any `⌘` combination but the menus' and the
+  system's (`⌘C`, `⌘V`, `⌘X`, `⌘Z`, `⇧⌘Z`, `⌘A`, `⌘H`, `⌥⌘H`, `⌘M`, `⌘Q`, `⌘Tab`, `⌘Space`), `⌃Tab`
+  and function keys. Hints show the Mac's symbols in its order (`⇧⌘T`, `⌃⇥`, `⌘↩`); bindings are still
+  stored as text (`Shift+Meta+T`, `Cmd` is read as `Meta`). The platform is decided once, at startup
+  (`main.tsx` reads the webview's user agent through `shared/adapters/hostKeyPlatform` and calls the
+  registry's `setKeyPlatform`); nothing else asks the system. A key pressed with `⌘` sends no release on
+  macOS, so with `⌘` down a press is fresh unless the webview flags it a repeat, and releasing `⌘` forgets
+  the keys pressed with it.
+- **macOS menu bar** (`app_menu.rs`, Linux has none): the app menu (About, Services, Hide, Hide Others,
+  Show All, Quit `⌘Q`), Edit (Undo, Redo, Cut, Copy, Paste, Select All: without them a WKWebView's `⌘C`,
+  `⌘V`, `⌘Z`, `⌘A` do nothing in inputs and editors) and Window (Minimize, Zoom, Full Screen). It replaces
+  Tauri's default menu, whose Close Window (`⌘W`) would end every session at a slip; the window's close
+  button still closes it. Quit is the app's own item and ends the event loop as closing the window does
+  (`RunEvent::Exit`), not AppKit's `terminate:`. The page sees a key before the menu, so the app's
+  shortcuts win. The menu's texts are English (macOS's own items are AppKit's).
+- **Terminal keys on macOS**: `⌘C` copies the terminal's selection (with nothing selected it goes on to the
+  Edit menu), `⌘V` is the Edit menu's Paste (the terminal's paste filter takes it), `⌘A` selects all
+  (xterm), `Ctrl+C` is the interrupt. Option is not Meta (`macOptionIsMeta` off, as Terminal's and iTerm's
+  default): it types the layout's characters; readline's `Meta` keys need `Esc` then the key.
 
 | Action                   | Shortcut                 |
 | ------------------------ | ------------------------ |
@@ -1857,7 +1880,7 @@ UI rules:
 | Run / stop the context's program | `F5` / `Shift+F5` |
 | Open the run's preview   | `Ctrl+Shift+R`           |
 | Mark an element in the preview | `Ctrl+Shift+G` (also while the page has the keyboard); `Esc` stops picking (preview toolbar) |
-| Copy the terminal's selection | `Ctrl+Shift+C` (plain `Ctrl+C` stays the terminal's interrupt) |
+| Copy the terminal's selection | `Ctrl+Shift+C` (plain `Ctrl+C` stays the terminal's interrupt); on macOS also `⌘C` |
 
 - **Layout** (no tab bar on top):
   - **Left sidebar**, two resizable sections: the **file tree** of the context's root (the active session's own

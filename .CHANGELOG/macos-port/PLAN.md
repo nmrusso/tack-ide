@@ -11,6 +11,10 @@ Doc refs: TECHNICAL.md §2 (process, environment), §3.5 (Provider, Terminals, R
 - [ ] S4 Given a running session on macOS, When the status bar shows its CPU and memory, Then they are the session's and its children's, as on Linux.
 - [ ] S5 Given the hook on macOS, When Claude Code or Codex reports activity or asks for permission, Then the app gets it only from the user's own processes, as on Linux.
 - [ ] S6 Given the app on macOS, When the user copies, pastes, undoes or quits with Cmd, Then it works in the terminals, editors and inputs; the app's shortcuts show and use Cmd.
+  - Proved by tests (both platforms): the app's shortcuts use and show ⌘ on macOS, Ctrl on Linux; ⌘C copies
+    a terminal's selection and Ctrl+C still reaches it; the menu bar has the app menu (Quit ⌘Q), Edit and
+    Window, and none on Linux. Left for a person on a Mac: ⌘C/⌘V/⌘Z/⌘⇧Z/⌘A through the Edit menu in inputs,
+    editors and terminals, and ⌘Q ending the app cleanly.
 - [ ] S7 Given a file in the Files tab, When the user reveals it or moves it to the trash, Then Finder shows it, or it is in the macOS trash.
 - [ ] S8 Given a v* tag, When the release runs, Then the draft has a universal .dmg and the updater's .app.tar.gz, and latest.json names darwin-aarch64 and darwin-x86_64; signed and notarized when the Apple secrets exist, unsigned otherwise.
 - [ ] S9 Given an installed macOS app, When a newer signed release is out, Then the app offers it and installs it after the user confirms.
@@ -32,7 +36,7 @@ Doc refs: TECHNICAL.md §2 (process, environment), §3.5 (Provider, Terminals, R
 - [ ] T5 Hook peer check and app modules on macOS — agent: rust-feature-builder
   - Scope: hook_socket_listener (peer uid), files revealer (open -R), trash, preview webview limits on WKWebView, response guard parity. S5, S7
   - Depends on: T1
-- [ ] T6 macOS menu and Cmd shortcuts — agents: rust-feature-builder + ui-feature-builder
+- [x] T6 macOS menu and Cmd shortcuts — agents: rust-feature-builder + ui-feature-builder
   - Scope: the app menu (Edit menu so Cmd+C/V/Z work in the webview), UI shortcut labels and bindings (Cmd vs Ctrl), terminal copy/paste. S6
   - Depends on: T1
 - [>] T7 Package and release for macOS — agent: rust-feature-builder
