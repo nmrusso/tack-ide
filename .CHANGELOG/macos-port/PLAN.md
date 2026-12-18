@@ -5,7 +5,7 @@ features as on Linux, from the same tag as the Linux release.
 Doc refs: TECHNICAL.md §2 (process, environment), §3.5 (Provider, Terminals, Resources), §6 (distribution)
 
 ## Acceptance
-- [ ] S1 Given the workspace on a macOS runner, When the gate runs, Then it compiles and every test passes; a test of a Linux-only adapter is skipped there by name, not silently.
+- [x] S1 Given the workspace on a macOS runner, When the gate runs, Then it compiles and every test passes; a test of a Linux-only adapter is skipped there by name, not silently.
 - [ ] S2 Given a session or a git, gh or language-server call on macOS, When it ends or is stopped, Then every process it started ends too, and none is left behind.
 - [ ] S3 Given the app opened from Finder or the Dock, When a session starts, Then it finds the programs the user's zsh finds (Homebrew in /opt/homebrew and /usr/local, nvm, ~/.local/bin).
 - [ ] S4 Given a running session on macOS, When the status bar shows its CPU and memory, Then they are the session's and its children's, as on Linux.
@@ -16,10 +16,10 @@ Doc refs: TECHNICAL.md §2 (process, environment), §3.5 (Provider, Terminals, R
 - [ ] S9 Given an installed macOS app, When a newer signed release is out, Then the app offers it and installs it after the user confirms.
 
 ## Tasks
-- [ ] T1 Compile and test on macOS — agent: rust-feature-builder
+- [x] T1 Compile and test on macOS — agent: rust-feature-builder
   - Scope: crates/process (waitid → portable wait), crates/providers (peer check with LocalPeerCred), crates/files (FolderHandle without O_PATH and /proc/self/fd), crates/test-support; a macOS job in a CI workflow that runs the gate. S1
   - Depends on: —
-  - Done when: the gate is green on macos-14 and on Linux
+  - Done when: the gate is green on macos-14 and on Linux (macos-15: GitHub no longer offers macos-14)
 - [ ] T2 Processes on macOS: session end, setsid, relaunch — agent: rust-feature-builder
   - Scope: crates/process, crates/terminals (process_session without /proc), apps/desktop/src-tauri relaunch.rs. S2
   - Depends on: T1
