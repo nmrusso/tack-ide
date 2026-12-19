@@ -18,7 +18,7 @@
 - S3 infrastructure (crates/providers/tests/infrastructure/hook_pipe.rs, Windows only) — the app's pipe has a name of its own each start.
 - S3 domain (crates/providers/src/domain/services/launch_plan/tests.rs, activity_hook.rs) — without a shell, Claude's hook settings give the program and `args: ["claude"]` apart (Windows' form); backslashes survive POSIX single quoting.
 - S3 end to end (apps/tack-hook/tests/forward.rs, decisions.rs) — the real `tack-hook.exe` forwards Claude and Codex payloads to a fake app and to the real listener, gives up within its budget, waits for a decision and hands it to Claude; on Windows it sends nothing without `TACK_HOOK_SOCKET`.
-- S3 app (apps/desktop/src-tauri/tests/app/activity.rs) and sessions (crates/sessions/tests/infrastructure/activity_mapping.rs, activity_status.rs) — `tack-hook.exe` is found next to the app; frames through the real listener drive session status and activity.
+- S3 app (apps/desktop/src-tauri/tests/app/activity.rs) and sessions (crates/sessions/tests/infrastructure/activity_mapping.rs) — `tack-hook.exe` is found next to the app; frames through the real listener become session activity. The six activity_status.rs tests also need a fake Claude that runs on Windows, so they wait for T4.
 
 ## Ignored on Windows
 Every one is `#[cfg_attr(not(unix), ignore = "Windows port Tn: …")]` (or `"Unix only: …"`), so
@@ -36,11 +36,12 @@ user's shell, a shell-script stand-in). The three `terminals` shutdown tests T1 
 on Windows (S2).
 
 ### T3 (hook transport): done
-Every T3 test runs on Windows. `forward::without_a_socket_variable_it_uses_the_runtime_dir` is Unix
+Every T3 test runs on Windows except the six in `crates/sessions/tests/infrastructure/activity_status.rs`,
+relabelled T4: their fake Claude is a shell script. `forward::without_a_socket_variable_it_uses_the_runtime_dir` is Unix
 only (Windows has no default pipe); `forward::without_a_socket_variable_it_sends_nothing` is its
 Windows counterpart.
 
-### T4 (programs and environment: shell-script fakes, PATH lookup, login shell): 139
+### T4 (programs and environment: shell-script fakes, PATH lookup, login shell): 145
 - apps/desktop/src-tauri/tests/app/deferred_environment.rs (3)
 - apps/desktop/src-tauri/tests/app/language_shutdown.rs (1)
 - apps/desktop/src-tauri/tests/app/launcher_traces.rs (2)
@@ -62,6 +63,7 @@ Windows counterpart.
 - crates/providers/tests/infrastructure/path_binary_locator.rs (5)
 - crates/pulls/tests/infrastructure/gh_code_host.rs (19)
 - crates/runs/tests/infrastructure/real_modules.rs (2)
+- crates/sessions/tests/infrastructure/activity_status.rs (6)
 - crates/sessions/tests/infrastructure/real_session.rs (6)
 - crates/sessions/tests/infrastructure/send_to_session.rs (1)
 - crates/terminals/tests/infrastructure/output_waits.rs (6)
