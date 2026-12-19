@@ -12,7 +12,7 @@ Depends on: macos-port T1–T2 (portable wait and process module).
 - [ ] S4 Given the app on Windows, When a session starts, Then it finds the programs the user's terminal finds (claude.cmd, codex.cmd, git, gh, node), and the terminal runs the user's shell (PowerShell by default).
 - [ ] S5 Given paths with drive letters, backslashes and any case, When the app compares, shows or opens them (files, changes, worktrees, language servers), Then it treats them as the same file as Windows does.
 - [ ] S6 Given the installed app on Windows, When it starts, Then its window loads its own UI and nothing else; previews behave as on Linux or say what they cannot do.
-- [ ] S7 Given a running session on Windows, When the status bar shows its CPU and memory, Then they are the session's and its children's.
+- [x] S7 Given a running session on Windows, When the status bar shows its CPU and memory, Then they are the session's and its children's.
 - [ ] S8 Given a v* tag, When the release runs, Then the draft has an NSIS installer and latest.json names windows-x86_64; signed when a certificate secret exists, unsigned otherwise; the app updates itself after the user confirms.
 
 ## Tasks
@@ -31,8 +31,9 @@ Depends on: macos-port T1–T2 (portable wait and process module).
 - [ ] T5 Windows paths in Rust and UI — agents: rust-feature-builder + ui-feature-builder
   - Scope: canonicalization without \\?\, separators, case, file:// URIs for C:. S5
   - Depends on: T1
-- [ ] T6 Webview origin, guards and previews on WebView2; resources adapter — agent: rust-feature-builder
+- [x] T6 Webview origin, guards and previews on WebView2; resources adapter — agent: rust-feature-builder
   - Scope: navigation_guards (http://tauri.localhost), response guard, preview_host, crates/resources, reveal in Explorer. S6, S7
+  - S6 stays open: Windows tests prove the guard, the IPC origin, reveal and the Recycle Bin; the installed app's start is checked by hand (T7).
   - Depends on: T1
 - [ ] T7 Package and release for Windows — agent: rust-feature-builder
   - Scope: NSIS bundle, .ico, tack-hook sidecar, updater, release.yml Windows job, latest.json, optional Authenticode signing, docs/RELEASING.md. S8
