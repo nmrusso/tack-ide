@@ -29,7 +29,11 @@ fn the_server_runs_in_the_root_with_its_args() {
 
     let info = bridge.request(&id, &client, 1, "test/info");
 
-    assert_eq!(info["result"]["cwd"], bridge.root.display().to_string());
+    let cwd = info["result"]["cwd"].as_str().expect("its folder");
+    assert_eq!(
+        std::fs::canonicalize(cwd).ok().as_deref(),
+        Some(bridge.root.as_path())
+    );
     assert_eq!(info["result"]["args"], json!(["--flag"]));
 }
 
