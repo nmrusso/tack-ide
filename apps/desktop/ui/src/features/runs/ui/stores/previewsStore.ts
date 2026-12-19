@@ -61,7 +61,7 @@ export const usePreviewsStore = create<PreviewsState>()((set) => ({
             canGoBack: false,
             canGoForward: false,
             picking: view.picking,
-            canCapture: view.canCapture,
+            canCapture: view.canCapture ?? true,
           },
         },
       };

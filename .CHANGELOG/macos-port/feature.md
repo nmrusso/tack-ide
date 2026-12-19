@@ -133,7 +133,8 @@ Same lines as PLAN.md (S1–S9).
   ends it when no answer comes.
 - Previews on macOS (T5): no snapshots (WKWebView's `takeSnapshot` is not reached from safe Rust:
   `unsafe_code` is forbidden). The host says so (`PreviewHost::takes_snapshots`), each `PreviewView`
-  carries `canCapture`, and the UI turns Capture and "Capture the whole view" off with the reason as
+  carries `canCapture` (optional in the bindings, read as `true` when absent: the public demo's fake
+  backend builds `PreviewView`s without it), and the UI turns Capture and "Capture the whole view" off with the reason as
   their tooltip (as the catalog's "Use in session: <reason>"); marking an element still works, without
   its image. The response guard (`keep_on_origin`), the IPC switch during navigation, native keys and
   WebKit's navigation signals stay WebKitGTK-only, documented in TECHNICAL.md (§3.5 Preview).

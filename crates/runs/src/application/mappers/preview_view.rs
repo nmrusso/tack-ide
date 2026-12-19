@@ -19,7 +19,9 @@ pub struct PreviewView {
     pub visible: bool,
     pub picking: Option<PickModeView>,
     /// Whether the app can capture its page (Capture, a marked element's image): not on macOS
-    /// yet, where the webview (WKWebView) is not reached from the app's safe Rust.
+    /// yet, where the webview (WKWebView) is not reached from the app's safe Rust. Optional in the
+    /// bindings (always sent): a fake backend that leaves it out means it can.
+    #[specta(optional)]
     pub can_capture: bool,
 }
 
