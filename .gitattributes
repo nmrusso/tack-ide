@@ -1,0 +1,3 @@
+# Text files are checked out with LF line endings on every platform: rustfmt, the test fixtures and
+# the shell scripts expect them (git on Windows would write CRLF otherwise). Binaries are detected.
+* text=auto eol=lf

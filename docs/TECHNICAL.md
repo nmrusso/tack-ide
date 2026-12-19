@@ -52,7 +52,9 @@ worktree, instantly. Fixing something in an agent's worktree is one click.
 
 - Keeping processes alive with the app closed (daemon). The MVP **resumes the conversation**, not the process.
 - **Linux first.** macOS is being ported (the workspace builds and passes the gate on macOS; the app is
-  not released there yet). A Windows version is planned for later (no date).
+  not released there yet). Windows is being ported after it: the workspace builds and passes the gate
+  on Windows, with what is not ported yet off there (no hook transport, no process tree, no resource
+  monitor: §8).
 - Kanban and canvas.
 - Replacing the terminal with a custom chat (bubbles, like opcode or the Claude desktop app): the
   agent's CLI runs as is in the terminal.
@@ -82,9 +84,9 @@ worktree, instantly. Fixing something in an agent's worktree is one click.
 | Markdown viewer       | `react-markdown` + `remark-gfm` + `rehype-sanitize`; code blocks highlighted with `@lezer/highlight` (same theme as CodeMirror) | Renders GFM without dangerous HTML; a single color scheme across the app. Mermaid comes later. |
 | File icons            | **Material Icon Theme** SVG set (MIT), bundled and fixed        | Stable mapping by extension and name (`package.json`, `Dockerfile`, `.env`…); does not depend on themes. |
 | File tree             | Custom virtualized tree with `@tanstack/react-virtual`          | Thousands of nodes without stutter; lazy loading per folder.            |
-| Filesystem (Rust)     | `ignore` (respects `.gitignore`), `notify` (watcher), `trash` (delete to the trash), `rustix` (operations relative to open folders) | Fast listing, live changes.                       |
+| Filesystem (Rust)     | `ignore` (respects `.gitignore`), `notify` (watcher), `trash` (delete to the trash), `rustix` (operations relative to open folders, Unix), `windows-sys` (the Win32 open flags `FolderHandle` uses on Windows; constants only) | Fast listing, live changes.                       |
 | Git and GitHub        | The `git` CLI only (no libgit2), `gh` for pull requests and CI  | The user's own git config and credentials; one adapter per tool.        |
-| Child processes       | `crates/process` (PATH lookup, bounded runs with a deadline, process groups via `nix`, a session of its own via the `setsid` program on Linux and `perl`'s `POSIX::setsid` on macOS, the process table via `/proc` on Linux and `libproc` on macOS) | A short CLI call ends by its deadline; a long-lived child is stopped with everything it started. |
+| Child processes       | `crates/process` (PATH lookup, bounded runs with a deadline, process groups via `nix`, a session of its own via the `setsid` program on Linux and `perl`'s `POSIX::setsid` on macOS, the process table via `/proc` on Linux and `libproc` on macOS; on Windows, for now, the child alone and no process table) | A short CLI call ends by its deadline; a long-lived child is stopped with everything it started. |
 | Tests                 | `cargo test` (+ `tokio::test`, dev-only helpers in `crates/test-support`), Vitest + Testing Library |                                     |
 
 ## 3. Architecture
@@ -382,7 +384,8 @@ own too ("Save for later"): a set of kind `single`.
 - Ending a terminal ends its process session: the shell and every job it started, background
   ones in their own process groups included, found in the process table
   (`process::process_table::session_members`: `/proc` on Linux, `libproc` and `getsid` on macOS)
-  and signalled while the shell is a zombie (its pid still reserved).
+  and signalled while the shell is a zombie (its pid still reserved). Windows has no sessions: for
+  now the shell's tree is ended with `taskkill /T /F` (what it started and left behind is not).
 
 #### Provider
 
@@ -466,7 +469,7 @@ own too ("Save for later"): a set of kind `single`.
 - **Wire protocol** (hook → app): one frame per connection on the app's Unix socket —
   `$TACK_HOOK_SOCKET` (set on every session's environment), else
   `$XDG_RUNTIME_DIR/tack-ide/hooks.sock`, else `/tmp/tack-ide-<uid>/hooks.sock` (folder
-  `0700`, socket `0600`). Only connections of the user's own processes are read (`SO_PEERCRED` on Linux, `LOCAL_PEERCRED` on macOS). A frame is a `u32` big-endian length N (1 ..= 8 MiB) and N bytes of JSON:
+  `0700`, socket `0600`). Only connections of the user's own processes are read (`SO_PEERCRED` on Linux, `LOCAL_PEERCRED` on macOS). Windows has no transport yet: `HookListener::start` fails as unsupported and `tack-hook` sends nothing. A frame is a `u32` big-endian length N (1 ..= 8 MiB) and N bytes of JSON:
   `{"v": 1, "provider": "claude" | "codex", "session_id": "<TACK_SESSION_ID>", "payload": {…}}`.
   The listener (`HookListener`) decodes it and publishes `ActivityReported`.
   **Two-way for decisions**: a `PermissionRequest` frame also carries `"request_id": "<id>"` (ASCII
@@ -863,7 +866,12 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
   redirecting it. The `trash` crate takes only a path: it gets one through the open folder, and the
   moment between its own canonicalization and its rename is the only one left. On Linux an open
   folder is `O_PATH` and its path is `/proc/self/fd/<fd>`; macOS has neither, so it is opened to read
-  (read permission needed too) and its path is where it is when asked (`F_GETPATH`).
+  (read permission needed too) and its path is where it is when asked (`F_GETPATH`). Windows names
+  entries only by path: each folder is opened from the drive's root one at a time, as itself
+  (`FILE_FLAG_OPEN_REPARSE_POINT`; a symbolic link or a junction is refused), and it and every folder
+  above it stay open without sharing deletion, so none can be renamed, removed or replaced by a link
+  while the handle lives and its path keeps leading to it. On Windows a save writes the file in place
+  (a replacement would lose the file's own access list, hard links and streams).
 - **Save with version control**: `ReadFile` returns the content and its `FileVersion` (hash + mtime);
   `WriteFile` receives the expected version and fails with `FileChangedSinceRead` if the agent modified it in
   between. What an agent wrote is never silently overwritten.
@@ -1651,7 +1659,7 @@ and the session to close is obvious. Linux: `/proc` (no extra crates; decided 20
 renames, globs) and paths written in code, types, patterns and attributes are resolved, so comments,
 strings and multi-line imports cannot fool it (paths inside macro arguments are not seen). "OS I/O"
 below is `std::{process,env,fs,net}`, `std::os::unix::net`, `tokio::{fs,net,process}`, `notify`,
-`ignore`, `trash`, `nix` and `rustix`.
+`ignore`, `trash`, `nix`, `rustix` and `windows_sys`.
 
 | Rule                                    | What it forbids                                                              |
 | --------------------------------------- | ---------------------------------------------------------------------------- |
@@ -2163,7 +2171,8 @@ needs a table rebuild):
 environment and the previews' snapshots — whatever the umask (`crates/storage/src/private_files.rs`).
 They are created so, and at each start, before anything writes there, what an older build left open is
 closed (`make_app_data_private`; links inside the folder are not followed). Without a data dir
-nothing is kept in a shared folder instead: no database, log or cached environment.
+nothing is kept in a shared folder instead: no database, log or cached environment. Windows has no
+modes: what the app creates there inherits the access list of the user's own data folder.
 
 **Stored session formats** (the Session module's `infrastructure/mappers`; they belong to its
 storage, so a change of a UI view never changes what was saved):
@@ -2312,7 +2321,7 @@ described.
 
 | Area                         | Limitation                                                                                   |
 | ---------------------------- | -------------------------------------------------------------------------------------------- |
-| Platform                     | **Linux** released; macOS being ported (§1.2; Windows later, no date): Unix sockets for the hooks; the previews' snapshots, native keys and response guard are WebKitGTK's (Linux only, §3.5 Preview). |
+| Platform                     | **Linux** released; macOS and Windows being ported (§1.2): Unix sockets for the hooks; the previews' snapshots, native keys and response guard are WebKitGTK's (Linux only, §3.5 Preview). On Windows, for now: no hook transport (the listener does not start; sessions report through their terminal output only), a stopped process ends without what it started (no job objects yet), no resource monitor, no process folder for a session's location. |
 | Processes                    | No daemon: closing the app stops every CLI, terminal, run and language server. A session comes back as its **conversation** (`--resume` / `resume <id>`), not as its process; runs are not restored (§1.2, §4.2, Runs). |
 | Codex status                 | Codex reports through `notify` only: no permission decisions (the Inbox lists a waiting Codex session as "open session" only), and terminal output activity is the fallback for Working / Idle. Its hooks rarely name a folder, so its location is polled from its process's folder (§3.5 Provider, Inbox). |
 | Codex resume                 | A Codex session whose id was never bound (no `thread-id` from `notify` and no matching rollout file) cannot be resumed; it can only be restarted fresh (§3.5 Session, Provider). |
