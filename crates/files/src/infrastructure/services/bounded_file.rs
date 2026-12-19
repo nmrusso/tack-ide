@@ -3,10 +3,7 @@
 
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, ErrorKind, Read};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
-
-use rustix::fs::OFlags;
 
 /// What a link at the path stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,7 +38,11 @@ pub(crate) fn read(path: &Path, limit: u64, links: Links) -> io::Result<Vec<u8>>
 
 /// Opened without waiting (a FIFO put there meanwhile has no writer) and, when links are
 /// refused, without following one put there meanwhile.
+#[cfg(unix)]
 fn open(path: &Path, links: Links) -> io::Result<File> {
+    use rustix::fs::OFlags;
+    use std::os::unix::fs::OpenOptionsExt;
+
     let flags = match links {
         Links::Followed => OFlags::NONBLOCK,
         Links::Refused => OFlags::NONBLOCK | OFlags::NOFOLLOW,
@@ -50,6 +51,21 @@ fn open(path: &Path, links: Links) -> io::Result<File> {
         .read(true)
         .custom_flags(flags.bits().cast_signed())
         .open(path)
+}
+
+/// Opened, when links are refused, as the link itself if one was put there meanwhile (Windows has
+/// no FIFOs to wait on).
+#[cfg(windows)]
+fn open(path: &Path, links: Links) -> io::Result<File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+
+    let mut options = OpenOptions::new();
+    options.read(true);
+    if links == Links::Refused {
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    options.open(path)
 }
 
 fn ensure_small_regular_file(metadata: &Metadata, limit: u64) -> io::Result<()> {

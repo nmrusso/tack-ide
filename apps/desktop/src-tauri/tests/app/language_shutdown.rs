@@ -176,6 +176,10 @@ fn is_gone_soon(pid: u32) -> bool {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn closing_the_app_stops_every_language_server_and_its_helpers() {
     let scratch = scratch_dir();
     let root = scratch.path().to_path_buf();

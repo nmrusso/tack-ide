@@ -7,7 +7,6 @@
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{ErrorKind, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use storage::create_private_dir;
@@ -53,13 +52,15 @@ impl InstanceLock {
         if let Some(parent) = path.parent() {
             create_private_dir(parent).map_err(io)?;
         }
-        let mut file = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .mode(0o600)
-            .open(path)
-            .map_err(io)?;
+        let mut options = OpenOptions::new();
+        options.create(true).truncate(false).write(true);
+        // Private to the user (on Windows, the data folder's access list is the user's).
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(path).map_err(io)?;
         lock(&file, path)?;
         // Who holds it, for whoever looks (informative only: the lock is what counts).
         file.set_len(0).map_err(io)?;

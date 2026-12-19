@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use serde_json::Value;
-use tack_ide_lib::window_identity::{APP_ID, set_app_id};
+use tack_ide_lib::window_identity::APP_ID;
 use test_support::{ScratchDir, scratch_dir};
 
 fn config() -> Value {
@@ -19,11 +19,13 @@ fn config() -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).expect("config")).expect("json")
 }
 
+// GTK names the windows on Linux only; elsewhere `set_app_id` does nothing.
+#[cfg(target_os = "linux")]
 #[test]
 fn gtk_names_the_windows_with_the_app_id_whatever_the_executable_is_called() {
     // GTK 3 gives its Wayland windows the program name as their app id. This test binary is not
     // called `tack-ide`.
-    set_app_id();
+    tack_ide_lib::window_identity::set_app_id();
 
     assert_eq!(gtk::glib::prgname().as_deref(), Some(APP_ID));
 }
@@ -73,6 +75,10 @@ fn value<'a>(entry: &'a str, key: &str) -> Option<&'a str> {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_development_entry_names_the_app_id_and_the_development_build() {
     let home = scratch_dir();
 
@@ -95,6 +101,10 @@ fn the_development_entry_names_the_app_id_and_the_development_build() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn removing_the_development_entry_leaves_nothing_behind() {
     let home = scratch_dir();
     let installed = dev_entry(&home, "/work/target", "install");

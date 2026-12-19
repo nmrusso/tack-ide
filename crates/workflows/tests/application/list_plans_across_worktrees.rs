@@ -13,6 +13,10 @@ fn query() -> ListPlansAcrossWorktreesQuery {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn lists_each_plan_once_from_the_worktree_that_owns_it() {
     let fixture = with_profile();
     fixture.source.set(WT_A, PROFILE);
@@ -79,6 +83,10 @@ fn lists_each_plan_once_from_the_worktree_that_owns_it() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn outside_git_it_lists_the_plans_of_the_root_alone() {
     let fixture = with_profile();
     fixture
@@ -99,6 +107,10 @@ fn outside_git_it_lists_the_plans_of_the_root_alone() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn needs_a_profile() {
     let fixture = fixture();
     assert!(matches!(
@@ -113,6 +125,10 @@ fn needs_a_profile() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn when_git_cannot_list_the_worktrees_it_says_why_and_lists_the_root_alone() {
     let fixture = with_profile();
     fixture.git.worktree(ROOT, Some("main"));

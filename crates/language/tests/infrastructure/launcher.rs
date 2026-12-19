@@ -10,6 +10,10 @@ use crate::support::{Bridge, is_alive};
 const PROMPTLY: Duration = Duration::from_millis(500);
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_server_being_ended_does_not_block_messages_to_another() {
     // Stubborn servers ignore `exit`: ending one waits out the whole grace.
     let bridge = Bridge::new(&["--stubborn"]);

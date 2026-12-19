@@ -97,6 +97,8 @@ export function AnnotationsPanel({ run, previewId, onHide }: { run: RunView; pre
   const { t } = useTranslation();
   const messageId = useId();
   const annotations = usePreviewsStore((s) => s.annotations[run.id] ?? NO_ANNOTATIONS);
+  const canCapture = usePreviewsStore((s) => previewId !== null && (s.previews[previewId]?.canCapture ?? false));
+  const captureTitle = previewId !== null && !canCapture ? t("runs.preview.captureUnavailable") : t("runs.annotations.captureView");
   const owner = useRunOwner(run);
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
@@ -116,8 +118,8 @@ export function AnnotationsPanel({ run, previewId, onHide }: { run: RunView; pre
             variant="ghost"
             size="icon-xs"
             aria-label={t("runs.annotations.captureView")}
-            title={t("runs.annotations.captureView")}
-            disabled={previewId === null}
+            title={captureTitle}
+            disabled={previewId === null || !canCapture}
             onClick={() => {
               if (previewId !== null) void captureView(previewId);
             }}

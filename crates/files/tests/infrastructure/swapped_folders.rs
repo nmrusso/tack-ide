@@ -6,10 +6,10 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use test_support::unix::{PermissionsExt, symlink};
 
 use files::wiring::{FileHandlers, OperationStep};
 use files::{
@@ -123,6 +123,10 @@ fn a_save_never_follows_a_folder_swapped_after_the_version_check() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: Windows refuses to move a folder the operation holds open, so the swap this test makes cannot happen there"
+)]
 fn a_save_stays_in_the_folder_it_opened() {
     let scratch = with_settings();
     let before = outside(&scratch);
@@ -286,6 +290,10 @@ fn a_duplicate_never_follows_the_copy_swapped_as_it_is_created() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: Windows refuses to move a folder the operation holds open, so the swap this test makes cannot happen there"
+)]
 fn a_duplicate_stays_in_the_copy_it_opened() {
     let scratch = Scratch::new();
     scratch.write("pkg/nested/b.txt", "b");
@@ -312,6 +320,10 @@ fn a_duplicate_never_copies_in_the_target_of_a_swapped_original() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_duplicate_keeps_the_modes_of_files() {
     let scratch = Scratch::new();
     scratch.write("bin/run.sh", "echo\n");

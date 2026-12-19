@@ -40,11 +40,18 @@ fn id(text: &str) -> HookRequestId {
     HookRequestId::parse(text).expect("valid id")
 }
 
+/// Reads block at most 3 s. macOS refuses the option (`EINVAL`) once the app closed its end
+/// too; then reads never block.
+fn bound_reads(stream: &UnixStream) {
+    match stream.set_read_timeout(Some(Duration::from_secs(3))) {
+        Err(error) if cfg!(target_vendor = "apple") && error.kind() == ErrorKind::InvalidInput => {}
+        result => result.expect("timeout"),
+    }
+}
+
 /// The reply frame the app wrote, then the end of the connection.
 fn read_reply(stream: &mut UnixStream) -> Value {
-    stream
-        .set_read_timeout(Some(Duration::from_secs(3)))
-        .expect("timeout");
+    bound_reads(stream);
     let mut length = [0_u8; 4];
     stream.read_exact(&mut length).expect("reply length");
     let mut body = vec![0_u8; u32::from_be_bytes(length) as usize];
@@ -54,9 +61,7 @@ fn read_reply(stream: &mut UnixStream) -> Value {
 }
 
 fn assert_closed(stream: &mut UnixStream) {
-    stream
-        .set_read_timeout(Some(Duration::from_secs(3)))
-        .expect("timeout");
+    bound_reads(stream);
     let mut rest = Vec::new();
     match stream.read_to_end(&mut rest) {
         Ok(_) => assert!(rest.is_empty(), "nothing after the reply: {rest:?}"),
@@ -236,6 +241,10 @@ fn only_a_hook_that_says_so_ended_because_its_wait_ran_out() {
     }
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "a read shutdown fails the peer's writes on Linux only"
+)]
 #[test]
 fn a_reply_that_cannot_be_written_keeps_the_io_error_as_its_cause() {
     let mut on = listening();

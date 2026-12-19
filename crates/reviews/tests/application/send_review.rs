@@ -6,6 +6,10 @@ use sessions::InputDelivery;
 use crate::fakes::{SUBAGENT_WORKTREE, WORKTREE, comment_on, fixture};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn every_unsent_comment_goes_to_the_session_as_one_message_and_is_marked_sent() {
     let mut fixture = fixture();
     fixture.add(comment_on(fixture.session, 7, "b()", "Second."));
@@ -58,6 +62,10 @@ fn every_unsent_comment_goes_to_the_session_as_one_message_and_is_marked_sent() 
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn sent_comments_are_not_sent_again_and_an_empty_context_has_nothing_to_send() {
     let fixture = fixture();
     fixture.add(comment_on(fixture.session, 1, "x", "Once."));
@@ -77,6 +85,10 @@ fn sent_comments_are_not_sent_again_and_an_empty_context_has_nothing_to_send() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_working_agent_queues_it_and_the_view_says_so() {
     let fixture = fixture();
     fixture.add(comment_on(fixture.session, 1, "x", "Later."));
@@ -92,6 +104,10 @@ fn a_working_agent_queues_it_and_the_view_says_so() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_session_that_cannot_take_it_refuses_it_and_the_comments_stay_drafts() {
     let fixture = fixture();
     fixture.add(comment_on(fixture.session, 1, "x", "Hold on."));
@@ -114,6 +130,10 @@ fn a_session_that_cannot_take_it_refuses_it_and_the_comments_stay_drafts() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_subagents_review_goes_to_its_parent_session_naming_it_and_its_worktree() {
     let fixture = fixture();
     fixture.subagents.known.lock().expect("lock").insert(
@@ -167,6 +187,10 @@ fn a_subagents_review_goes_to_its_parent_session_naming_it_and_its_worktree() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_preview_is_the_message_send_would_send_without_sending_it() {
     let fixture = fixture();
     fixture.add(comment_on(fixture.session, 1, "x", "Hmm."));
@@ -193,6 +217,10 @@ fn the_preview_is_the_message_send_would_send_without_sending_it() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_review_that_changed_since_its_preview_is_refused_and_nothing_is_sent() {
     let mut fixture = fixture();
     fixture.add(comment_on(fixture.session, 1, "x", "Seen."));
@@ -214,6 +242,10 @@ fn a_review_that_changed_since_its_preview_is_refused_and_nothing_is_sent() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_note_other_than_the_previewed_one_is_refused() {
     let fixture = fixture();
     fixture.add(comment_on(fixture.session, 1, "x", "Hmm."));
@@ -226,6 +258,10 @@ fn a_note_other_than_the_previewed_one_is_refused() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_preview_reports_what_the_quoted_text_holds() {
     let fixture = fixture();
     let mut comment = comment_on(fixture.session, 1, "harmless\u{202e}", "Hmm.");

@@ -1,6 +1,6 @@
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::time::{Duration, Instant};
+use test_support::unix::symlink;
 
 use files::{FindFilesQuery, ListDirectoryQuery};
 
@@ -142,6 +142,10 @@ fn symlinks_are_listed_as_links_typed_by_their_target() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn find_files_skips_ignored_and_hidden_and_ranks_names() {
     let scratch = project();
     scratch.write("src/domain/main_rules.rs", "");
@@ -190,6 +194,10 @@ const MONOREPO_GITIGNORE: &str = "node_modules/\n.pnpm-store/\ndist/\nbuild/\nou
 *.tfstate.*\n__pycache__/\n*.py[cod]\n.venv/\ntarget/\n";
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Windows file semantics (sharing, locks, special files)"
+)]
 fn listing_many_sibling_folders_does_not_read_the_parents_rules_again_each_time() {
     let scratch = project();
     scratch.write(".gitignore", MONOREPO_GITIGNORE);

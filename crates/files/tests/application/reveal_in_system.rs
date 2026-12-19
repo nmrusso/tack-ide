@@ -12,6 +12,10 @@ fn reveal(path: &str) -> RevealInSystemCommand {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn shows_an_entry_or_the_root_in_the_file_manager() {
     let fixture = fixture();
     fixture.fs.file(&at("a.txt"), "");
@@ -34,6 +38,10 @@ fn shows_an_entry_or_the_root_in_the_file_manager() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn nothing_outside_the_root_is_shown() {
     let fixture = fixture();
 

@@ -1,9 +1,13 @@
 //! Files and folders only the user can read: folders 0700, files 0600, whatever the umask. What
 //! the app keeps may hold what is nobody else's business (run environments, launch options,
 //! review comments, project paths, snapshots of pages).
+//!
+//! On Windows there are no modes: what is created inherits the access list of the folder it is in,
+//! and the user's own folders (the app's data folder, the temp folder) are already theirs alone.
 
-use std::fs::{self, DirBuilder, OpenOptions, Permissions};
+use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::{self, ErrorKind};
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
@@ -25,7 +29,7 @@ const MAX_TRIES: u32 = 100;
 ///
 /// The folder cannot be created.
 pub fn create_private_dir(dir: &Path) -> io::Result<()> {
-    DirBuilder::new().recursive(true).mode(DIR_MODE).create(dir)
+    private_dir_builder().recursive(true).create(dir)
 }
 
 /// Creates a new private folder in `parent` (a shared one, such as the temp folder), named after
@@ -38,7 +42,7 @@ pub fn create_own_private_dir(parent: &Path, prefix: &str) -> io::Result<PathBuf
     let process = std::process::id();
     for n in 0..MAX_TRIES {
         let dir = parent.join(format!("{prefix}-{process}-{n}"));
-        match DirBuilder::new().mode(DIR_MODE).create(&dir) {
+        match private_dir_builder().create(&dir) {
             Ok(()) => return Ok(dir),
             Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
@@ -50,12 +54,25 @@ pub fn create_own_private_dir(parent: &Path, prefix: &str) -> io::Result<PathBuf
 /// Creates the empty file `path`, private to the user, before something that takes no mode
 /// (SQLite) writes it. Fails when it exists.
 pub(crate) fn create_private_file(path: &Path) -> io::Result<()> {
-    OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(FILE_MODE)
-        .open(path)
-        .map(|_| ())
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(FILE_MODE);
+    options.open(path).map(drop)
+}
+
+/// What creates a folder private to the user.
+fn private_dir_builder() -> DirBuilder {
+    #[cfg(unix)]
+    {
+        let mut builder = DirBuilder::new();
+        builder.mode(DIR_MODE);
+        builder
+    }
+    #[cfg(not(unix))]
+    {
+        DirBuilder::new()
+    }
 }
 
 /// Makes the app's data folder `app_dir` (created when missing) and what the app keeps in it
@@ -112,9 +129,16 @@ pub fn make_files_private(dir: &Path) -> io::Result<()> {
 }
 
 /// Sets `mode` on `path` unless nobody but the user has access already.
+#[cfg(unix)]
 fn restrict(path: &Path, mode: u32) -> io::Result<()> {
     if fs::metadata(path)?.permissions().mode() & 0o077 == 0 {
         return Ok(());
     }
-    fs::set_permissions(path, Permissions::from_mode(mode))
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))
+}
+
+/// Nothing to set on Windows (no modes; see the module's documentation), once `path` is there.
+#[cfg(not(unix))]
+fn restrict(path: &Path, _mode: u32) -> io::Result<()> {
+    fs::metadata(path).map(|_| ())
 }

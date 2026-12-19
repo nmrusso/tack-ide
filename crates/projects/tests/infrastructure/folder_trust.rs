@@ -128,6 +128,10 @@ fn a_database_that_only_accepts_reads_changes_no_decision() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_real_worktree_beside_the_project_follows_it() {
     let scratch = scratch_dir();
     let folder = scratch.folder("app");

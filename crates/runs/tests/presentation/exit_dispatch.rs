@@ -119,6 +119,10 @@ fn start_a_run(handlers: &RunHandlers) -> String {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_slow_exit_handler_runs_off_the_async_worker_and_does_not_delay_another_subscriber() {
     // One async worker: the test's own task. A handler run on it would block the test.
     let runtime = tokio::runtime::Builder::new_current_thread()

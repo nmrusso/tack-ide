@@ -11,6 +11,10 @@ fn read(root: &str, path: &str) -> ReadFileLineChangesQuery {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn gives_the_hunks_of_a_file_vs_head() {
     let fixture = fixture();
     fixture
@@ -46,6 +50,10 @@ fn gives_the_hunks_of_a_file_vs_head() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_clean_file_has_no_hunks() {
     let fixture = fixture();
     fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
@@ -60,6 +68,10 @@ fn a_clean_file_has_no_hunks() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_path_leaving_the_worktree_is_refused() {
     let fixture = fixture();
     fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));

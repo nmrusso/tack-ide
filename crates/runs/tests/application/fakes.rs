@@ -296,6 +296,8 @@ impl SubagentDirectory for FakeSubagents {
 pub struct FakeHost {
     pub calls: Mutex<Vec<String>>,
     pub opened: Mutex<Vec<PreviewSpec>>,
+    /// A host that takes no snapshots (macOS's for now).
+    pub without_snapshots: std::sync::atomic::AtomicBool,
 }
 
 impl FakeHost {
@@ -348,6 +350,12 @@ impl PreviewHost for FakeHost {
     fn stop_picking(&self, _id: PreviewId) -> Result<(), RunError> {
         self.record("stop picking".to_owned());
         Ok(())
+    }
+
+    fn takes_snapshots(&self) -> bool {
+        !self
+            .without_snapshots
+            .load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn snapshot(&self, _id: PreviewId, area: SnapshotArea) -> Result<Vec<u8>, RunError> {

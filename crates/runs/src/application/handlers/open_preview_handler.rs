@@ -74,7 +74,7 @@ impl OpenPreviewHandler {
                 self.previews
                     .host()
                     .set_visible(preview.id(), preview.shows(suspended))?;
-                let view = PreviewView::from(&preview);
+                let view = PreviewView::of(&preview, self.previews.host().takes_snapshots());
                 tx.save(preview);
                 return Ok(view);
             }
@@ -95,7 +95,7 @@ impl OpenPreviewHandler {
                 guard: self.previews.guard().clone(),
             })?;
             tracing::info!(preview_id = %preview.id(), url = %preview.url(), "preview opened");
-            let view = PreviewView::from(&preview);
+            let view = PreviewView::of(&preview, self.previews.host().takes_snapshots());
             tx.save(preview);
             Ok(view)
         })

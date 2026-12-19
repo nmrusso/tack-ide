@@ -23,6 +23,10 @@ impl ResourceOwners for NoOwners {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: no resource monitor on Windows yet"
+)]
 fn the_job_samples_while_watched_and_sleeps_otherwise() {
     let bus = Arc::new(BroadcastEventBus::<ResourceUsageSampled>::default());
     let mut sampled = bus.subscribe();

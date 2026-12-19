@@ -12,6 +12,10 @@ fn stop(fixture: &Fixture, id: &str) -> Result<(), LanguageError> {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn asks_the_server_to_shut_down_and_exit_then_ends_its_process() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -24,6 +28,10 @@ fn asks_the_server_to_shut_down_and_exit_then_ends_its_process() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_editor_sees_only_the_exit_of_a_stopped_server() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -41,6 +49,10 @@ fn the_editor_sees_only_the_exit_of_a_stopped_server() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_stopped_server_starts_again_when_a_document_opens() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");

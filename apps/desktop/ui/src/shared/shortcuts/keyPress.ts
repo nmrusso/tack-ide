@@ -20,12 +20,17 @@ export function trackKeyPresses(target: Window | HTMLElement): () => void {
   const keydown = (event: Event) => {
     if (!(event instanceof KeyboardEvent) || presses.has(event)) return;
     const id = keyId(event);
-    const starts = !held.has(id);
+    // macOS sends no release of a key pressed with Cmd: with Cmd down, only the repeat flag
+    // (reliable there) tells a held key from a new press.
+    const starts = !held.has(id) || (event.metaKey && !event.repeat);
     if (starts) held.set(id, event.target);
     presses.set(event, { starts, from: held.get(id) ?? null });
   };
   const keyup = (event: Event) => {
-    if (event instanceof KeyboardEvent) held.delete(keyId(event));
+    if (!(event instanceof KeyboardEvent)) return;
+    // The keys pressed with Cmd are released by now, though their own releases never came (macOS).
+    if (event.key === "Meta") held.clear();
+    else held.delete(keyId(event));
   };
   // The releases of keys down when the window loses the keyboard never get here.
   const forget = () => {

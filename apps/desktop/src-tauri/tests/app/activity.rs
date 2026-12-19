@@ -8,9 +8,9 @@
 
 use std::fs;
 use std::io::Write;
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use test_support::unix::UnixStream;
 
 use providers::wiring::HookListener;
 use providers::{ActivityReported, ClaudeHook, ProviderActivity};
@@ -63,6 +63,10 @@ fn the_hook_program_is_tack_hook() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn the_hook_program_is_looked_up_next_to_the_app() {
     let dir = short_scratch();
     let app = dir.path().join("tack-ide");
@@ -74,6 +78,10 @@ fn the_hook_program_is_looked_up_next_to_the_app() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn a_bundled_hook_next_to_the_app_wins_over_the_dev_target_dir() {
     let bundle = short_scratch();
     let target = short_scratch();
@@ -87,6 +95,10 @@ fn a_bundled_hook_next_to_the_app_wins_over_the_dev_target_dir() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn in_development_the_hook_is_found_in_the_cargo_target_dir() {
     let elsewhere = short_scratch();
     let target = short_scratch();
@@ -102,6 +114,10 @@ fn in_development_the_hook_is_found_in_the_cargo_target_dir() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn without_a_bundled_hook_or_a_dev_target_dir_there_is_none() {
     let elsewhere = short_scratch();
     let empty_target = short_scratch();
@@ -119,6 +135,10 @@ fn a_debug_build_looks_in_its_cargo_target_dir() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn a_directory_named_like_the_hook_is_not_the_hook() {
     let dir = short_scratch();
     fs::create_dir_all(dir.path().join("tack-hook")).expect("dir");
@@ -127,6 +147,10 @@ fn a_directory_named_like_the_hook_is_not_the_hook() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn with_the_program_sessions_get_a_hook_to_the_listening_socket() {
     let dir = short_scratch();
     let program = hook_program_in(&dir);
@@ -141,6 +165,10 @@ fn with_the_program_sessions_get_a_hook_to_the_listening_socket() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn hook_frames_reach_the_activity_source() {
     let dir = short_scratch();
     let activity =
@@ -158,6 +186,10 @@ fn hook_frames_reach_the_activity_source() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn stop_closes_the_socket() {
     let dir = short_scratch();
     let activity =
@@ -169,6 +201,10 @@ fn stop_closes_the_socket() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn without_the_program_there_is_no_listener_and_no_hook() {
     let dir = short_scratch();
 
@@ -179,6 +215,10 @@ fn without_the_program_there_is_no_listener_and_no_hook() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn when_the_socket_is_taken_sessions_get_no_hook() {
     let dir = short_scratch();
     let _other_app = HookListener::start(socket_in(&dir), clock(), bus()).expect("other app");

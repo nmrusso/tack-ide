@@ -13,6 +13,10 @@ use crate::support::Repo;
 const TIMEOUT: Duration = Duration::from_secs(15);
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_locked_worktree_is_reported_locked() {
     let repo = Repo::with_initial_commit();
     let alpha = repo.add_worktree("alpha");
@@ -27,6 +31,10 @@ fn a_locked_worktree_is_reported_locked() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn add_worktree_creates_a_linked_worktree_on_a_new_branch() {
     let repo = Repo::with_initial_commit();
     let git = restricted_cli_git(TIMEOUT);

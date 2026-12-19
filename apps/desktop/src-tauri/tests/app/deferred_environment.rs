@@ -7,11 +7,11 @@
 )]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
+use test_support::unix::PermissionsExt;
 
 use shared::ProcessEnvironment;
 use tack_ide_lib::login_environment::{
@@ -92,6 +92,14 @@ fn the_wait_is_bounded_and_then_the_apps_own_environment_is_used() {
 }
 
 /// The environment a desktop gives the app, for a user whose home is `home`.
+/// The usual folders outside any home (Homebrew's on macOS, none on Linux), each after a `:`.
+fn system_folders() -> String {
+    process::usual_bin_folders(&[])
+        .iter()
+        .map(|folder| format!(":{}", folder.display()))
+        .collect()
+}
+
 fn desktop_environment(home: &std::path::Path) -> UserEnvironment {
     UserEnvironment::new(vec![
         ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
@@ -100,11 +108,20 @@ fn desktop_environment(home: &std::path::Path) -> UserEnvironment {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn while_the_login_shell_is_unknown_the_usual_folders_of_programs_are_searched_too() {
     let home = scratch_dir();
     let local = home.folder(".local/bin");
     let bun = home.folder(".bun/bin");
-    let expected = format!("/usr/bin:/bin:{}:{}", local.display(), bun.display());
+    let expected = format!(
+        "/usr/bin:/bin:{}:{}{}",
+        local.display(),
+        bun.display(),
+        system_folders()
+    );
     let (shell, answer) = gate();
     let environment = DeferredUserEnvironment::start_over(
         desktop_environment(home.path()),
@@ -124,6 +141,10 @@ fn while_the_login_shell_is_unknown_the_usual_folders_of_programs_are_searched_t
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn a_login_shell_that_fails_without_a_cache_leaves_the_usual_folders_at_once() {
     let home = scratch_dir();
     let local = home.folder(".local/bin");
@@ -141,12 +162,16 @@ fn a_login_shell_that_fails_without_a_cache_leaves_the_usual_folders_at_once() {
 
     assert_eq!(
         environment.path(),
-        format!("/usr/bin:/bin:{}", local.display()).as_str()
+        format!("/usr/bin:/bin:{}{}", local.display(), system_folders()).as_str()
     );
     assert!(started.elapsed() < Duration::from_secs(10));
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn a_resolved_environment_is_cached_privately_and_used_at_once_by_the_next_start() {
     let scratch = scratch_dir();
     let dir = scratch.path().to_path_buf();

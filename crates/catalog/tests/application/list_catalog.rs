@@ -17,6 +17,10 @@ fn list(root: Option<&str>) -> ListCatalogQuery {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn lists_every_source_in_order_with_names_descriptions_and_invocations() {
     let module = module();
     let sources = &module.sources;
@@ -140,6 +144,10 @@ fn without_a_root_only_the_users_plugins_and_codex_are_listed() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_skill_in_both_project_and_user_is_listed_twice_with_the_users_winning() {
     let module = module();
     module.sources.add(
@@ -228,6 +236,10 @@ fn a_listing_reads_only_each_definition_s_header() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_relative_or_unknown_root_is_refused() {
     let module = module();
     let error = module
@@ -260,6 +272,10 @@ fn a_relative_or_unknown_root_is_refused() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_root_is_normalized_and_never_climbs() {
     let module = module();
     module

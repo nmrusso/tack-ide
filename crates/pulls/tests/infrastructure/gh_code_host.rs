@@ -8,7 +8,7 @@ use pulls::{
 };
 use test_support::git;
 
-use crate::support::{Worktree, fake_gh, fixtures, host, host_at, host_without_path};
+use crate::support::{Worktree, fake_gh, host, host_at, host_without_path};
 
 /// The branch `login` of a repository nothing is asked from while its worktree is there.
 fn login() -> BranchKey {
@@ -308,8 +308,10 @@ fn gh_missing_from_the_login_path_or_at_its_path() {
 #[test]
 fn a_login_environment_without_a_path_looks_gh_up_on_the_apps_own() {
     let worktree = Worktree::new();
-    // `true` stands for `gh` (never the real one): on the app's PATH, it runs instead of missing.
-    let host = host_without_path(PathBuf::from("true"), Duration::from_secs(5));
+    // `true` (`hostname` on Windows) stands for `gh` (never the real one): on the app's PATH, it
+    // runs instead of missing.
+    let stand_in = if cfg!(windows) { "hostname" } else { "true" };
+    let host = host_without_path(PathBuf::from(stand_in), Duration::from_secs(5));
 
     let answer = host.pull_request(worktree.path(), &login());
 
@@ -319,8 +321,9 @@ fn a_login_environment_without_a_path_looks_gh_up_on_the_apps_own() {
 #[test]
 fn gh_is_found_on_the_login_path() {
     let worktree = Worktree::listing("no_pull_request.json");
-    let bin = fixtures().join("bin");
-    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let bin = test_support::scratch_dir();
+    test_support::fake_program(bin.path(), "gh", "gh");
+    let path = test_support::search_path_with(bin.path());
 
     let host = host_at(PathBuf::from("gh"), &path, Duration::from_secs(5));
 
@@ -331,6 +334,10 @@ fn gh_is_found_on_the_login_path() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn gh_runs_in_the_worktree_without_prompts_nor_pager() {
     let worktree = Worktree::listing("no_pull_request.json");
 
@@ -365,7 +372,11 @@ fn the_git_gh_runs_does_not_run_the_repositorys_commands() {
 fn a_gh_that_does_not_finish_in_time_is_killed() {
     let worktree = Worktree::listing("no_pull_request.json");
     worktree.write("pr.sleep", "30");
-    let host = host_at(fake_gh(), "/usr/bin:/bin", Duration::from_millis(300));
+    let host = host_at(
+        fake_gh(),
+        &test_support::system_search_path(),
+        Duration::from_millis(300),
+    );
 
     let started = Instant::now();
     let answer = host.pull_request(worktree.path(), &login());

@@ -11,6 +11,10 @@ fn reanchor() -> ReanchorReviewCommentsCommand {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn drafts_follow_their_lines_and_vanished_ones_become_outdated_but_stay_sendable() {
     let mut fixture = fixture();
     let moved = fixture.add(comment_on(fixture.session, 2, "b", "Moved."));
@@ -66,6 +70,10 @@ fn drafts_follow_their_lines_and_vanished_ones_become_outdated_but_stay_sendable
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_deleted_file_makes_its_comments_outdated_and_an_unreadable_one_leaves_them() {
     let fixture = fixture();
     let deleted = fixture.add(comment_on(fixture.session, 1, "a", "x"));
@@ -87,6 +95,10 @@ fn a_deleted_file_makes_its_comments_outdated_and_an_unreadable_one_leaves_them(
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn old_side_and_sent_comments_and_other_worktrees_are_left_alone() {
     let mut fixture = fixture();
     let mut old = comment_on(fixture.session, 1, "a", "x");

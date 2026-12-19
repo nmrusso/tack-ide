@@ -4,8 +4,6 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use assist::{AssistCancellation, EngineEvent, EngineReport, EngineRun, RootTrust};
-use nix::sys::signal::kill;
-use nix::unistd::Pid;
 use shared::{FixedProcessEnvironment, ProcessEnvironment};
 use test_support::{ScratchDir, TIMEOUT, eventually, scratch_dir};
 
@@ -13,9 +11,20 @@ pub fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/infrastructure/fixtures")
 }
 
-/// The fake CLI script.
+/// The fake CLI (`test_support`'s fake program in its `assist-cli` role).
 pub fn fake_cli() -> PathBuf {
-    fixtures().join("bin/fake-cli")
+    test_support::fake_program_playing("assist-cli")
+}
+
+/// The search path of the login environment the fake runs with: the system's folders, where
+/// the `git` it may run is.
+pub fn system_path() -> String {
+    test_support::system_search_path()
+}
+
+/// `folder`, then [`system_path`].
+pub fn path_with(folder: &Path) -> String {
+    test_support::search_path_with(folder)
 }
 
 /// One fake CLI run: the project it runs in and the folder it records itself in.
@@ -43,7 +52,7 @@ impl FakeRun {
         stderr: &str,
         exit: i32,
     ) -> Arc<FixedProcessEnvironment> {
-        self.environment_with_path(scenario, stderr, exit, "/usr/bin:/bin")
+        self.environment_with_path(scenario, stderr, exit, &system_path())
     }
 
     pub fn environment_with_path(
@@ -133,14 +142,7 @@ impl FakeRun {
 
 /// Whether a process is still alive (a zombie waiting to be reaped is not).
 pub fn alive(pid: i32) -> bool {
-    let zombie = fs::read_to_string(format!("/proc/{pid}/stat"))
-        .ok()
-        .and_then(|stat| {
-            stat.rsplit_once(')')
-                .map(|(_, rest)| rest.trim_start().starts_with('Z'))
-        })
-        .unwrap_or(false);
-    !zombie && kill(Pid::from_raw(pid), None).is_ok()
+    u32::try_from(pid).is_ok_and(|pid| !test_support::process_is_gone(pid))
 }
 
 /// Whether a process is gone soon (a killed one may take a moment, longer on a loaded machine).

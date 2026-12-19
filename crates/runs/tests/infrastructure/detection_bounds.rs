@@ -6,9 +6,9 @@
 
 use std::fmt::Write as _;
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::process::{Command, Stdio};
 use std::time::Duration;
+use test_support::unix::symlink;
 
 use test_support::{ScratchDir, eventually, scratch_dir};
 
@@ -26,14 +26,22 @@ const LISTED: &str = "listed ";
 const LARGE: usize = 1_000_000;
 
 /// The keys listed for `root` by a child process; fails when it dies or takes too long.
+///
+/// The address space is bounded on Linux only: macOS has no `ulimit -v`. Elsewhere the child
+/// still has to finish in time.
 fn listed(root: &ScratchDir) -> Vec<String> {
+    let bounded = if cfg!(target_os = "linux") {
+        "ulimit -v \"$0\" && exec \"$@\""
+    } else {
+        "exec \"$@\""
+    };
     // To a file: a pipe nobody reads while waiting would block a child that writes a lot.
     let output = scratch_dir();
     let log = output.path().join("output");
     let to = || Stdio::from(fs::File::options().append(true).open(&log).expect("log"));
     fs::write(&log, "").expect("log");
     let mut child = Command::new("sh")
-        .args(["-c", "ulimit -v \"$0\" && exec \"$@\"", CHILD_ADDRESS_SPACE])
+        .args(["-c", bounded, CHILD_ADDRESS_SPACE])
         .arg(std::env::current_exe().expect("test binary"))
         .args([
             "detection_bounds::listing_child",
@@ -337,6 +345,10 @@ fn many_large_manifests_stop_at_the_total_read() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn manifests_and_folders_outside_the_root_are_not_read() {
     let outside = scratch_dir();
     outside.write("package.json", r#"{"scripts": {"outside": "x"}}"#);

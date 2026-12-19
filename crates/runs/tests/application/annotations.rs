@@ -64,6 +64,10 @@ fn send(
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn annotations_are_typed_into_the_session_s_prompt_with_their_snapshots() {
     let fixture = fixture();
     let image = snapshot(&fixture);
@@ -94,6 +98,10 @@ fn annotations_are_typed_into_the_session_s_prompt_with_their_snapshots() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_subagent_s_annotations_go_to_its_session_naming_it() {
     let fixture = fixture();
 
@@ -107,6 +115,10 @@ fn a_subagent_s_annotations_go_to_its_session_naming_it() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn only_snapshots_the_app_saved_are_sent() {
     let fixture = fixture();
 
@@ -124,6 +136,10 @@ fn only_snapshots_the_app_saved_are_sent() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn nothing_to_send_and_a_busy_session_are_reported() {
     let fixture = fixture();
     assert!(matches!(

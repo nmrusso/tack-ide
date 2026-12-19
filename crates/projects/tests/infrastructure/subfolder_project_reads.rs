@@ -246,6 +246,10 @@ const NONE: [&str; 0] = [];
 const UNFILTERED: [&str; 2] = ["api/notes.txt", "other/notes.txt"];
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_partial_clone_is_read_for_a_trusted_project_in_a_folder_of_it() {
     let app = App::new();
     let root = partial_clone(&app, "app");
@@ -311,6 +315,10 @@ fn a_repositorys_own_filter_runs_for_a_trusted_project_in_a_folder_of_it() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_other_folders_of_the_repository_gain_no_trust() {
     let app = App::new();
     let filtered = repository_with_a_filter(&app, "app");
@@ -356,6 +364,10 @@ fn an_untrusted_repository_around_a_trusted_one_stays_restricted() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_session_in_a_linked_worktree_reads_the_main_one_with_its_trust() {
     let app = App::new();
     let root = partial_clone(&app, "app");
@@ -386,6 +398,10 @@ fn a_session_in_a_linked_worktree_reads_the_main_one_with_its_trust() {
 /// A worktree the user opened as a project of its own and did not trust (a branch to review):
 /// the rest of the repository lends it nothing, and does not stop being read because of it.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_worktree_with_an_untrusted_project_of_its_own_stays_restricted() {
     let app = App::new();
     let filtered = repository_with_a_filter(&app, "app");

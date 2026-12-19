@@ -14,7 +14,8 @@ use crate::domain::types::snapshot_area::SnapshotArea;
 
 /// A preview's page reported a mark. It counts only while the app turned picking on (a page
 /// cannot push marks by itself); it ends the picking, the marked area is captured natively and
-/// saved, and `PreviewPicked` is published (a cancel too). Blocking (captures).
+/// saved (where the host takes snapshots), and `PreviewPicked` is published (a cancel too).
+/// Blocking (captures).
 #[derive(Clone)]
 pub struct RecordPreviewPickHandler {
     previews: Previews,
@@ -49,7 +50,8 @@ impl RecordPreviewPickHandler {
             tx.save(preview);
             Ok(())
         })?;
-        let snapshot = pick.area().and_then(|area| {
+        let area = pick.area().filter(|_| self.snapshots.available());
+        let snapshot = area.and_then(|area| {
             self.snapshots
                 .take(id, SnapshotArea::Region(area))
                 .inspect_err(|error| tracing::warn!(preview_id = %id, error = %shared::error_chain(error), "pick not captured"))

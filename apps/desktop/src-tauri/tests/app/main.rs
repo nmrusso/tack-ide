@@ -10,6 +10,7 @@
 
 mod activity;
 mod agent_commands;
+mod app_menu;
 mod app_modules;
 mod app_state;
 mod bindings;
@@ -34,6 +35,7 @@ mod pull_requests;
 mod relaunch;
 mod session_commands;
 mod shutdown;
+mod stage_tack_hook;
 mod storage_status;
 mod subagent_requests;
 mod terminal_commands;

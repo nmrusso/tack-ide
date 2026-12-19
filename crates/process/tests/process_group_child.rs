@@ -5,13 +5,12 @@
     reason = "test helpers outside `#[test]` fns fail loudly on broken setup"
 )]
 
-use std::fs;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 use std::thread;
 
 use process::ProcessGroupChild;
-use test_support::{TIMEOUT, eventually, process_is_gone};
+use test_support::{TIMEOUT, eventually, process_exists, process_is_gone};
 
 /// A shell that starts a long `sleep` (its grandchild, in its group), prints the sleep's pid,
 /// then runs `then`.
@@ -30,21 +29,23 @@ fn spawn_with_grandchild(then: &str) -> (ProcessGroupChild, u32) {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn it_leads_its_own_process_group() {
     let (child, _) = spawn_with_grandchild("wait");
 
-    let stat = fs::read_to_string(format!("/proc/{}/stat", child.id())).expect("stat");
-    let fields: Vec<&str> = stat
-        .rsplit_once(") ")
-        .expect("fields")
-        .1
-        .split(' ')
-        .collect();
-    // After `)`: state, ppid, pgrp.
-    assert_eq!(fields[2], child.id().to_string());
+    let leader = child.id();
+
+    assert_eq!(test_support::unix::process_group(leader), Some(leader));
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn ending_it_kills_the_whole_group_and_reaps_the_leader() {
     let (mut child, grandchild) = spawn_with_grandchild("wait");
     let leader = child.id();
@@ -61,13 +62,17 @@ fn ending_it_kills_the_whole_group_and_reaps_the_leader() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn the_leader_exit_is_seen_without_reaping_it_so_the_group_can_still_be_ended() {
     let (mut child, grandchild) = spawn_with_grandchild("exit 0");
 
     assert!(child.wait_for_leader_exit());
     assert!(child.leader_exited());
     // Not reaped: still a zombie, so its pid (the group id) cannot be reused yet.
-    assert!(fs::read_to_string(format!("/proc/{}/stat", child.id())).is_ok());
+    assert!(process_exists(child.id()));
 
     let status = child.end().expect("reaped");
 
@@ -79,6 +84,10 @@ fn the_leader_exit_is_seen_without_reaping_it_so_the_group_can_still_be_ended() 
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn reaping_a_leader_that_exited_does_not_signal_its_group() {
     let (mut child, grandchild) = spawn_with_grandchild("exit 0");
     assert!(child.wait_for_leader_exit());
@@ -88,14 +97,14 @@ fn reaping_a_leader_that_exited_does_not_signal_its_group() {
 
     assert!(status.success());
     assert!(!process_is_gone(grandchild), "reap must not kill the group");
-    nix::sys::signal::kill(
-        nix::unistd::Pid::from_raw(i32::try_from(grandchild).expect("pid")),
-        nix::sys::signal::Signal::SIGKILL,
-    )
-    .expect("cleanup");
+    test_support::kill_process(grandchild);
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn dropping_it_unreaped_kills_the_group_and_reaps_the_leader() {
     let (child, grandchild) = spawn_with_grandchild("wait");
     let leader = child.id();
@@ -110,6 +119,10 @@ fn dropping_it_unreaped_kills_the_group_and_reaps_the_leader() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn its_group_can_be_killed_while_another_thread_waits_for_the_leader() {
     let (mut child, grandchild) = spawn_with_grandchild("wait");
 

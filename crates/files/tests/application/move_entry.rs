@@ -21,6 +21,10 @@ fn tree() -> crate::fakes::Fixture {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn moves_a_file_into_a_folder() {
     let fixture = tree();
 
@@ -36,6 +40,10 @@ fn moves_a_file_into_a_folder() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn moves_a_folder_with_its_content_up_to_the_root() {
     let fixture = tree();
 
@@ -49,6 +57,10 @@ fn moves_a_folder_with_its_content_up_to_the_root() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_folder_cannot_move_into_itself_or_below_it() {
     let fixture = tree();
 
@@ -67,6 +79,10 @@ fn a_folder_cannot_move_into_itself_or_below_it() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn moving_into_its_own_folder_is_a_no_op() {
     let fixture = tree();
 
@@ -80,6 +96,10 @@ fn moving_into_its_own_folder_is_a_no_op() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn never_replaces_an_entry_in_the_target() {
     let fixture = tree();
     fixture.fs.file(&at("lib/a.txt"), "other");
@@ -95,6 +115,10 @@ fn never_replaces_an_entry_in_the_target() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_target_must_be_a_folder() {
     let fixture = tree();
 

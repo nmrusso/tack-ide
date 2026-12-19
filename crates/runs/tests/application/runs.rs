@@ -89,6 +89,10 @@ impl Collected {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_run_starts_its_command_in_a_terminal_of_the_session_in_the_worktree() {
     let mut fixture = fixture();
     with_dev_script(&fixture);
@@ -119,6 +123,10 @@ fn a_run_starts_its_command_in_a_terminal_of_the_session_in_the_worktree() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn one_run_per_configuration_and_worktree_several_at_once() {
     let fixture = fixture();
     with_dev_script(&fixture);
@@ -135,6 +143,10 @@ fn one_run_per_configuration_and_worktree_several_at_once() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_subagent_s_run_names_it() {
     let fixture = fixture();
     with_dev_script(&fixture);
@@ -158,6 +170,10 @@ fn a_subagent_s_run_names_it() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_unknown_configuration_or_a_relative_worktree_is_refused() {
     let fixture = fixture();
     assert!(matches!(
@@ -172,6 +188,10 @@ fn an_unknown_configuration_or_a_relative_worktree_is_refused() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_default_port_when_free_else_the_next_free_one_never_another_run_s() {
     let fixture = fixture();
     let key = with_port_configuration(&fixture);
@@ -192,6 +212,10 @@ fn the_default_port_when_free_else_the_next_free_one_never_another_run_s() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_url_its_output_announces_is_recorded() {
     let mut fixture = fixture();
     with_dev_script(&fixture);
@@ -219,6 +243,10 @@ fn the_url_its_output_announces_is_recorded() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_stopped_run_ends_stopped_and_one_that_exits_ends_exited() {
     let fixture = fixture();
     with_dev_script(&fixture);
@@ -256,6 +284,10 @@ fn a_stopped_run_ends_stopped_and_one_that_exits_ends_exited() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_restart_keeps_the_run_and_its_port_and_ignores_the_old_terminal() {
     // A wait no restart reaches: the port is free on the restart's second look.
     let fixture = fixture_with_port_wait(TIMEOUT);
@@ -294,6 +326,10 @@ fn a_restart_keeps_the_run_and_its_port_and_ignores_the_old_terminal() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_restart_waiting_for_its_port_takes_it_once_the_old_process_exits() {
     let fixture = fixture_with_port_wait(Duration::from_secs(5));
     let key = with_port_configuration(&fixture);
@@ -329,6 +365,10 @@ fn a_restart_waiting_for_its_port_takes_it_once_the_old_process_exits() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_restart_whose_port_stays_taken_gets_another() {
     let fixture = fixture();
     let key = with_port_configuration(&fixture);
@@ -354,6 +394,10 @@ fn a_restart_whose_port_stays_taken_gets_another() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn starting_an_ended_run_again_reuses_it() {
     let fixture = fixture();
     with_dev_script(&fixture);
@@ -368,6 +412,10 @@ fn starting_an_ended_run_again_reuses_it() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_process_that_cannot_start_leaves_the_run_failed() {
     let fixture = fixture();
     with_dev_script(&fixture);
@@ -381,6 +429,10 @@ fn a_process_that_cannot_start_leaves_the_run_failed() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn attached_output_gets_the_recent_output_then_the_live_one() {
     let fixture = fixture();
     with_dev_script(&fixture);
@@ -434,6 +486,10 @@ fn attached_output_gets_the_recent_output_then_the_live_one() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn only_an_ended_run_is_forgotten() {
     let mut fixture = fixture();
     with_dev_script(&fixture);
@@ -462,6 +518,10 @@ fn only_an_ended_run_is_forgotten() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn stop_all_stops_every_live_run_or_a_project_s() {
     let fixture = fixture();
     with_dev_script(&fixture);
@@ -484,6 +544,10 @@ fn stop_all_stops_every_live_run_or_a_project_s() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn stop_stop_all_and_restart_kill_the_terminal_and_go_on_when_the_kill_fails() {
     let fixture = fixture();
     with_dev_script(&fixture);

@@ -6,6 +6,10 @@ use test_support::drain;
 use crate::fakes::{FEATURE, REPO, fixture};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn announces_that_the_worktree_changes_may_be_different() {
     let mut fixture = fixture();
     fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
@@ -32,6 +36,10 @@ fn announces_that_the_worktree_changes_may_be_different() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_folder_outside_git_publishes_nothing() {
     let mut fixture = fixture();
 

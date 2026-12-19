@@ -4,8 +4,9 @@ use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, ExitSta
 
 use nix::errno::Errno;
 use nix::sys::signal::{Signal, kill, killpg};
-use nix::sys::wait::{Id, WaitPidFlag, WaitStatus, waitid};
 use nix::unistd::Pid;
+use rustix::io::Errno as WaitErrno;
+use rustix::process::{Pid as WaitPid, WaitId, WaitIdOptions, waitid};
 
 /// A child that leads its own process group: it and everything it starts (a shell, an MCP
 /// server, `tsserver`) can be ended together.
@@ -74,13 +75,13 @@ impl ProcessGroupChild {
         if self.reaped {
             return true;
         }
-        let Some(leader) = self.leader() else {
+        let Some(leader) = self.waitable_leader() else {
             return true;
         };
-        let flags = WaitPidFlag::WEXITED | WaitPidFlag::WNOWAIT | WaitPidFlag::WNOHANG;
-        match waitid(Id::Pid(leader), flags) {
-            Ok(WaitStatus::StillAlive) | Err(Errno::EINTR) => false,
-            Ok(_) | Err(_) => true,
+        let flags = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
+        match waitid(WaitId::Pid(leader), flags) {
+            Ok(None) | Err(WaitErrno::INTR) => false,
+            Ok(Some(_)) | Err(_) => true,
         }
     }
 
@@ -90,14 +91,14 @@ impl ProcessGroupChild {
         if self.reaped {
             return true;
         }
-        let Some(leader) = self.leader() else {
+        let Some(leader) = self.waitable_leader() else {
             return false;
         };
-        let flags = WaitPidFlag::WEXITED | WaitPidFlag::WNOWAIT;
+        let flags = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
         loop {
-            match waitid(Id::Pid(leader), flags) {
+            match waitid(WaitId::Pid(leader), flags) {
                 // Interrupted by a signal: wait again.
-                Err(Errno::EINTR) => {}
+                Err(WaitErrno::INTR) => {}
                 Ok(_) => return true,
                 Err(error) => {
                     tracing::warn!(%error, %leader, "cannot wait for a process group leader");
@@ -165,6 +166,12 @@ impl ProcessGroupChild {
             .ok()
             .filter(|pid| *pid > 1)
             .map(Pid::from_raw)
+    }
+
+    /// The leader's pid as `waitid` takes it (the portable `waitid`: `nix` has it on Linux only).
+    fn waitable_leader(&self) -> Option<WaitPid> {
+        self.leader()
+            .and_then(|leader| WaitPid::from_raw(leader.as_raw()))
     }
 }
 

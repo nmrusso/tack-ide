@@ -46,6 +46,10 @@ fn off_never_creates_a_worktree() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn create_makes_a_worktree_named_from_the_template_and_launches_there() {
     let fixture = fixture();
     fixture
@@ -83,6 +87,10 @@ fn a_default_session_name_fills_the_template_too() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_taken_template_name_is_numbered() {
     let fixture = fixture();
     fixture
@@ -97,6 +105,10 @@ fn a_taken_template_name_is_numbered() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn ask_creates_only_when_the_user_says_so_with_the_name_given() {
     let fixture = fixture();
     fixture

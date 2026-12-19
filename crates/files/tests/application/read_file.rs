@@ -11,6 +11,10 @@ fn read(path: &str) -> ReadFileQuery {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_text_file_opens_with_its_content_and_version() {
     let fixture = fixture();
     fixture.fs.file(&at("notes.md"), "# Notes\n");
@@ -29,6 +33,10 @@ fn a_text_file_opens_with_its_content_and_version() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_binary_file_is_not_opened_as_text() {
     let fixture = fixture();
     fixture
@@ -48,6 +56,10 @@ fn a_binary_file_is_not_opened_as_text() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_file_over_the_limit_is_not_read() {
     let fixture = fixture();
     fixture
@@ -66,6 +78,10 @@ fn a_file_over_the_limit_is_not_read() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_folder_or_a_missing_file_cannot_be_read() {
     let fixture = fixture();
     fixture.fs.dir(&at("src"));

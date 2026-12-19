@@ -22,6 +22,10 @@ fn send(fixture: &Fixture, id: LanguageServerId, message: &str) -> Result<(), La
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn forwards_the_editor_messages_to_the_server_unchanged_and_in_order() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -35,6 +39,10 @@ fn forwards_the_editor_messages_to_the_server_unchanged_and_in_order() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_reconnecting_editor_gets_the_first_initialize_answer_without_reaching_the_server() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -66,6 +74,10 @@ fn a_reconnecting_editor_gets_the_first_initialize_answer_without_reaching_the_s
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn sending_counts_as_using_the_server() {
     let fixture = fixture_with(LanguageServerLimits::new(Duration::from_secs(30), 2));
     fixture.locator.install("rust-analyzer");

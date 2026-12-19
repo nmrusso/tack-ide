@@ -11,6 +11,10 @@ fn read(path: &str, revision: Option<&str>) -> ReadFileAtRevisionQuery {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn reads_a_file_at_a_revision() {
     let fixture = fixture();
     fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
@@ -34,6 +38,10 @@ fn reads_a_file_at_a_revision() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn without_a_revision_reads_the_working_tree() {
     let fixture = fixture();
     fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
@@ -53,6 +61,10 @@ fn without_a_revision_reads_the_working_tree() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn missing_and_binary_files_come_back_without_content() {
     let fixture = fixture();
     fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
@@ -82,6 +94,10 @@ fn missing_and_binary_files_come_back_without_content() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_unknown_revision_is_not_found() {
     let fixture = fixture();
     fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
@@ -96,6 +112,10 @@ fn an_unknown_revision_is_not_found() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn paths_that_leave_the_worktree_and_option_like_revisions_are_rejected() {
     let fixture = fixture();
     fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));

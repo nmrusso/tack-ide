@@ -11,10 +11,10 @@
 
 use std::fs;
 use std::io::{self, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
+use test_support::unix::PermissionsExt;
 
 use std::cell::RefCell;
 
@@ -64,6 +64,10 @@ fn mode(path: &Path) -> u32 {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn the_log_folder_and_its_file_are_private_to_the_user() {
     let scratch = scratch_dir();
     let dir = scratch.path().join("tack-ide").join("logs");
@@ -81,6 +85,10 @@ fn the_log_folder_and_its_file_are_private_to_the_user() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn the_file_a_new_day_starts_is_made_private_too() {
     static DAY: AtomicU64 = AtomicU64::new(1);
     let scratch = scratch_dir();

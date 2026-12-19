@@ -2,9 +2,9 @@
 //! a link: no session and no worktree, with the real Project module and the real `git`.
 
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::sync::Arc;
+use test_support::unix::symlink;
 
 use projects::{UpdateProjectSettingsCommand, WorktreeModeView};
 use providers::ProviderKindView;
@@ -90,6 +90,10 @@ fn a_session_gets_no_worktree_through_a_link() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_session_gets_its_worktree_in_real_folders() {
     let app = app(WorktreeModeView::Create);
 

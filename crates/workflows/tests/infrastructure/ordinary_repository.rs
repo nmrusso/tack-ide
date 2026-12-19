@@ -35,6 +35,10 @@ fn plan() -> String {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_large_ordinary_repository_is_never_cut() {
     let plan = plan();
     // Besides the ticket's own artifacts, every plan of the repository as one artifact.

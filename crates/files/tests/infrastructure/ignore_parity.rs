@@ -139,7 +139,7 @@ fn a_walk_finds_what_the_crate_finds() {
 fn a_root_reached_through_a_link_has_the_rules_of_where_it_leads() {
     let scratch = tree();
     let link = scratch.outside().join("linked");
-    std::os::unix::fs::symlink(scratch.root().join("src"), &link).expect("link");
+    test_support::unix::symlink(scratch.root().join("src"), &link).expect("link");
 
     assert_same_walk(&link);
 }

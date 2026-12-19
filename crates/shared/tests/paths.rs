@@ -79,6 +79,10 @@ fn a_relative_path_lists_its_components() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn spellings_of_one_worktree_key_the_same() {
     let key = absolute("/work/app").expect("valid");
     for text in ["/work/app/", "/work/./app", "/work//app", "//work/app/./"] {
@@ -97,6 +101,10 @@ fn an_absolute_path_must_be_absolute() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_absolute_path_never_climbs() {
     for text in ["/work/..", "/work/../etc", "/.."] {
         assert_eq!(absolute(text), Err(PathError::ParentDir), "{text:?}");
@@ -104,6 +112,10 @@ fn an_absolute_path_never_climbs() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_absolute_path_is_a_path() {
     let path = AbsolutePath::parse("/work/app/").expect("valid");
     assert_eq!(path.as_path(), Path::new("/work/app"));

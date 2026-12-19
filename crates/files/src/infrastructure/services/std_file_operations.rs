@@ -11,8 +11,8 @@ use crate::infrastructure::services::operation_step::OperationStep;
 use crate::infrastructure::services::step_hook::StepHook;
 
 /// `FileOperations` on the local disk: every step acts on entries of folders it holds open
-/// (`FolderHandle`), and the `trash` crate (freedesktop trash on Linux) deletes. Nothing here
-/// deletes for good.
+/// (`FolderHandle`), and the `trash` crate (the freedesktop trash on Linux, `NSFileManager`'s
+/// on macOS) deletes. Nothing here deletes for good.
 #[derive(Default)]
 pub(crate) struct StdFileOperations {
     steps: StepHook,
@@ -125,10 +125,31 @@ impl FileOperations for StdFileOperations {
         // The `trash` crate takes only a path. It canonicalizes the parent alone (a symlink is
         // trashed as a link), which through the handle gives where the open folder is at that
         // moment; from there to its rename it works by path, the one window left.
-        trash::delete(folder.path_to(name)).map_err(|error| refused(error.to_string()))?;
+        let entry_path = folder
+            .path_to(name)
+            .map_err(|error| refused(error.to_string()))?;
+        to_trash(&entry_path).map_err(|error| refused(error.to_string()))?;
         if entry.is_some() && folder.identity(name) == entry {
             return Err(refused("its folder was replaced meanwhile".to_owned()));
         }
         Ok(())
     }
+}
+
+/// Moves `path` to the user's trash: the freedesktop trash on Linux.
+#[cfg(not(target_os = "macos"))]
+fn to_trash(path: &Path) -> Result<(), trash::Error> {
+    trash::delete(path)
+}
+
+/// Moves `path` to the user's trash: on macOS through `NSFileManager` (`trashItemAtURL`), not
+/// the crate's default, which asks Finder through AppleScript (an Automation permission prompt,
+/// and Finder's sound). Finder's "Put Back" may then be missing; dragging it out restores it.
+#[cfg(target_os = "macos")]
+fn to_trash(path: &Path) -> Result<(), trash::Error> {
+    use trash::macos::{DeleteMethod, TrashContextExtMacos};
+
+    let mut context = trash::TrashContext::default();
+    context.set_delete_method(DeleteMethod::NsFileManager);
+    context.delete(path)
 }

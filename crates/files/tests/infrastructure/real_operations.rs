@@ -1,5 +1,5 @@
 use std::fs;
-use std::os::unix::fs::symlink;
+use test_support::unix::symlink;
 
 use files::{
     CreateDirectoryCommand, CreateFileCommand, DuplicateEntryCommand, FilesError, MoveEntryCommand,
@@ -100,6 +100,10 @@ fn a_folder_cannot_move_into_itself() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn duplicates_folders_recursively_copying_symlinks_as_links() {
     let scratch = Scratch::new();
     scratch.write("lib/a.rs", "a");

@@ -142,6 +142,10 @@ fn rejections(repo: &Repo, trusted: Arc<dyn TrustedRoots>) -> Vec<(&'static str,
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_read_that_only_a_trusted_folder_may_do_needs_trust() {
     let repo = Repo::partial_clone();
 
@@ -154,6 +158,10 @@ fn a_read_that_only_a_trusted_folder_may_do_needs_trust() {
 
 /// Trusting the folder would not help: the UI must not suggest it.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn every_other_failure_of_git_keeps_its_kind() {
     let untrusted: Arc<dyn TrustedRoots> = Arc::new(FakeTrustedRoots::default());
     let cases = [

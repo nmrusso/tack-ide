@@ -20,6 +20,13 @@ pub(crate) enum PtyError {
     Open(#[source] PtyLibraryError),
     #[error("cannot start the process")]
     Spawn(#[source] PtyLibraryError),
+    /// Windows: a batch file (`claude.cmd`) and an argument `cmd.exe` would read as a command
+    /// of its own (`batch_file_arguments`).
+    #[cfg(windows)]
+    #[error(
+        "{program} is a batch file, and argument {position} holds characters cmd.exe would run"
+    )]
+    UnsafeBatchArgument { program: String, position: usize },
     #[error("cannot connect to the pty")]
     Connect(#[source] PtyLibraryError),
     #[error("cannot resize the pty")]

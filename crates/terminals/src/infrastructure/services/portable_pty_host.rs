@@ -37,8 +37,9 @@ type SessionSlot = Arc<Mutex<Option<ProcessSession>>>;
 ///   cannot block the caller);
 /// - **waiter**: waits for the shell to exit (without reaping it), ends whatever is left of its
 ///   session (background jobs), reaps it, tells the output (a reader that waits goes on), lets
-///   the reader drain, drops the PTY and reports the exit. Outside Linux it reaps first and leaves the session alone (no safe way to wait
-///   without reaping there).
+///   the reader drain, drops the PTY and reports the exit. On macOS a shell's exit waits until
+///   its output is read (its terminal is drained, then revoked): seen exiting, the reader goes
+///   on as when it has exited.
 pub(crate) struct PortablePtyHost {
     default_shell: String,
     /// The environment every process starts from, instead of the app's own (`None`: the app's).
@@ -59,7 +60,10 @@ impl PortablePtyHost {
     /// How long the waiter lets the reader drain the last output after the session ended.
     const DRAIN: Duration = Duration::from_millis(250);
     const READ_BUFFER: usize = 16 * 1024;
+    #[cfg(unix)]
     const FALLBACK_SHELL: &'static str = "/bin/sh";
+    #[cfg(windows)]
+    const FALLBACK_SHELL: &'static str = "cmd.exe";
 
     pub(crate) fn new(default_shell: impl Into<String>) -> Self {
         Self {
@@ -78,23 +82,22 @@ impl PortablePtyHost {
         self
     }
 
-    /// The user's shell: `$SHELL`, or `/bin/sh` when unset or empty.
+    /// The user's shell: `$SHELL`, else their account's (`process::user_shell`), else
+    /// `/bin/sh`. On Windows PowerShell 7, else Windows PowerShell, else `cmd.exe`.
     pub(crate) fn user_shell() -> String {
-        std::env::var("SHELL")
-            .ok()
+        process::user_shell()
+            .and_then(|shell| shell.into_os_string().into_string().ok())
             .filter(|shell| !shell.trim().is_empty())
             .unwrap_or_else(|| Self::FALLBACK_SHELL.to_owned())
     }
 
-    fn command_for(&self, terminal: &Terminal) -> CommandBuilder {
-        let mut command = match terminal.launch() {
-            TerminalLaunch::DefaultShell => CommandBuilder::new(&self.default_shell),
-            TerminalLaunch::Program { program, args, .. } => {
-                let mut command = CommandBuilder::new(program);
-                command.args(args);
-                command
-            }
+    fn command_for(&self, terminal: &Terminal) -> Result<CommandBuilder, PtyError> {
+        let (program, args): (&str, &[String]) = match terminal.launch() {
+            TerminalLaunch::DefaultShell => (&self.default_shell, &[]),
+            TerminalLaunch::Program { program, args, .. } => (program, args),
         };
+        let mut command = CommandBuilder::new(self.startable(program, args)?);
+        command.args(args);
         if let Some(base_env) = &self.base_env {
             command.env_clear();
             for (key, value) in base_env.variables().iter() {
@@ -109,7 +112,53 @@ impl PortablePtyHost {
         command.cwd(terminal.cwd().as_path());
         command.env("TACK_SESSION_ID", terminal.session_id().to_string());
         command.env("TERM", "xterm-256color");
-        command
+        Ok(command)
+    }
+
+    /// The program to start for `program`: as given on Unix (found on the `PATH` by the PTY
+    /// library).
+    #[cfg(unix)]
+    #[expect(
+        clippy::unnecessary_wraps,
+        clippy::unused_self,
+        reason = "the same contract as on Windows, where it is looked up and may be refused"
+    )]
+    fn startable(&self, program: &str, _args: &[String]) -> Result<String, PtyError> {
+        Ok(program.to_owned())
+    }
+
+    /// On Windows, looked up here (`process::resolve_on_path`: `PATHEXT`, `Path` whatever its
+    /// case) on the processes' environment: the PTY library would take an extensionless file
+    /// first, such as the shell script npm puts beside `claude.cmd`. A batch file is refused
+    /// when an argument holds what `cmd.exe` would run (`batch_file_arguments`).
+    #[cfg(windows)]
+    fn startable(&self, program: &str, args: &[String]) -> Result<String, PtyError> {
+        use std::path::Path;
+
+        use shared::FixedProcessEnvironment;
+
+        use crate::infrastructure::services::batch_file_arguments;
+
+        let resolved = match &self.base_env {
+            Some(environment) => process::resolve_on_path(Path::new(program), environment.as_ref()),
+            None => process::resolve_on_path(
+                Path::new(program),
+                &FixedProcessEnvironment::new(Vec::new()),
+            ),
+        }
+        .map_err(|error| PtyError::Spawn(error.into()))?;
+        let resolved = resolved.to_string_lossy().into_owned();
+        if batch_file_arguments::is_batch_file(&resolved)
+            && let Some(position) = args
+                .iter()
+                .position(|argument| !batch_file_arguments::is_plain(argument))
+        {
+            return Err(PtyError::UnsafeBatchArgument {
+                program: resolved,
+                position: position + 1,
+            });
+        }
+        Ok(resolved)
     }
 
     fn with_pty<T>(
@@ -158,7 +207,7 @@ impl PtyHost for PortablePtyHost {
             .map_err(|error| PtyError::Open(error.into()))?;
         let child = pair
             .slave
-            .spawn_command(self.command_for(terminal))
+            .spawn_command(self.command_for(terminal)?)
             .map_err(|error| PtyError::Spawn(error.into()))?;
         // Only the child keeps the slave open: EOF on the master then means it is gone.
         drop(pair.slave);
@@ -192,7 +241,10 @@ impl PtyHost for PortablePtyHost {
                 };
                 // Background jobs outliving the shell would keep the PTY open and escape
                 // `kill_all`: end them while the shell is a zombie (its pid still reserved).
-                if leader.is_some_and(|leader| leader.wait_for_leader_exit()) {
+                // On macOS the shell's exit waits until its output is read: the reader goes on.
+                let exited = leader
+                    .is_some_and(|leader| leader.wait_for_leader_exit(|| ending.process_ended()));
+                if exited {
                     end_session(&session);
                 }
                 let exit_code = wait_exit_code(child.as_mut());

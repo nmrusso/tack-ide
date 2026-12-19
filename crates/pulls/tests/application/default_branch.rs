@@ -52,6 +52,10 @@ fn a_worktree_moving_to_the_default_branch_is_no_longer_asked_about() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn asking_about_the_default_branch_answers_none_without_asking_the_host() {
     let module = module();
 

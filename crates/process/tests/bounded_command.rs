@@ -8,19 +8,17 @@
 use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use test_support::unix::OsStrExt;
+use test_support::unix::PermissionsExt;
 
-use nix::sys::signal::{Signal, kill};
-use nix::unistd::Pid;
 use process::{
     BoundedCommand, BoundedCommandError, ResolveError, git_config_pin_variables, resolve_on_path,
-    usual_bin_folders,
+    usual_bin_folders, windows_program_extensions,
 };
 use shared::FixedProcessEnvironment;
-use test_support::{ScratchDir, eventually, process_is_gone, scratch_dir};
+use test_support::{ScratchDir, eventually, fake_program_playing, process_is_gone, scratch_dir};
 
 /// The deadline of the commands that must be killed.
 const TIMEOUT: Duration = Duration::from_millis(400);
@@ -37,6 +35,22 @@ fn executable(scratch: &ScratchDir, dir: &str, name: &str) -> PathBuf {
 
 fn environment_with_path(path: &str) -> FixedProcessEnvironment {
     FixedProcessEnvironment::new(vec![("PATH".to_owned(), path.to_owned())])
+}
+
+/// A program every system has on its `PATH`.
+const SYSTEM_PROGRAM: &str = if cfg!(windows) { "cmd" } else { "sh" };
+
+/// The fake program running `steps` (`test_support::fake_program_playing("steps")`), killed
+/// `timeout` after it starts.
+fn steps(steps: &[&str], timeout: Duration) -> BoundedCommand {
+    let mut command = BoundedCommand::new(fake_program_playing("steps"), timeout);
+    command.args(steps);
+    command
+}
+
+/// The step that starts a helper holding the command's output, its pid in `pid_file`.
+fn holder(pid_file: &Path) -> String {
+    format!("holder:{}", pid_file.display())
 }
 
 fn sh(script: &str, timeout: Duration) -> BoundedCommand {
@@ -63,7 +77,7 @@ fn read_pid(file: &Path) -> u32 {
 
 #[test]
 fn a_finished_command_reports_its_output_and_exit_status() {
-    let output = sh("echo out; echo ' err ' >&2; exit 3", TIMEOUT)
+    let output = steps(&["line:out", "err: err ", "exit:3"], TIMEOUT)
         .run()
         .expect("ran");
 
@@ -74,13 +88,16 @@ fn a_finished_command_reports_its_output_and_exit_status() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn a_command_past_its_deadline_is_killed_with_its_grandchild() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("sleep.pid");
-    let script = format!("/bin/sleep 30 & echo $! > '{}'; wait", pid_file.display());
     let started = Instant::now();
 
-    let result = sh(&script, TIMEOUT).run();
+    let result = steps(&[&holder(&pid_file), "wait"], TIMEOUT).run();
 
     assert!(
         matches!(result, Err(BoundedCommandError::TimedOut(timeout)) if timeout == TIMEOUT),
@@ -99,13 +116,15 @@ fn a_command_past_its_deadline_is_killed_with_its_grandchild() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn a_helper_that_keeps_the_output_open_after_the_command_exited_is_bounded_and_killed() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("helper.pid");
-    // The helper inherits stdout, so the pipe stays open after `sh` exits.
-    let script = format!("/bin/sleep 30 & echo $! > '{}'", pid_file.display());
-
-    let result = sh(&script, TIMEOUT).run();
+    // The helper inherits stdout, so the pipe stays open after the command exits.
+    let result = steps(&[&holder(&pid_file)], TIMEOUT).run();
 
     assert!(
         matches!(result, Err(BoundedCommandError::TimedOut(_))),
@@ -119,20 +138,23 @@ fn a_helper_that_keeps_the_output_open_after_the_command_exited_is_bounded_and_k
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn output_complete_at_its_marker_does_not_wait_for_a_helper_holding_it_open() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("helper.pid");
-    let script = format!(
-        "/bin/sleep 30 & echo $! > '{}'; printf 'env'; printf 'END'; printf 'after'",
-        pid_file.display()
-    );
     let timeout = Duration::from_secs(10);
     let started = Instant::now();
 
-    let output = sh(&script, timeout)
-        .stdout_complete_at("END")
-        .run()
-        .expect("complete at the marker");
+    let output = steps(
+        &[&holder(&pid_file), "print:env", "print:END", "print:after"],
+        timeout,
+    )
+    .stdout_complete_at("END")
+    .run()
+    .expect("complete at the marker");
 
     assert!(
         started.elapsed() < timeout / 2,
@@ -153,12 +175,9 @@ fn output_complete_at_its_marker_leaves_a_helper_that_let_the_output_go_running(
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("helper.pid");
     // As a `.bashrc` that starts a program in the background, its output sent elsewhere.
-    let script = format!(
-        "/bin/sleep 30 >/dev/null 2>&1 & echo $! > '{}'; printf 'envEND'",
-        pid_file.display()
-    );
+    let detached = format!("detached:{}", pid_file.display());
 
-    let output = sh(&script, Duration::from_secs(10))
+    let output = steps(&[&detached, "print:envEND"], Duration::from_secs(10))
         .stdout_complete_at("END")
         .run()
         .expect("complete at the marker");
@@ -167,10 +186,7 @@ fn output_complete_at_its_marker_leaves_a_helper_that_let_the_output_go_running(
     let helper = read_pid(&pid_file);
     let killed = eventually(Duration::from_millis(500), || process_is_gone(helper));
     // The helper is the test's own to end (by its pid only).
-    let _ = kill(
-        Pid::from_raw(i32::try_from(helper).expect("pid")),
-        Signal::SIGKILL,
-    );
+    test_support::kill_process(helper);
     assert!(
         !killed,
         "the helper {helper} was killed with the command's group"
@@ -178,17 +194,17 @@ fn output_complete_at_its_marker_leaves_a_helper_that_let_the_output_go_running(
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn a_command_that_goes_on_after_its_marker_is_killed_not_waited_for() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("child.pid");
-    let script = format!(
-        "printf 'envEND'; /bin/sleep 30 & echo $! > '{}'; wait",
-        pid_file.display()
-    );
     let timeout = Duration::from_secs(10);
     let started = Instant::now();
 
-    let output = sh(&script, timeout)
+    let output = steps(&["print:envEND", &holder(&pid_file), "wait"], timeout)
         .stdout_complete_at("END")
         .run()
         .expect("complete at the marker");
@@ -207,6 +223,10 @@ fn a_command_that_goes_on_after_its_marker_is_killed_not_waited_for() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: the command closes its own output (`exec >&-`), which a program cannot do safely on Windows"
+)]
 fn a_command_that_closes_its_output_without_the_marker_and_goes_on_times_out() {
     let result = sh("printf 'no marker'; exec >&-; sleep 30", TIMEOUT)
         .stdout_complete_at("END")
@@ -219,25 +239,50 @@ fn a_command_that_closes_its_output_without_the_marker_and_goes_on_times_out() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: sessions and controlling terminals (`setsid`)"
+)]
 fn in_a_new_session_it_leads_its_session_and_has_no_terminal() {
-    // `/proc/<pid>/stat` after the name: state, ppid, pgrp, session, controlling terminal.
+    // `ps` on Linux and macOS: its group, its terminal (`?` or `??`: none), and its state,
+    // where `s` marks a session leader.
     let output = BoundedCommand::in_new_session("/bin/sh", Duration::from_secs(10))
-        .args(["-c", "echo $$; cat /proc/$$/stat"])
+        .args(["-c", "echo $$; ps -o pgid=,tty=,stat= -p $$"])
         .run()
         .expect("ran");
 
     let printed = String::from_utf8_lossy(&output.stdout).into_owned();
-    let (pid, stat) = printed.split_once('\n').expect("pid and stat");
-    let fields: Vec<&str> = stat
-        .rsplit_once(") ")
-        .expect("fields")
-        .1
-        .split(' ')
-        .collect();
-    assert_eq!(fields[2..5], [pid, pid, "0"], "{stat}");
+    let (pid, line) = printed.split_once('\n').expect("pid and ps");
+    let fields: Vec<&str> = line.split_whitespace().collect();
+    assert_eq!(fields.first(), Some(&pid), "its own group: {line}");
+    assert!(
+        matches!(fields.get(1), Some(&("?" | "??"))),
+        "no terminal: {line}"
+    );
+    assert!(
+        fields.get(2).is_some_and(|state| state.contains('s')),
+        "a session leader: {line}"
+    );
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: sessions and controlling terminals (`setsid`)"
+)]
+fn a_program_that_cannot_run_in_a_new_session_exits_with_127() {
+    let output = BoundedCommand::in_new_session("/no/such/program", Duration::from_secs(10))
+        .run()
+        .expect("the session starter ran");
+
+    assert_eq!(output.status.code(), Some(127));
+}
+
+#[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: sessions and controlling terminals (`setsid`)"
+)]
 fn a_command_in_a_new_session_past_its_deadline_is_killed_with_its_grandchild() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("grandchild.pid");
@@ -260,7 +305,7 @@ fn a_command_in_a_new_session_past_its_deadline_is_killed_with_its_grandchild() 
 
 #[test]
 fn output_that_never_shows_its_marker_ends_when_it_closes() {
-    let output = sh("printf 'no marker'; exit 2", TIMEOUT)
+    let output = steps(&["print:no marker", "exit:2"], TIMEOUT)
         .stdout_complete_at("END")
         .run()
         .expect("ran");
@@ -271,20 +316,24 @@ fn output_that_never_shows_its_marker_ends_when_it_closes() {
 
 #[test]
 fn a_marker_split_across_reads_is_found() {
+    let scratch = scratch_dir();
     // The helper starts after the marker and holds the output open.
-    let script = "printf 'xEN'; sleep 0.2; printf 'D'; /bin/sleep 30 &";
+    let helper = holder(&scratch.path().join("helper.pid"));
 
-    let output = sh(script, Duration::from_secs(10))
-        .stdout_complete_at("END")
-        .run()
-        .expect("complete at the marker");
+    let output = steps(
+        &["print:xEN", "sleep:0.2", "print:D", &helper],
+        Duration::from_secs(10),
+    )
+    .stdout_complete_at("END")
+    .run()
+    .expect("complete at the marker");
 
     assert_eq!(output.stdout, b"xEND");
 }
 
 #[test]
 fn output_larger_than_a_pipe_buffer_does_not_block_the_command() {
-    let output = sh("head -c 1000000 /dev/zero", Duration::from_secs(5))
+    let output = steps(&["zeros:1000000"], Duration::from_secs(5))
         .run()
         .expect("ran");
 
@@ -304,10 +353,7 @@ fn a_missing_program_is_a_start_error_that_keeps_its_cause() {
 
 #[test]
 fn the_git_repository_overrides_are_removed() {
-    let mut command = sh(
-        "echo \"${GIT_DIR-unset} ${GIT_WORK_TREE-unset} ${KEPT-unset}\"",
-        TIMEOUT,
-    );
+    let mut command = steps(&["env:GIT_DIR", "env:GIT_WORK_TREE", "env:KEPT"], TIMEOUT);
     command
         .env("GIT_DIR", "/elsewhere/.git")
         .env("GIT_WORK_TREE", "/elsewhere")
@@ -316,19 +362,15 @@ fn the_git_repository_overrides_are_removed() {
 
     let output = command.run().expect("ran");
 
-    assert_eq!(output.stdout, b"unset unset yes\n");
+    assert_eq!(
+        output.stdout,
+        b"GIT_DIR unset\nGIT_WORK_TREE unset\nKEPT=yes\n"
+    );
 }
-
-/// Prints the `GIT_CONFIG_*` config its environment holds, one `key=value` per line.
-const PRINT_GIT_CONFIG: &str = r#"n=0
-while [ "$n" -lt "${GIT_CONFIG_COUNT:-0}" ]; do
-  eval "echo \"\$GIT_CONFIG_KEY_$n=\$GIT_CONFIG_VALUE_$n\""
-  n=$((n + 1))
-done"#;
 
 #[test]
 fn the_git_config_pins_go_after_the_config_already_in_the_environment() {
-    let mut command = sh(PRINT_GIT_CONFIG, TIMEOUT);
+    let mut command = steps(&["git-config"], TIMEOUT);
     command
         .env("GIT_CONFIG_COUNT", "1")
         .env("GIT_CONFIG_KEY_0", "user.name")
@@ -345,7 +387,7 @@ fn the_git_config_pins_go_after_the_config_already_in_the_environment() {
 
 #[test]
 fn the_git_config_pins_start_at_zero_once_the_inherited_config_is_removed() {
-    let mut command = sh(PRINT_GIT_CONFIG, TIMEOUT);
+    let mut command = steps(&["git-config"], TIMEOUT);
     command
         .env_remove("GIT_CONFIG_COUNT")
         .with_git_config_pins();
@@ -360,9 +402,14 @@ fn the_git_config_pins_start_at_zero_once_the_inherited_config_is_removed() {
 
 #[test]
 fn a_restricted_git_gets_no_hooks_no_transport_and_what_is_undone() {
-    let script =
-        format!("{PRINT_GIT_CONFIG}\necho \"[${{GIT_ALLOW_PROTOCOL-unset}}] $GIT_NO_LAZY_FETCH\"");
-    let mut command = sh(&script, TIMEOUT);
+    let mut command = steps(
+        &[
+            "git-config",
+            "env:GIT_ALLOW_PROTOCOL",
+            "env:GIT_NO_LAZY_FETCH",
+        ],
+        TIMEOUT,
+    );
     command
         .env("GIT_ALLOW_PROTOCOL", "ext:file")
         .env_remove("GIT_CONFIG_COUNT")
@@ -374,32 +421,40 @@ fn a_restricted_git_gets_no_hooks_no_transport_and_what_is_undone() {
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
         "core.fsmonitor=false\nsafe.bareRepository=explicit\ncore.hooksPath=/dev/null\n\
-         diff.ignoreSubmodules=dirty\nlog.showSignature=false\nfilter.a=b.clean=\n[] 1\n"
+         diff.ignoreSubmodules=dirty\nlog.showSignature=false\nfilter.a=b.clean=\n\
+         GIT_ALLOW_PROTOCOL=\nGIT_NO_LAZY_FETCH=1\n"
     );
 }
 
 #[test]
 fn a_replaced_environment_is_the_only_one() {
     let variables = [("ONLY".to_owned(), "this".to_owned())];
-    let mut command = sh("echo \"$ONLY ${CARGO_MANIFEST_DIR-unset}\"", TIMEOUT);
+    let mut command = steps(&["env:ONLY", "env:CARGO_MANIFEST_DIR"], TIMEOUT);
     command.environment(&variables);
 
-    assert_eq!(command.run().expect("ran").stdout, b"this unset\n");
+    assert_eq!(
+        command.run().expect("ran").stdout,
+        b"ONLY=this\nCARGO_MANIFEST_DIR unset\n"
+    );
 }
 
 #[test]
 fn an_unknown_environment_is_the_apps() {
-    let mut command = sh("echo \"${PATH:+known}\"", TIMEOUT);
+    let mut command = steps(&["env:PATH"], TIMEOUT);
     command.environment(&[]);
 
-    assert_eq!(command.run().expect("ran").stdout, b"known\n");
+    let printed = String::from_utf8_lossy(&command.run().expect("ran").stdout).into_owned();
+    assert!(
+        printed.starts_with("PATH=") && printed.trim_end().len() > "PATH=".len(),
+        "{printed}"
+    );
 }
 
 /// The login shell's environment is read with a `BoundedCommand` and handed to the user's
 /// terminals: the pins must not be in it.
 #[test]
 fn a_command_gets_no_git_config_pins_unless_asked() {
-    let mut command = sh("env", TIMEOUT);
+    let mut command = steps(&["environment"], TIMEOUT);
 
     let output = command.run().expect("ran");
 
@@ -429,21 +484,22 @@ fn a_git_config_count_git_would_refuse_is_taken_as_none() {
 #[test]
 fn stdin_is_closed_and_the_command_runs_in_the_given_folder() {
     let scratch = scratch_dir();
-    let mut command = sh("cat; pwd", TIMEOUT);
+    let mut command = steps(&["stdin", "pwd"], TIMEOUT);
     command.current_dir(scratch.path());
 
     let output = command.run().expect("ran");
 
-    let folder = fs::canonicalize(scratch.path()).expect("canonical");
+    let printed = String::from_utf8_lossy(&output.stdout).into_owned();
     assert_eq!(
-        String::from_utf8_lossy(&output.stdout).trim(),
-        folder.display().to_string()
+        fs::canonicalize(printed.trim()).expect("the folder it printed"),
+        fs::canonicalize(scratch.path()).expect("canonical"),
+        "nothing read from stdin, then the folder: {printed:?}"
     );
 }
 
 #[test]
 fn discarded_stderr_is_empty() {
-    let mut command = sh("echo noise >&2; echo kept", TIMEOUT);
+    let mut command = steps(&["err:noise", "line:kept"], TIMEOUT);
     command.discard_stderr();
 
     let output = command.run().expect("ran");
@@ -455,6 +511,10 @@ fn discarded_stderr_is_empty() {
 // --- resolve_on_path ---
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_program_is_resolved_on_the_given_environments_path_in_order() {
     let scratch = scratch_dir();
     executable(&scratch, "unrelated", "other");
@@ -473,6 +533,10 @@ fn a_program_is_resolved_on_the_given_environments_path_in_order() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn relative_entries_and_files_that_are_not_executable_are_skipped() {
     let scratch = scratch_dir();
     let plain = scratch.path().join("plain");
@@ -491,6 +555,10 @@ fn relative_entries_and_files_that_are_not_executable_are_skipped() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_program_missing_from_the_path_is_not_found() {
     let scratch = scratch_dir();
     executable(&scratch, "bin", "other");
@@ -512,14 +580,17 @@ fn an_empty_path_finds_nothing() {
 fn an_environment_without_a_path_falls_back_to_the_apps_own_path() {
     let without = FixedProcessEnvironment::new(vec![("HOME".to_owned(), "/nowhere".to_owned())]);
 
-    let resolved = resolve_on_path(Path::new("sh"), &without);
+    let resolved = resolve_on_path(Path::new(SYSTEM_PROGRAM), &without);
 
     assert!(resolved.is_ok_and(|program| program.is_absolute()));
 }
 
 #[test]
 fn an_environment_with_no_variables_falls_back_to_the_apps_own_path() {
-    let resolved = resolve_on_path(Path::new("sh"), &FixedProcessEnvironment::new(Vec::new()));
+    let resolved = resolve_on_path(
+        Path::new(SYSTEM_PROGRAM),
+        &FixedProcessEnvironment::new(Vec::new()),
+    );
 
     assert!(resolved.is_ok_and(|program| program.is_absolute()));
 }
@@ -535,6 +606,10 @@ fn a_program_given_as_a_path_is_used_as_is() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_program_that_is_not_utf8_is_rejected_explicitly() {
     let program = Path::new(OsStr::from_bytes(b"to\xffol"));
 
@@ -544,6 +619,10 @@ fn a_program_that_is_not_utf8_is_rejected_explicitly() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_program_path_that_is_not_utf8_is_rejected_explicitly() {
     let program = Path::new(OsStr::from_bytes(b"/opt/to\xffol"));
 
@@ -552,13 +631,166 @@ fn a_program_path_that_is_not_utf8_is_rejected_explicitly() {
     assert_eq!(resolved, Err(ResolveError::NotUtf8(program.to_path_buf())));
 }
 
+/// A file `name` in `dir` of `scratch`, of any content: on Windows its name makes it a program.
+fn file_named(scratch: &ScratchDir, dir: &str, name: &str) -> PathBuf {
+    scratch.write(&format!("{dir}/{name}"), "@echo off\r\n")
+}
+
+#[test]
+fn the_program_extensions_of_windows_are_those_of_pathext_it_can_start_in_its_order() {
+    assert_eq!(
+        windows_program_extensions(Some(
+            ".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC;.PS1"
+        )),
+        [".com", ".exe", ".bat", ".cmd"]
+    );
+    assert_eq!(
+        windows_program_extensions(Some(".CMD;.exe; .Bat ;.CMD")),
+        [".cmd", ".exe", ".bat"]
+    );
+    assert_eq!(
+        windows_program_extensions(None),
+        [".com", ".exe", ".bat", ".cmd"]
+    );
+    assert_eq!(
+        windows_program_extensions(Some(".PS1;.JS")),
+        [".com", ".exe", ".bat", ".cmd"],
+        "none it can start: Windows' own"
+    );
+}
+
+#[test]
+#[cfg_attr(not(windows), ignore = "Windows only: PATHEXT and `Path`")]
+fn on_windows_a_name_is_a_program_of_pathext_in_the_first_folder_never_an_extensionless_file() {
+    let scratch = scratch_dir();
+    // What npm puts in its global folder: a shell script, a PowerShell one and a batch file.
+    file_named(&scratch, "npm", "claude");
+    file_named(&scratch, "npm", "claude.ps1");
+    let shim = file_named(&scratch, "npm", "claude.cmd");
+    file_named(&scratch, "later", "claude.exe");
+    let search = std::env::join_paths([scratch.path().join("npm"), scratch.path().join("later")])
+        .expect("a search path")
+        .into_string()
+        .expect("UTF-8");
+    // `Path`, as Windows spells it.
+    let environment = FixedProcessEnvironment::new(vec![
+        ("Path".to_owned(), search),
+        (
+            "PATHEXT".to_owned(),
+            ".COM;.EXE;.BAT;.CMD;.VBS;.JS;.PS1".to_owned(),
+        ),
+    ]);
+
+    assert_eq!(
+        resolve_on_path(Path::new("claude"), &environment),
+        Ok(shim.clone())
+    );
+    assert_eq!(
+        resolve_on_path(Path::new("claude.cmd"), &environment),
+        Ok(shim)
+    );
+    assert_eq!(
+        resolve_on_path(Path::new("claude.ps1"), &environment),
+        Err(ResolveError::NotFound("claude.ps1".to_owned())),
+        "a PowerShell script is not a program the app starts"
+    );
+}
+
+#[test]
+#[cfg_attr(not(windows), ignore = "Windows only: PATHEXT")]
+fn on_windows_an_executable_comes_before_a_batch_file_of_the_same_folder() {
+    let scratch = scratch_dir();
+    file_named(&scratch, "bin", "codex.cmd");
+    let native = file_named(&scratch, "bin", "codex.exe");
+    let path = scratch.path().join("bin").display().to_string();
+
+    let resolved = resolve_on_path(Path::new("codex"), &environment_with_path(&path));
+
+    assert_eq!(resolved, Ok(native));
+}
+
+#[test]
+#[cfg_attr(
+    not(windows),
+    ignore = "Windows only: a fake program installed as `claude.exe`"
+)]
+fn on_windows_a_fake_program_is_found_by_its_bare_name_and_runs() {
+    let scratch = scratch_dir();
+    let installed =
+        test_support::fake_program(&scratch.path().join("bin"), "claude", "claude-version");
+    let path = scratch.path().join("bin").display().to_string();
+
+    let resolved =
+        resolve_on_path(Path::new("claude"), &environment_with_path(&path)).expect("found");
+    let output = BoundedCommand::new(&resolved, TIMEOUT).run().expect("ran");
+
+    assert_eq!(resolved, installed);
+    assert_eq!(output.stdout, b"2.1.346 (Claude Code)\n");
+}
+
+#[test]
+#[cfg_attr(not(windows), ignore = "Windows only: batch files run through cmd.exe")]
+fn on_windows_a_batch_file_gets_an_argument_cmd_would_run_as_text() {
+    let scratch = scratch_dir();
+    // `cmd.exe` takes no `\\?\` path (what a canonical scratch folder is on Windows).
+    let folder = PathBuf::from(
+        scratch
+            .path()
+            .display()
+            .to_string()
+            .trim_start_matches(r"\\?\"),
+    );
+    let marker = folder.join("injected");
+    scratch.write("bin/echoes.cmd", "@echo off\r\necho %*\r\n");
+    let shim = folder.join("bin").join("echoes.cmd");
+    let argument = format!("a & echo x > \"{}\"", marker.display());
+
+    let output = BoundedCommand::new(&shim, TIMEOUT)
+        .arg(&argument)
+        .run()
+        .expect("ran");
+
+    assert!(output.status.success(), "{output:?}");
+    assert!(!marker.exists(), "cmd.exe ran what the argument held");
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("echo x"),
+        "{output:?}"
+    );
+}
+
 // --- usual_bin_folders ---
 
 fn home_variable(home: &ScratchDir) -> (String, String) {
     ("HOME".to_owned(), home.path().display().to_string())
 }
 
+/// The folders of `usual_bin_folders` in `home` (the system's are checked on their own).
+fn in_home(home: &ScratchDir, environment: &[(String, String)]) -> Vec<PathBuf> {
+    usual_bin_folders(environment)
+        .into_iter()
+        .filter(|folder| folder.starts_with(home.path()))
+        .collect()
+}
+
+/// The folders of `usual_bin_folders` outside any home: the system's package managers'.
+fn system_folders(environment: &[(String, String)]) -> Vec<PathBuf> {
+    usual_bin_folders(environment)
+        .into_iter()
+        .filter(|folder| {
+            SYSTEM_FOLDERS
+                .iter()
+                .any(|system| folder == Path::new(system))
+        })
+        .collect()
+}
+
+const SYSTEM_FOLDERS: [&str; 3] = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"];
+
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn the_usual_bin_folders_are_the_ones_that_exist_in_the_users_home() {
     let home = scratch_dir();
     executable(&home, ".local/bin", "claude");
@@ -566,13 +798,47 @@ fn the_usual_bin_folders_are_the_ones_that_exist_in_the_users_home() {
     home.write(".cargo/bin", "a file, not a folder");
 
     assert_eq!(
-        usual_bin_folders(&[home_variable(&home)]),
+        in_home(&home, &[home_variable(&home)]),
         [home.path().join(".local/bin"), home.path().join(".bun/bin")]
     );
-    assert!(usual_bin_folders(&[]).is_empty(), "no home, no folder");
+    assert_eq!(
+        usual_bin_folders(&[]),
+        system_folders(&[]),
+        "no home, no folder of the user's"
+    );
+}
+
+/// An app opened from Finder or the Dock has `/usr/bin:/bin:/usr/sbin:/sbin` only: Homebrew's
+/// folders (Apple silicon and Intel) come after the user's, when they exist.
+#[cfg(target_os = "macos")]
+#[test]
+fn on_macos_homebrews_folders_that_exist_come_after_the_users() {
+    let home = scratch_dir();
+    executable(&home, ".local/bin", "claude");
+    let existing: Vec<PathBuf> = SYSTEM_FOLDERS
+        .iter()
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_dir())
+        .collect();
+    assert!(!existing.is_empty(), "a macOS runner has Homebrew");
+
+    let mut expected = vec![home.path().join(".local/bin")];
+    expected.extend(existing);
+    assert_eq!(usual_bin_folders(&[home_variable(&home)]), expected);
+}
+
+/// On Linux the system's package managers install where every `PATH` already looks.
+#[cfg(target_os = "linux")]
+#[test]
+fn on_linux_no_folder_outside_the_home_is_added() {
+    assert!(usual_bin_folders(&[]).is_empty());
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_tool_installed_elsewhere_is_looked_for_where_its_variable_says() {
     let home = scratch_dir();
     executable(&home, "tools/bun/bin", "codex");
@@ -580,15 +846,22 @@ fn a_tool_installed_elsewhere_is_looked_for_where_its_variable_says() {
     let elsewhere = home.path().join("tools/bun");
 
     assert_eq!(
-        usual_bin_folders(&[
-            home_variable(&home),
-            ("BUN_INSTALL".to_owned(), elsewhere.display().to_string()),
-        ]),
+        in_home(
+            &home,
+            &[
+                home_variable(&home),
+                ("BUN_INSTALL".to_owned(), elsewhere.display().to_string()),
+            ]
+        ),
         [elsewhere.join("bin")]
     );
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn nvms_folder_is_the_one_of_its_default_version() {
     let home = scratch_dir();
     for version in ["v9.0.0", "v22.9.1", "v22.10.0", "v24.1.0"] {
@@ -596,7 +869,7 @@ fn nvms_folder_is_the_one_of_its_default_version() {
     }
     home.write(".nvm/alias/lts/jod", "v22.10.0\n");
     home.write(".nvm/alias/lts/*", "lts/jod\n");
-    let found = || usual_bin_folders(&[home_variable(&home)]);
+    let found = || in_home(&home, &[home_variable(&home)]);
     let bin_of = |version: &str| {
         vec![
             home.path()
@@ -620,4 +893,33 @@ fn nvms_folder_is_the_one_of_its_default_version() {
         home.write(".nvm/alias/default", default);
         assert_eq!(found(), bin_of(version), "{default:?}");
     }
+}
+
+#[test]
+#[cfg_attr(not(windows), ignore = "Windows only: known folders")]
+fn on_windows_the_usual_folders_are_claude_codes_and_npms_then_the_package_managers() {
+    let profile = scratch_dir();
+    let local = profile.folder(".local/bin");
+    let roaming = profile.folder("AppData/Roaming");
+    let npm = profile.folder("AppData/Roaming/npm");
+    let local_app_data = profile.folder("AppData/Local");
+    let pnpm = profile.folder("AppData/Local/pnpm");
+    let environment = vec![
+        (
+            "USERPROFILE".to_owned(),
+            profile.path().display().to_string(),
+        ),
+        ("APPDATA".to_owned(), roaming.display().to_string()),
+        (
+            "LOCALAPPDATA".to_owned(),
+            local_app_data.display().to_string(),
+        ),
+    ];
+
+    let folders: Vec<PathBuf> = usual_bin_folders(&environment)
+        .into_iter()
+        .filter(|folder| folder.starts_with(profile.path()))
+        .collect();
+
+    assert_eq!(folders, [local, npm, pnpm]);
 }

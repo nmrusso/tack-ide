@@ -13,6 +13,10 @@ fn query(branch: Option<&str>) -> ResolveSessionWorkflowQuery {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn without_a_profile_there_is_no_profile_and_no_ticket() {
     let fixture = fixture();
     fixture.git.branch(ROOT, "ABC-1");
@@ -28,6 +32,10 @@ fn without_a_profile_there_is_no_profile_and_no_ticket() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn derives_the_ticket_and_its_link_from_the_given_branch() {
     let fixture = with_profile();
     let view = fixture
@@ -46,6 +54,10 @@ fn derives_the_ticket_and_its_link_from_the_given_branch() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn without_a_branch_it_asks_git() {
     let fixture = with_profile();
     fixture.git.branch(ROOT, "XY-3");
@@ -61,6 +73,10 @@ fn without_a_branch_it_asks_git() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_branch_that_does_not_match_has_no_ticket() {
     let fixture = with_profile();
     let view = fixture
@@ -73,6 +89,10 @@ fn a_branch_that_does_not_match_has_no_ticket() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn when_git_fails_the_branch_is_unknown() {
     let fixture = with_profile();
     fixture.git.fail();
@@ -86,6 +106,10 @@ fn when_git_fails_the_branch_is_unknown() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_invalid_profile_is_a_clear_error() {
     let fixture = fixture();
     fixture
@@ -103,6 +127,10 @@ fn an_invalid_profile_is_a_clear_error() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_newer_profile_version_is_unsupported() {
     let fixture = fixture();
     fixture

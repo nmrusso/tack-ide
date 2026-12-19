@@ -1,7 +1,7 @@
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::time::Duration;
+use test_support::unix::symlink;
 
 use catalog::{UnwatchAllCatalogsCommand, UnwatchCatalogCommand, WatchCatalogCommand};
 
@@ -18,6 +18,10 @@ fn watch(root: Option<String>) -> WatchCatalogCommand {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_skill_added_and_edited_in_the_users_folder_is_published() {
     let fixture = Fixture::new();
     fixture.write_home(".claude/history.jsonl", "");
@@ -52,6 +56,10 @@ fn a_skill_added_and_edited_in_the_users_folder_is_published() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn other_files_in_the_users_folder_and_the_project_publish_nothing() {
     let fixture = Fixture::new();
     fixture.write_home(".claude/skills/a/SKILL.md", "a\n");
@@ -74,6 +82,10 @@ fn other_files_in_the_users_folder_and_the_project_publish_nothing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_project_that_gets_its_first_skill_is_published_and_then_followed() {
     let fixture = Fixture::new();
     let mut module = module(&fixture);
@@ -163,6 +175,10 @@ fn watch_project(fixture: &Fixture) -> crate::support::Module {
     module
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_link_to_a_large_tree_takes_a_bounded_number_of_watches() {
     let fixture = Fixture::new();
@@ -191,6 +207,10 @@ fn a_link_to_a_large_tree_takes_a_bounded_number_of_watches() {
     );
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_skills_folder_that_is_a_link_to_a_large_tree_is_bounded_when_it_appears_later() {
     let fixture = Fixture::new();
@@ -205,6 +225,10 @@ fn a_skills_folder_that_is_a_link_to_a_large_tree_is_bounded_when_it_appears_lat
     assert!((1..=MOST_LINKED).contains(&held), "{held} watches");
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_link_loop_is_watched_once() {
     let fixture = Fixture::new();

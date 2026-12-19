@@ -47,6 +47,10 @@ fn codex(session_id: Option<&str>, name: Option<&str>) -> Result<PlannedLaunch, 
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn claude_runs_with_the_apps_session_id_and_the_name() {
     let launch = claude(Some(SESSION_ID), Some("Fix login")).expect("planned");
 
@@ -67,6 +71,10 @@ fn claude_runs_with_the_apps_session_id_and_the_name() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn claude_without_a_name_gets_only_the_session_id() {
     let launch = claude(Some(SESSION_ID), None).expect("planned");
 
@@ -74,6 +82,10 @@ fn claude_without_a_name_gets_only_the_session_id() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_blank_name_is_left_out_and_a_name_is_trimmed() {
     let blank = claude(Some(SESSION_ID), Some("   ")).expect("planned");
     assert_eq!(blank.args, ["--session-id", SESSION_ID]);
@@ -86,6 +98,10 @@ fn a_blank_name_is_left_out_and_a_name_is_trimmed() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_session_id_is_written_in_canonical_form() {
     let launch = claude(Some("01890A5D-AC96-774B-BCCE-B302099A8057"), None).expect("planned");
 
@@ -93,6 +109,10 @@ fn the_session_id_is_written_in_canonical_form() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn claude_needs_a_session_id() {
     assert_eq!(
         claude(None, Some("x")),
@@ -101,6 +121,10 @@ fn claude_needs_a_session_id() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn claude_rejects_a_session_id_that_is_not_a_uuid() {
     assert_eq!(
         claude(Some("not-a-uuid"), None),
@@ -109,6 +133,10 @@ fn claude_rejects_a_session_id_that_is_not_a_uuid() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn codex_runs_plain_and_ignores_the_name() {
     let launch = codex(None, Some("Fix login")).expect("planned");
 
@@ -119,6 +147,10 @@ fn codex_runs_plain_and_ignores_the_name() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn codex_does_not_take_a_session_id() {
     assert_eq!(
         codex(Some(SESSION_ID), None),
@@ -161,6 +193,10 @@ fn resume(
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn claude_resumes_its_session_by_id_with_the_name() {
     let launch = resume(ProviderKind::Claude, SESSION_ID, Some(" Fix login ")).expect("planned");
 
@@ -181,6 +217,10 @@ fn claude_resumes_its_session_by_id_with_the_name() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn claude_resumes_without_a_name_and_rejects_an_id_that_is_not_a_uuid() {
     let launch = resume(ProviderKind::Claude, SESSION_ID, Some("  ")).expect("planned");
     assert_eq!(launch.args, ["--resume", SESSION_ID]);
@@ -192,6 +232,10 @@ fn claude_resumes_without_a_name_and_rejects_an_id_that_is_not_a_uuid() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn codex_resumes_with_its_subcommand_and_ignores_the_name() {
     let launch = resume(
         ProviderKind::Codex,
@@ -208,6 +252,10 @@ fn codex_resumes_with_its_subcommand_and_ignores_the_name() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn codex_needs_an_id_to_resume() {
     assert_eq!(
         resume(ProviderKind::Codex, "  ", None),
@@ -216,6 +264,10 @@ fn codex_needs_an_id_to_resume() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn plan_picks_new_or_resume_and_resume_needs_an_id() {
     let plan = |mode, session_id| {
         plan(
@@ -265,6 +317,10 @@ fn resuming_rejects_a_relative_working_directory() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn claude_with_hooks_gets_the_hook_settings_after_its_other_arguments() {
     let launch = claude_with_hooks(Some("Fix login"));
 
@@ -282,6 +338,10 @@ fn claude_with_hooks_gets_the_hook_settings_after_its_other_arguments() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_hook_settings_run_the_hook_program_on_every_subscribed_event() {
     let launch = claude_with_hooks(None);
     let settings: Value =
@@ -313,6 +373,10 @@ fn the_hook_settings_run_the_hook_program_on_every_subscribed_event() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_permission_request_hook_matches_every_tool_and_may_wait_for_the_user() {
     let launch = claude_with_hooks(None);
     let settings: Value =
@@ -334,6 +398,10 @@ fn a_permission_request_hook_matches_every_tool_and_may_wait_for_the_user() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn claude_with_hooks_gets_the_hook_socket_in_its_environment() {
     let launch = claude_with_hooks(None);
 
@@ -364,6 +432,10 @@ fn codex_with_hooks(program: &str) -> PlannedLaunch {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn codex_with_hooks_notifies_the_hook_program_with_its_provider() {
     let launch = codex_with_hooks("/opt/tack ide/tack-hook");
 
@@ -381,6 +453,10 @@ fn codex_with_hooks_notifies_the_hook_program_with_its_provider() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_notify_program_is_a_valid_toml_string_whatever_its_path() {
     let launch = codex_with_hooks(r#"/home/o"neil/a\b/tack-hook"#);
 
@@ -391,6 +467,10 @@ fn the_notify_program_is_a_valid_toml_string_whatever_its_path() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn control_characters_in_the_notify_program_are_escaped() {
     let launch = codex_with_hooks("/opt/a\tb/tack-hook");
 
@@ -401,6 +481,10 @@ fn control_characters_in_the_notify_program_are_escaped() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_resumed_session_reports_its_activity_too() {
     let hook = hook();
     let resume = |kind, session_id| {

@@ -3,6 +3,8 @@
 //! process-wide, so parallel tests would steal each other's signals; for the same reason this is
 //! a test binary of its own (not in `app/`).
 
+// Unix signals: Windows has none of them (the app handles none there).
+#![cfg(unix)]
 #![expect(
     clippy::expect_used,
     reason = "test helpers outside `#[test]` fns fail loudly on broken setup"

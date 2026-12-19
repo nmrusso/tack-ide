@@ -1,22 +1,20 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
-use notify::{ErrorKind, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::ErrorKind;
 use shared::MutexExt;
 
 use crate::domain::types::watch_limits::WatchLimits;
-
-pub(crate) type SharedWatcher = Arc<Mutex<RecommendedWatcher>>;
+use crate::infrastructure::services::folder_watcher::SharedWatcher;
 
 /// Never watched: what changes in it is not reported either (`ChangedPaths`).
 const GIT_DIR: &str = ".git";
 
-/// The watches on the followed entries of one root: one non-recursive watch per folder under
-/// them, symlinks followed, within `WatchLimits`. The watcher it is given every time is the
+/// The watches on the followed entries of one root: each folder under them watched without
+/// recursion, symlinks followed, within `WatchLimits`. The watcher it is given every time is the
 /// root's, which also watches the root itself.
 ///
 /// - Under one entry a folder is watched at one path only, however many links lead to it (so a
@@ -28,6 +26,8 @@ const GIT_DIR: &str = ".git";
 ///   left out is the deepest.
 pub(crate) struct EntryWatches {
     root: PathBuf,
+    /// `root` with every link followed: what `fs::canonicalize` gives under it.
+    real_root: PathBuf,
     limits: WatchLimits,
     state: Mutex<State>,
 }
@@ -45,10 +45,40 @@ struct State {
     told_full: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+/// Which folder a path leads to, whatever links it goes through: its device and inode.
+#[cfg(unix)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 struct FolderId {
     device: u64,
     inode: u64,
+}
+
+/// Which folder a path leads to, whatever links it goes through: its real path (Windows tells a
+/// file's index only to unstable or `unsafe` code).
+#[cfg(not(unix))]
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct FolderId {
+    real_path: PathBuf,
+}
+
+impl FolderId {
+    /// The folder at `path`; `None` when it is not one.
+    #[cfg(unix)]
+    fn of(path: &Path) -> Option<Self> {
+        use std::os::unix::fs::MetadataExt;
+        let metadata = fs::metadata(path).ok().filter(fs::Metadata::is_dir)?;
+        Some(Self {
+            device: metadata.dev(),
+            inode: metadata.ino(),
+        })
+    }
+
+    /// The folder at `path`; `None` when it is not one.
+    #[cfg(not(unix))]
+    fn of(path: &Path) -> Option<Self> {
+        let real_path = fs::canonicalize(path).ok()?;
+        real_path.is_dir().then_some(Self { real_path })
+    }
 }
 
 /// A watched folder.
@@ -71,6 +101,7 @@ impl EntryWatches {
     pub(crate) fn new(root: &Path, entries: BTreeSet<OsString>, limits: WatchLimits) -> Self {
         Self {
             root: root.to_path_buf(),
+            real_root: fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf()),
             limits,
             state: Mutex::new(State {
                 entries,
@@ -210,7 +241,7 @@ impl EntryWatches {
                 continue;
             };
             *state.count(watched.linked) -= 1;
-            let key = (entry.to_owned(), watched.id);
+            let key = (entry.to_owned(), watched.id.clone());
             state.seen.remove(&key);
             if state.met_again.contains(&key) {
                 again.insert(key.0);
@@ -292,7 +323,7 @@ impl Walk<'_> {
 
     /// An entry that is, or leads to, a folder of the root: one of its own, whatever its size.
     fn is_inside_the_root(&self, entry: &Path) -> bool {
-        fs::canonicalize(entry).is_ok_and(|folder| folder.starts_with(&self.watches.root))
+        fs::canonicalize(entry).is_ok_and(|folder| folder.starts_with(&self.watches.real_root))
     }
 
     fn run(&mut self) {
@@ -356,14 +387,10 @@ impl Walk<'_> {
         let Some(entry) = self.watches.entry_of(&folder.path) else {
             return;
         };
-        let id = match fs::metadata(&folder.path) {
-            Ok(metadata) if metadata.is_dir() => FolderId {
-                device: metadata.dev(),
-                inode: metadata.ino(),
-            },
-            _ => return,
+        let Some(id) = FolderId::of(&folder.path) else {
+            return;
         };
-        let key = (entry.to_owned(), id);
+        let key = (entry.to_owned(), id.clone());
         if self.state.seen.contains(&key) {
             self.state.met_again.insert(key);
             return;
@@ -377,10 +404,7 @@ impl Walk<'_> {
             self.full();
             return;
         }
-        let watched = self
-            .watcher
-            .lock_unpoisoned()
-            .watch(&folder.path, RecursiveMode::NonRecursive);
+        let watched = self.watcher.lock_unpoisoned().watch(&folder.path);
         if let Err(error) = watched {
             tracing::debug!(folder = %folder.path.display(), %error, "folder not watched");
             self.failed += 1;

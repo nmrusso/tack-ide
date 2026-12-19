@@ -79,6 +79,10 @@ fn changed(
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn lists_the_main_worktree_and_the_linked_ones_with_their_branches() {
     let repo = repo();
     let beta = repo.scratch.path().join("app-beta");
@@ -104,6 +108,10 @@ fn lists_the_main_worktree_and_the_linked_ones_with_their_branches() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_worktree_added_or_removed_outside_the_app_is_seen() {
     let repo = repo();
     let mut changes = repo.handlers.worktrees_changed().subscribe();
@@ -142,6 +150,10 @@ fn a_worktree_added_or_removed_outside_the_app_is_seen() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn creates_a_worktree_under_claude_worktrees_on_a_new_branch() {
     let repo = repo();
 
@@ -191,6 +203,10 @@ fn listed(change: &ProjectWorktreesChanged, path: &Path) -> bool {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_project_open_at_startup_sees_worktrees_added_and_removed_by_an_agent() {
     let repo = repo();
     for name in ["one", "two", "three"] {
@@ -249,6 +265,10 @@ fn a_project_open_at_startup_sees_worktrees_added_and_removed_by_an_agent() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_registry_removed_with_the_last_worktree_is_followed_again_when_it_comes_back() {
     let repo = repo();
     let mut changes = repo.handlers.worktrees_changed().subscribe();

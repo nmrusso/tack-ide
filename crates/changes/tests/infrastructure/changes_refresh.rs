@@ -3,10 +3,10 @@
 //! working tree change, debounced. Real git and the real watcher, on temporary repositories.
 
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
+use test_support::unix::symlink;
 
 use changes::wiring::{
     ChangesHandlers, ChangesPorts, GIT_STATE_DEBOUNCE, GIT_TIMEOUT, debounced_git_state_watcher,
@@ -117,6 +117,10 @@ fn staging_committing_and_switching_branch_in_the_main_worktree_announce_its_cha
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_linked_worktree_is_followed_through_its_own_git_dir_and_the_common_refs() {
     let mut on = following();
     let feature = on.repo.add_worktree("feature");
@@ -205,6 +209,10 @@ fn reading_the_changes_announces_nothing_so_a_refresh_never_feeds_itself() {
     assert!(on.announced(SETTLE).is_empty());
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn links_in_the_refs_are_not_followed() {
     let mut on = following();
@@ -220,6 +228,10 @@ fn links_in_the_refs_are_not_followed() {
     on.announced_for(&root).expect("a new ref is announced");
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn refs_that_are_a_link_are_left_out_and_the_rest_is_followed() {
     let mut on = following();

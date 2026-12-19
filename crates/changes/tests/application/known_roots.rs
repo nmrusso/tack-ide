@@ -16,6 +16,10 @@ impl KnownRoots for Only {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_folder_that_is_no_open_project_nor_session_folder_is_refused() {
     let fixture = fixture();
     fixture.git.worktree(MAIN, Some("main"), Some("m1"));
@@ -58,6 +62,10 @@ fn a_folder_that_is_no_open_project_nor_session_folder_is_refused() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn another_worktree_of_a_known_folders_repository_can_be_compared_with_it() {
     let fixture = fixture();
     fixture.git.worktree(MAIN, Some("main"), Some("m1"));

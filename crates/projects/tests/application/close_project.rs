@@ -10,6 +10,10 @@ fn close(project_id: &str) -> CloseProjectCommand {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn closing_removes_it_from_the_open_projects_and_publishes_project_closed() {
     let mut fixture = fixture();
     fixture.inspector.directory("/work/app", "/work/app");
@@ -41,6 +45,10 @@ fn closing_removes_it_from_the_open_projects_and_publishes_project_closed() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn closing_a_closed_project_does_nothing() {
     let mut fixture = fixture();
     fixture.inspector.directory("/work/app", "/work/app");

@@ -36,10 +36,12 @@ use crate::infrastructure::services::bus_activity_source::BusActivitySource;
 use crate::infrastructure::services::codex_model_cache::CodexModelCache;
 use crate::infrastructure::services::codex_rollout_locator::CodexRolloutLocator;
 use crate::infrastructure::services::hook_frame_reader;
+#[cfg(unix)]
 use crate::infrastructure::services::hook_socket_listener::{HookSocketListener, ListenerRules};
 use crate::infrastructure::services::hook_socket_path;
 use crate::infrastructure::services::no_hook_decisions::NoHookDecisions;
 use crate::infrastructure::services::path_binary_locator::PathBinaryLocator;
+#[cfg(unix)]
 use crate::infrastructure::services::socket_hook_decisions::SocketHookDecisions;
 
 /// How long `<binary> --version` may take before the provider is reported unavailable.
@@ -163,30 +165,76 @@ pub fn codex_model_catalog(cache_file: PathBuf) -> Arc<dyn ModelCatalog> {
 }
 
 /// Where Codex keeps its files (`sessions/`, `models_cache.json`) for a user whose environment is
-/// `environment`: `$CODEX_HOME`, else `$HOME/.codex`; `None` without either.
+/// `environment`: `$CODEX_HOME`, else `$HOME/.codex` (on Windows `%USERPROFILE%\.codex` without a
+/// `HOME`); `None` without either.
 pub fn codex_home(environment: &[(String, String)]) -> Option<PathBuf> {
     let variable = |name: &str| {
         environment
             .iter()
             .rev()
-            .find(|(key, value)| key == name && !value.is_empty())
+            .find(|(key, value)| shared::is_same_variable(key, name) && !value.is_empty())
             .map(|(_, value)| PathBuf::from(value))
     };
+    let home = variable("HOME").or_else(|| {
+        if cfg!(windows) {
+            variable("USERPROFILE")
+        } else {
+            None
+        }
+    });
     variable("CODEX_HOME")
-        .or_else(|| variable("HOME").map(|home| home.join(".codex")))
+        .or_else(|| home.map(|home| home.join(".codex")))
         .filter(|home| home.is_absolute())
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(all(unix, any(test, feature = "test-support")))]
 pub use crate::infrastructure::services::hook_socket_listener::ListenerRules as HookListenerRules;
 
 /// The listening end of the hook pipeline (a Unix socket `tack-hook` writes to). Each hook
 /// frame is published on the bus it was started with as `ActivityReported`. Stops on `stop` or
 /// drop.
+#[cfg(unix)]
 pub struct HookListener {
     socket: HookSocketListener,
 }
 
+/// The listening end of the hook pipeline, which Windows does not have yet: it never starts
+/// (`start` says so), and the app runs without hooks.
+#[cfg(not(unix))]
+pub struct HookListener {
+    never: std::convert::Infallible,
+}
+
+#[cfg(not(unix))]
+impl HookListener {
+    /// # Errors
+    ///
+    /// Always `Unsupported`: no hook transport on this platform yet.
+    pub fn start(
+        _socket_path: PathBuf,
+        _clock: Arc<dyn Clock>,
+        _events: Arc<dyn EventBus<ActivityReported>>,
+    ) -> io::Result<Self> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "no hook transport on this platform yet",
+        ))
+    }
+
+    pub fn socket_path(&self) -> &Path {
+        match self.never {}
+    }
+
+    pub fn decisions(&self) -> Arc<dyn HookDecisions> {
+        match self.never {}
+    }
+
+    pub fn stop(&self) {
+        match self.never {}
+    }
+}
+
+#[cfg(unix)]
 impl HookListener {
     /// Listens on `socket_path`: its directory is created private (0700) if needed, the socket is
     /// 0600, and a stale socket left by a dead app is replaced.

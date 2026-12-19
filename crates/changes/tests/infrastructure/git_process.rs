@@ -9,9 +9,9 @@ use changes::{
     ReadWorktreeFileStatusQuery,
 };
 use shared::{BroadcastEventBus, TrustedRoots};
-use test_support::{FakeTrustedRoots, trusting_everything};
+use test_support::{FakeTrustedRoots, fake_program_playing, trusting_everything};
 
-use crate::support::{Repo, fixture};
+use crate::support::Repo;
 
 fn handlers_with(program: PathBuf, timeout: Duration) -> ChangesHandlers {
     handlers_with_trust(program, timeout, trusting_everything())
@@ -34,7 +34,10 @@ fn git_runs_without_optional_locks() {
     let repo = Repo::with_initial_commit();
     repo.write("wip.txt", "w\n");
     let log = repo.scratch.path().join("git-calls.log");
-    let handlers = handlers_with(fixture("recording_git.sh"), Duration::from_secs(10));
+    let handlers = handlers_with(
+        fake_program_playing("recording-git"),
+        Duration::from_secs(10),
+    );
 
     handlers
         .list_worktree_changes
@@ -60,7 +63,7 @@ fn trust_adds_no_git_call_and_distrust_one() {
     for (trusted, calls) in [(trusting, 2), (untrusted, 3)] {
         let repo = Repo::with_initial_commit();
         let handlers = handlers_with_trust(
-            fixture("recording_git.sh"),
+            fake_program_playing("recording-git"),
             Duration::from_secs(10),
             trusted,
         );
@@ -79,7 +82,7 @@ fn trust_adds_no_git_call_and_distrust_one() {
 #[test]
 fn a_git_that_does_not_answer_is_killed_at_the_timeout() {
     let repo = Repo::with_initial_commit();
-    let handlers = handlers_with(fixture("hangs.sh"), Duration::from_millis(300));
+    let handlers = handlers_with(fake_program_playing("sleeps"), Duration::from_millis(300));
     let started = Instant::now();
 
     let error = handlers

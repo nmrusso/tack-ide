@@ -1,6 +1,5 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -115,14 +114,17 @@ impl PreviewFiles for FsPreviewFiles {
 }
 
 /// Writes the new file `path`, readable by the user only wherever its folder is (a page may show
-/// what is nobody else's business). Fails when it exists.
+/// what is nobody else's business; on Windows, the access list of its folder, which is the
+/// user's). Fails when it exists.
 fn write_private(path: &Path, content: &[u8]) -> io::Result<()> {
-    OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)?
-        .write_all(content)
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)?.write_all(content)
 }
 
 fn is_png(path: &Path) -> bool {

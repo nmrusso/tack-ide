@@ -12,6 +12,10 @@ use test_support::{TIMEOUT, next_event, scratch_dir};
 use crate::support::{CollectedOutput, SESSION_ID, Shell};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_real_shell_echoes_hi_resizes_and_is_killed() {
     let mut shell = Shell::spawn();
 
@@ -56,6 +60,10 @@ fn a_real_shell_echoes_hi_resizes_and_is_killed() {
 /// Keystrokes, pastes and split escape sequences arrive as many small writes: the PTY must get
 /// them in the order they were sent.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn many_small_writes_reach_the_pty_in_order() {
     let shell = Shell::spawn();
     let text: String = ('a'..='z').chain('A'..='Z').chain('0'..='9').collect();
@@ -68,6 +76,10 @@ fn many_small_writes_reach_the_pty_in_order() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn the_shell_starts_in_the_cwd_with_the_session_id_and_term_in_its_env() {
     let shell = Shell::spawn();
 
@@ -81,6 +93,10 @@ fn the_shell_starts_in_the_cwd_with_the_session_id_and_term_in_its_env() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_shell_that_exits_by_itself_publishes_terminal_exited_with_its_code() {
     let mut shell = Shell::spawn();
 
@@ -154,6 +170,10 @@ fn a_program_that_cannot_start_fails_with_the_cause_from_the_pty_library() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_program_runs_with_its_args_and_env_in_the_cwd_and_its_exit_is_published() {
     let handlers = TerminalHandlers::with_shell("/bin/sh");
     let mut exits = handlers.exits().subscribe();
@@ -193,6 +213,10 @@ fn a_program_runs_with_its_args_and_env_in_the_cwd_and_its_exit_is_published() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn the_given_environment_replaces_the_apps_own() {
     // As the app builds them (its login-shell environment, Settings' shell).
     let handlers = TerminalHandlers::new(
@@ -231,16 +255,11 @@ fn the_given_environment_replaces_the_apps_own() {
                 cwd: cwd.display().to_string(),
                 cols: 80,
                 rows: 24,
-                // Not a shell: it adds no variable of its own. It prints the values it finds,
-                // in this order, and fails when one is missing.
+                // Not a shell: it adds no variable of its own. It prints them all (BSD's
+                // `printenv` reads one name only).
                 launch: TerminalLaunch::Program {
-                    program: "/usr/bin/printenv".to_owned(),
-                    args: vec![
-                        leaked.clone(),
-                        "FROM_LOGIN_SHELL".to_owned(),
-                        "PATH".to_owned(),
-                        "TACK_SESSION_ID".to_owned(),
-                    ],
+                    program: "/usr/bin/env".to_owned(),
+                    args: Vec::new(),
                     env: Vec::new(),
                 },
             },
@@ -248,22 +267,29 @@ fn the_given_environment_replaces_the_apps_own() {
         )
         .expect("program spawned");
 
-    output.wait_for_line(SESSION_ID);
-    let printed: Vec<String> = output
-        .text()
-        .lines()
-        .map(|line| line.trim_end_matches('\r').to_owned())
-        .collect();
-    assert_eq!(
-        printed,
-        ["yes", "/usr/bin:/bin", SESSION_ID],
-        "{leaked} got through"
-    );
     let exit = next_event(&mut exits, TIMEOUT).expect("no exit within the timeout");
-    assert_eq!(exit.exit_code, 1, "{leaked} is not set");
+    assert_eq!(exit.exit_code, 0);
+    let text = output.text();
+    let printed: Vec<&str> = text
+        .lines()
+        .map(|line| line.trim_end_matches('\r'))
+        .collect();
+    let value = |name: &str| {
+        printed
+            .iter()
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+    };
+    assert_eq!(value("FROM_LOGIN_SHELL"), Some("yes"), "{printed:?}");
+    assert_eq!(value("PATH"), Some("/usr/bin:/bin"), "{printed:?}");
+    assert_eq!(value("TACK_SESSION_ID"), Some(SESSION_ID), "{printed:?}");
+    assert_eq!(value(&leaked), None, "{leaked} got through");
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn the_folder_its_process_works_in_follows_cd() {
     let shell = Shell::spawn();
     let sub = shell.cwd.join("sub");
@@ -286,6 +312,10 @@ fn the_folder_its_process_works_in_follows_cd() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn its_process_is_named_by_pid_while_it_runs() {
     let shell = Shell::spawn();
     let pid = shell
@@ -298,13 +328,7 @@ fn its_process_is_named_by_pid_while_it_runs() {
         .expect("a pid while it runs");
 
     // The shell leads its own process session.
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).expect("a live process");
-    let after_name = &stat[stat.rfind(')').expect("comm") + 2..];
-    let session: u32 = after_name
-        .split_whitespace()
-        .nth(3)
-        .and_then(|field| field.parse().ok())
-        .expect("session id");
+    let session = test_support::unix::process_session(pid).expect("a live process");
     assert_eq!(session, pid);
 
     let listed = shell

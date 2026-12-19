@@ -55,6 +55,10 @@ fn listed_progress(fixture: &Fixture, branch: &str) -> Option<(u32, u32)> {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn gives_the_progress_of_the_tickets_plan() {
     let fixture = with_profile();
     assert_eq!(progress(&fixture, "ABC-1"), None, "no plan yet");
@@ -66,6 +70,10 @@ fn gives_the_progress_of_the_tickets_plan() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn stops_at_the_first_task_list_that_can_be_read() {
     let fixture = fixture();
     fixture.source.set(ROOT, TWO_GLOBS);
@@ -99,6 +107,10 @@ fn stops_at_the_first_task_list_that_can_be_read() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn without_a_profile_it_says_so() {
     let error = fixture()
         .handlers

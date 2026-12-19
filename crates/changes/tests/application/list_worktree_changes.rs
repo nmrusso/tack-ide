@@ -13,6 +13,10 @@ fn overview_of(directory: &str) -> ListWorktreeChangesQuery {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn groups_changes_by_worktree_and_flags_files_changed_in_two_or_more() {
     let fixture = fixture();
     fixture.git.worktree(MAIN, Some("main"), Some("m1"));
@@ -65,6 +69,10 @@ fn groups_changes_by_worktree_and_flags_files_changed_in_two_or_more() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_worktree_without_its_folder_is_listed_without_changes() {
     let fixture = fixture();
     fixture.git.worktree(MAIN, Some("main"), Some("m1"));

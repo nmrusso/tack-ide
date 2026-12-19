@@ -4,8 +4,8 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::PathBuf;
+use test_support::unix::symlink;
 
 use catalog::{CatalogItemKindView, CatalogItemView};
 
@@ -30,6 +30,10 @@ fn located(fixture: &Fixture, items: &[CatalogItemView]) -> Vec<(CatalogItemKind
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn link_loops_list_each_real_file_once() {
     for links in [1, 4, 16] {
         let fixture = Fixture::new();
@@ -72,6 +76,10 @@ fn link_loops_list_each_real_file_once() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn linked_folders_and_files_are_found() {
     let fixture = Fixture::new();
     let shared = |relative: &str, text: &str| fixture.scratch.write(relative, text);

@@ -9,6 +9,9 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use nix::sys::socket::getsockopt;
+#[cfg(target_vendor = "apple")]
+use nix::sys::socket::sockopt::LocalPeerCred;
+#[cfg(target_os = "linux")]
 use nix::sys::socket::sockopt::PeerCredentials;
 use nix::unistd::getuid;
 use shared::{Clock, EventBus, MutexExt};
@@ -29,7 +32,8 @@ use shared::SessionId;
 ///
 /// - The socket's directory is private (0700, ours) and the socket is 0600.
 /// - A socket left by a dead app is replaced; one another live app answers on is not.
-/// - Only the user's own processes are read (the peer's uid, `SO_PEERCRED`).
+/// - Only the user's own processes are read (the peer's uid: `SO_PEERCRED` on Linux,
+///   `LOCAL_PEERCRED` on macOS).
 /// - Connections are served one at a time on a dedicated thread, so activity is published in
 ///   the order it arrived; a client gets `FRAME_BUDGET` to send its frame.
 /// - A Claude `PermissionRequest` whose hook waits for the app's decision
@@ -207,10 +211,22 @@ impl Served {
     /// Whether the process that connected runs as the user whose hooks are read. One that cannot
     /// be told is not.
     fn is_of_the_user(&self, stream: &UnixStream) -> bool {
-        getsockopt(stream, PeerCredentials)
+        peer_uid(stream)
             .inspect_err(|error| tracing::warn!(%error, "cannot tell who a hook connection is of"))
-            .is_ok_and(|peer| peer.uid() == self.rules.user)
+            .is_ok_and(|uid| uid == self.rules.user)
     }
+}
+
+/// The uid of the process at the other end of `stream`, as the kernel tells it.
+#[cfg(target_os = "linux")]
+fn peer_uid(stream: &UnixStream) -> nix::Result<u32> {
+    getsockopt(stream, PeerCredentials).map(|peer| peer.uid())
+}
+
+/// The uid of the process at the other end of `stream`, as the kernel tells it.
+#[cfg(target_vendor = "apple")]
+fn peer_uid(stream: &UnixStream) -> nix::Result<u32> {
+    getsockopt(stream, LocalPeerCred).map(|peer| peer.uid())
 }
 
 /// Reads the connection's frame and publishes it.
@@ -305,7 +321,7 @@ enum NotKept {
 /// Blocks until the hook waiting on `request` closes its end (or the connection fails), and says
 /// how its wait ended: only its own word tells one that waited in full.
 fn watch_until_closed(stream: &UnixStream, request: &HookRequestId) -> HookWaitEnd {
-    if stream.set_read_timeout(None).is_err() {
+    if hook_frame_reader::set_read_timeout(stream, None).is_err() {
         return HookWaitEnd::Cut;
     }
     let mut said = Vec::new();

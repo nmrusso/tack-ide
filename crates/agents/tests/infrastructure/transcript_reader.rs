@@ -284,6 +284,10 @@ fn without_blocking<T: Send + 'static>(read: impl FnOnce() -> T + Send + 'static
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Windows file semantics (sharing, locks, special files)"
+)]
 fn a_path_that_is_not_a_regular_file_is_refused_without_waiting_on_it() {
     let scratch = TranscriptDir::new();
     let transcript = meta(&scratch, "{}");
@@ -317,7 +321,7 @@ fn a_transcript_that_is_a_link_is_read() {
     let path = scratch.write(FIXTURE);
     let moved = path.with_file_name("moved.jsonl");
     std::fs::rename(&path, &moved).expect("moved");
-    std::os::unix::fs::symlink(&moved, &path).expect("link");
+    test_support::unix::symlink(&moved, &path).expect("link");
 
     let page = transcript_reader()
         .read(&path, TranscriptStart::Tail, 200)

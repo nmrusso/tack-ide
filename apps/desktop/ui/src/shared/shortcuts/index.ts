@@ -12,9 +12,11 @@ export {
   type ShortcutHandler,
 } from "./dispatcher";
 export { isFreshPress, isHeldFromElsewhere } from "./keyPress";
+export { keyPlatform, type KeyPlatform } from "./keyPlatform";
 export {
   formatKeyCombo,
   keyComboFromEvent,
+  keyComboLabel,
   keyComboParts,
   matchesKeyCombo,
   parseKeyCombo,
@@ -25,17 +27,20 @@ export {
   SHORTCUT_SCOPES,
   applyKeybindingOverrides,
   bindingConflicts,
+  defaultBindings,
   effectiveBinding,
   effectiveBindings,
   formatShortcut,
   getShortcut,
   isGlobalShortcutEvent,
+  isTerminalCopyKey,
   isTerminalSafeBinding,
   matchesShortcut,
   resetShortcutOverrides,
   sameKeyCombo,
   scopedShortcutFor,
   sessionSlotShortcut,
+  setKeyPlatform,
   setShortcutOverrides,
   shortcutLabel,
   shortcutsByScope,

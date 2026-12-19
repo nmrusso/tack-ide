@@ -9,6 +9,10 @@ use test_support::{TIMEOUT, eventually};
 use crate::support::{App, CollectedOutput};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_message_reaches_the_cli_in_its_real_pty_as_one_bracketed_paste_then_enter() {
     let app = App::start_with("fake_claude_reading_input.sh", ActivityTimings::default());
     let output = Arc::new(CollectedOutput::default());

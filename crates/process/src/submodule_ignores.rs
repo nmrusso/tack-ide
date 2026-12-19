@@ -1,8 +1,8 @@
 use std::fs;
-use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
+use std::path::PathBuf;
 
 use crate::git_restrictions::{GitConfigListingError, GitIn};
+use crate::os_bytes::os_string;
 
 /// The most of a `.gitmodules` that is read.
 const MAX_GITMODULES_BYTES: u64 = 256 * 1024;
@@ -23,8 +23,8 @@ pub(crate) fn gitmodules_ignores(git: &GitIn<'_>) -> Result<Vec<u8>, GitConfigLi
     let Some(listed) = listed_gitmodules(git)? else {
         return Ok(Vec::new());
     };
-    let listed = Path::new(std::ffi::OsStr::from_bytes(&listed));
-    let file = git.directory.join(listed);
+    let listed = PathBuf::from(os_string(&listed));
+    let file = git.directory.join(&listed);
     let entries = match fs::symlink_metadata(&file) {
         Ok(found) if !found.is_file() => {
             return Err(GitConfigListingError::Gitmodules("is not a plain file"));

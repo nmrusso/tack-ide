@@ -5,29 +5,46 @@
 //! `domain-is-pure`).
 //!
 //! - [`resolve_on_path`]: a program name looked up on the `PATH` of a
-//!   [`ProcessEnvironment`](shared::ProcessEnvironment) (the user's login shell's).
+//!   [`ProcessEnvironment`](shared::ProcessEnvironment) (the user's login shell's; on Windows,
+//!   with the extensions of `PATHEXT` the app can start: [`windows_program_extensions`]).
 //! - [`BoundedCommand`]: a short command run to its end within a deadline, in its own process
 //!   group, its output drained on threads; past the deadline the whole group is killed. In a
-//!   session of its own when it must not touch the terminal the app was started from.
+//!   session of its own when it must not touch the terminal the app was started from (through
+//!   `setsid` on Linux, `perl` on macOS).
+//! - [`user_shell`]: the user's login shell, `$SHELL` or their account's ([`account_shell`]); on
+//!   Windows PowerShell 7, else Windows PowerShell, else `cmd.exe`.
 //! - [`usual_bin_folders`]: where CLIs are usually installed for one user, for when the `PATH`
 //!   their login shell sets up is not known.
 //! - [`ProcessGroupChild`]: a long-lived child leading its own process group, ended with
 //!   everything it started and never reaped before its group is signalled.
+//! - [`process_table`]: what the system's process table says about any process (the members of
+//!   a process session, whether one still runs, its folder): `/proc` on Linux, `libproc` on macOS.
 //! - [`GIT_CONFIG_PINS`]: the git config fixed on the git the app runs for itself, directly or
 //!   through another CLI ([`git_config_pin_variables`]).
 //! - [`restricted_git_variables`]: what keeps that git from running what a repository names (its
 //!   filter drivers, hooks and transports), for folders the user does not trust.
+//! - [`raise_open_files_limit`]: the app's own limit of open files, raised on macOS (an app
+//!   opened from Finder gets 256), which its file watchers and the sessions' tools need.
 
 mod bounded_command;
 mod bounded_command_error;
 mod bounded_output;
 mod git_config_pins;
 mod git_restrictions;
+mod open_files_limit;
+mod os_bytes;
 mod output_drain;
+#[cfg(unix)]
 mod process_group_child;
+// No process groups on Windows: the child alone, behind the same contract.
+#[cfg(windows)]
+#[path = "process_group_child_windows.rs"]
+mod process_group_child;
+pub mod process_table;
 mod resolve_error;
 mod resolve_on_path;
 mod submodule_ignores;
+mod user_shell;
 mod usual_bin_folders;
 
 pub use bounded_command::BoundedCommand;
@@ -38,7 +55,9 @@ pub use git_restrictions::{
     GIT_CONFIG_LISTING, GitConfigListingError, repository_commands_undone,
     restricted_git_variables, undoing_repository_commands,
 };
+pub use open_files_limit::raise_open_files_limit;
 pub use process_group_child::ProcessGroupChild;
 pub use resolve_error::ResolveError;
-pub use resolve_on_path::resolve_on_path;
+pub use resolve_on_path::{resolve_on_path, windows_program_extensions};
+pub use user_shell::{account_shell, user_shell};
 pub use usual_bin_folders::usual_bin_folders;

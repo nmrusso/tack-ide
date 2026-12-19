@@ -27,6 +27,10 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn accepts_an_absolute_path() {
         let root = ServerRoot::new("/work/repo").expect("absolute");
         assert_eq!(root.as_path(), Path::new("/work/repo"));

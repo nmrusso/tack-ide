@@ -14,6 +14,10 @@ fn entry(p: &str, status: FileStatus, staged: bool) -> FileStatusEntry {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn lists_the_files_that_are_not_clean_relative_to_the_worktree_root() {
     let fixture = fixture();
     fixture
@@ -55,6 +59,10 @@ fn lists_the_files_that_are_not_clean_relative_to_the_worktree_root() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn never_lists_git_metadata() {
     let fixture = fixture();
     fixture.git.worktree(MAIN, Some("main"), Some("h0"));
@@ -78,6 +86,10 @@ fn never_lists_git_metadata() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn past_five_thousand_entries_the_status_is_truncated() {
     let fixture = fixture();
     fixture.git.worktree(MAIN, Some("main"), Some("h0"));
@@ -100,6 +112,10 @@ fn past_five_thousand_entries_the_status_is_truncated() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_folder_outside_git_or_relative_is_refused() {
     let fixture = fixture();
 

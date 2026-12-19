@@ -126,6 +126,10 @@ fn assert_reader_ended(client: Arc<SlowClient>) {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_server_nobody_reads_waits_and_nothing_is_lost_once_it_is_read() {
     let bridge = Bridge::new(&[]);
     let (_, pid, client) = waiting_server(&bridge, 1_000);
@@ -145,6 +149,10 @@ fn a_server_nobody_reads_waits_and_nothing_is_lost_once_it_is_read() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn stopping_a_server_that_waits_ends_it_and_its_reader() {
     let bridge = Bridge::new(&[]);
     let (id, pid, client) = waiting_server(&bridge, 100_000);
@@ -161,6 +169,10 @@ fn stopping_a_server_that_waits_ends_it_and_its_reader() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn quitting_the_app_ends_a_server_that_waits() {
     let bridge = Bridge::new(&[]);
     let (_, pid, client) = waiting_server(&bridge, 100_000);
@@ -175,6 +187,10 @@ fn quitting_the_app_ends_a_server_that_waits() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn another_client_takes_over_from_one_that_reads_nothing() {
     let bridge = Bridge::new(&[]);
     let (id, _, stalled) = waiting_server(&bridge, 200);
@@ -191,6 +207,10 @@ fn another_client_takes_over_from_one_that_reads_nothing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn an_answer_of_the_bridge_never_waits_for_the_editor() {
     let bridge = Bridge::new(&[]);
     let (id, client) = bridge.start();

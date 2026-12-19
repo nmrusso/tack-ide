@@ -1,4 +1,5 @@
-//! Builds the Resources module: `/proc` as the `ProcessStats`, the Session and Terminal modules
+//! Builds the Resources module: the system's process table as the `ProcessStats` (`/proc` on
+//! Linux, `libproc` on macOS), the Session and Terminal modules
 //! as the `ResourceOwners`, the sampler, the watch and every handler. The composition root
 //! manages `ResourceHandlers` as Tauri state, registers `ui_events()`, then (once the app is set
 //! up) calls `forward_events_to_ui` and `start_sampling` (keeping the returned job until exit).
@@ -30,7 +31,10 @@ use crate::application::services::usage_watch::UsageWatch;
 use crate::domain::events::resource_usage_sampled::ResourceUsageSampled;
 use crate::domain::services::process_stats::ProcessStats;
 use crate::infrastructure::jobs::resource_sampling_job::ResourceSamplingJob;
+#[cfg(target_os = "macos")]
+use crate::infrastructure::services::libproc_process_stats::LibprocProcessStats;
 use crate::infrastructure::services::module_resource_owners::ModuleResourceOwners;
+#[cfg(any(not(target_os = "macos"), test, feature = "test-support"))]
 use crate::infrastructure::services::proc_fs_process_stats::ProcFsProcessStats;
 use crate::presentation::gateways::resource_usage_changed_event::ResourceUsageChangedEvent;
 use crate::presentation::gateways::resource_usage_changed_gateway;
@@ -58,7 +62,7 @@ pub struct ResourcePorts {
 }
 
 impl ResourceHandlers {
-    /// Production: the processes of `/proc`, owned by the open sessions and the running
+    /// Production: the processes of the system's table, owned by the open sessions and the running
     /// terminals (their modules' handlers). Samples are published on a bus of the module's own
     /// (`sampled()`).
     pub fn new(
@@ -157,9 +161,14 @@ pub fn proc_fs_process_stats(
     ))
 }
 
-/// `ProcessStats` on the live `/proc`, for this process.
+/// `ProcessStats` on the live process table, for this process: `/proc` (Linux), `libproc`
+/// (macOS); none on Windows yet (`/proc`, which is not there: every sample fails).
 pub fn system_process_stats() -> Arc<dyn ProcessStats> {
-    Arc::new(ProcFsProcessStats::system())
+    #[cfg(target_os = "macos")]
+    let stats = LibprocProcessStats::system();
+    #[cfg(not(target_os = "macos"))]
+    let stats = ProcFsProcessStats::system();
+    Arc::new(stats)
 }
 
 /// The module's typed Tauri events, for `tauri_specta::Builder::events`.

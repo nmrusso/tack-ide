@@ -51,7 +51,10 @@ worktree, instantly. Fixing something in an agent's worktree is one click.
 ### 1.2 Out of scope (for now)
 
 - Keeping processes alive with the app closed (daemon). The MVP **resumes the conversation**, not the process.
-- **Linux first.** A Windows version is planned for later (no date); macOS is not planned.
+- **Linux first.** macOS is being ported (the workspace builds and passes the gate on macOS; the app is
+  not released there yet). Windows is being ported after it: the workspace builds and passes the gate
+  on Windows, with what is not ported yet off there (no hook transport, no process tree, no resource
+  monitor: §8).
 - Kanban and canvas.
 - Replacing the terminal with a custom chat (bubbles, like opcode or the Claude desktop app): the
   agent's CLI runs as is in the terminal.
@@ -81,9 +84,9 @@ worktree, instantly. Fixing something in an agent's worktree is one click.
 | Markdown viewer       | `react-markdown` + `remark-gfm` + `rehype-sanitize`; code blocks highlighted with `@lezer/highlight` (same theme as CodeMirror) | Renders GFM without dangerous HTML; a single color scheme across the app. Mermaid comes later. |
 | File icons            | **Material Icon Theme** SVG set (MIT), bundled and fixed        | Stable mapping by extension and name (`package.json`, `Dockerfile`, `.env`…); does not depend on themes. |
 | File tree             | Custom virtualized tree with `@tanstack/react-virtual`          | Thousands of nodes without stutter; lazy loading per folder.            |
-| Filesystem (Rust)     | `ignore` (respects `.gitignore`), `notify` (watcher), `trash` (delete to the trash), `rustix` (operations relative to open folders) | Fast listing, live changes.                       |
+| Filesystem (Rust)     | `ignore` (respects `.gitignore`), `notify` (watcher), `trash` (delete to the trash), `rustix` (operations relative to open folders, Unix), `windows-sys` (the Win32 open flags `FolderHandle` uses on Windows; constants only) | Fast listing, live changes.                       |
 | Git and GitHub        | The `git` CLI only (no libgit2), `gh` for pull requests and CI  | The user's own git config and credentials; one adapter per tool.        |
-| Child processes       | `crates/process` (PATH lookup, bounded runs with a deadline, process groups via `nix`, a session of its own via `setsid`) | A short CLI call ends by its deadline; a long-lived child is stopped with everything it started. |
+| Child processes       | `crates/process` (PATH lookup, bounded runs with a deadline, process groups via `nix`, a session of its own via the `setsid` program on Linux and `perl`'s `POSIX::setsid` on macOS, the process table via `/proc` on Linux and `libproc` on macOS; on Windows, for now, the child alone and no process table) | A short CLI call ends by its deadline; a long-lived child is stopped with everything it started. |
 | Tests                 | `cargo test` (+ `tokio::test`, dev-only helpers in `crates/test-support`), Vitest + Testing Library |                                     |
 
 ## 3. Architecture
@@ -126,7 +129,7 @@ Hexagonal architecture + DDD, expressed in Rust.
 | Command errors           | Each module's presentation declares its `{ kind, message }` error with `shared::command_error!` (`SessionCommandError`, `SessionErrorKind`). A module error's `Display` describes only itself; its cause travels through `source()`, and the message renders the whole chain once (`shared::error_chain`). A failed command is logged once, at its boundary (`.report_failure()` on its result). |
 | Transactions             | Local SQLite, a single writer: explicit transaction in the repository when an operation touches more than one table. No generic unit of work. |
 | Validation               | Validation in value object constructors (`SessionName::new`) + `application/validations` for input rules.      |
-| Tests location           | Integration tests in `crates/<module>/tests/` mirroring the layers; **inline unit tests** (`#[cfg(test)]`) allowed only in `domain` (Rust idiom, can access `pub(crate)`), inline or, when they outgrow the file, in a sibling `<name>/tests.rs` that `<name>.rs` declares as `#[cfg(test)] mod tests;`. Shared test helpers (scratch dirs, waiting without fixed sleeps, isolated git, migrated databases) live in `crates/test-support`. |
+| Tests location           | Integration tests in `crates/<module>/tests/` mirroring the layers; **inline unit tests** (`#[cfg(test)]`) allowed only in `domain` (Rust idiom, can access `pub(crate)`), inline or, when they outgrow the file, in a sibling `<name>/tests.rs` that `<name>.rs` declares as `#[cfg(test)] mod tests;`. Shared test helpers (scratch dirs, waiting without fixed sleeps, isolated git, migrated databases) live in `crates/test-support`. A test of something that exists on Linux only (inotify, `/proc`) is ignored elsewhere by name, `#[cfg_attr(not(target_os = "linux"), ignore = "<why>")]`, never passed silently. |
 | Free functions           | A file holds one main type named after it, **or** the module-level functions of one stateless concept (pure rules, a parser, an event handler, a gateway); never a unit struct used as a namespace. Callers name the module: `port_allocator::choose(..)`, `on_terminal_exited::start(..)`. |
 | Event handlers           | `presentation/event_handlers/on_<event>.rs`: a module-level `start(subscription, handler…)` that subscribes (`EventSubscription::spawn_subscriber`, the handler runs on the blocking pool) and, per event, builds **one** command and calls its handler. |
 | Gateways                 | `presentation/gateways`: `<name>_gateway::start(app, subscription)` forwards a bus to the UI as a typed Tauri event; terminal output goes through `Channel`s, which only queue: what a process prints without end waits for the page (`shared::OutputFlow`, §3.5 Terminal). |
@@ -368,6 +371,9 @@ own too ("Save for later"): a set of kind `single`.
   - Every wait ends: the page takes something; the process ends (`TerminalOutput::process_ended`: what it
     left in the PTY still goes, up to the limit again, before `TerminalExited`); or nobody reads any more
     (another view attached, the page reloaded, its window closed, the channel failed).
+  - On macOS a shell's exit itself waits until its output is read (its terminal is drained, then
+    revoked): a shell seen exiting (`process::process_table::is_exiting`) counts as ended, so what
+    it left still goes and its exit is not held back by a page that does not read.
   - A terminal that waits counts as printing (`CountTerminalOutput`), so its session does not look idle.
 - Every terminal belongs to a session (`session_id`), and the PTY receives
   `TACK_SESSION_ID` in its env to correlate hooks. Other modules start terminals with
@@ -375,19 +381,27 @@ own too ("Save for later"): a set of kind `single`.
   always the user's shell.
 - Other modules (not the UI) ask `FindTerminalProcess` (the pid of a terminal's process, its
   process session's leader) and `ListTerminalProcesses` (every running terminal's): see Resources.
+- Ending a terminal ends its process session: the shell and every job it started, background
+  ones in their own process groups included, found in the process table
+  (`process::process_table::session_members`: `/proc` on Linux, `libproc` and `getsid` on macOS)
+  and signalled while the shell is a zombie (its pid still reserved). Windows has no sessions: for
+  now the shell's tree is ended with `taskkill /T /F` (what it started and left behind is not).
 
 #### Provider
 
 - **`Provider` entity**: `kind (Claude|Codex)`, `binary_path`, `version`, `available`.
 - **Detection**: `BinaryLocator` port (PATH + version with `--version`). The `PATH` is the one the
   user's login shell sets up, read in the background at startup (`login_shell_environment.rs`): an
-  interactive login shell in a session of its own, without a terminal (through the `setsid` program), read
+  interactive login shell (`$SHELL`, else the account's shell from the user database: the directory
+  service on macOS, where an app opened from Finder or the Dock may have no `$SHELL`) in a session of
+  its own, without a terminal (through the `setsid` program on Linux, `perl` on macOS), read
   up to an end marker, at most 15 s. It starts from the app's own environment without what the tools that
   started the app left there (`launcher_traces.rs`: under `pnpm dev`, `npm_config_prefix` makes nvm refuse to
   set `node` up, and `npm_*`, `CARGO_*`… would reach every session). Until it answers, or when it fails, the one cached by the last run is
   used; with none cached, a process waits for it at most 3 s from startup, then gets the app's own `PATH`
   with the folders CLIs are usually installed in added after it (`process::usual_bin_folders`:
-  `~/.local/bin`, the package managers' and the version managers').
+  `~/.local/bin`, the package managers' and the version managers', and on macOS Homebrew's
+  `/opt/homebrew/{bin,sbin}` and `/usr/local/bin`, which an app opened from Finder lacks).
 - **`launch_plan`** (domain service): builds the command for *new* or *resume*:
 
 | Provider | New                                                                  | Resume                     |
@@ -455,7 +469,7 @@ own too ("Save for later"): a set of kind `single`.
 - **Wire protocol** (hook → app): one frame per connection on the app's Unix socket —
   `$TACK_HOOK_SOCKET` (set on every session's environment), else
   `$XDG_RUNTIME_DIR/tack-ide/hooks.sock`, else `/tmp/tack-ide-<uid>/hooks.sock` (folder
-  `0700`, socket `0600`). Only connections of the user's own processes are read (`SO_PEERCRED`). A frame is a `u32` big-endian length N (1 ..= 8 MiB) and N bytes of JSON:
+  `0700`, socket `0600`). Only connections of the user's own processes are read (`SO_PEERCRED` on Linux, `LOCAL_PEERCRED` on macOS). Windows has no transport yet: `HookListener::start` fails as unsupported and `tack-hook` sends nothing. A frame is a `u32` big-endian length N (1 ..= 8 MiB) and N bytes of JSON:
   `{"v": 1, "provider": "claude" | "codex", "session_id": "<TACK_SESSION_ID>", "payload": {…}}`.
   The listener (`HookListener`) decodes it and publishes `ActivityReported`.
   **Two-way for decisions**: a `PermissionRequest` frame also carries `"request_id": "<id>"` (ASCII
@@ -740,7 +754,8 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
      `"isFork": true`, the parent's `session_id`) whose payload might name no `agent_id` — when its
      `transcript_path` is a subagent's transcript (its `<id>` becomes the hook's subagent) or any file
      other than `<session_id>.jsonl` (`ClaudeHookEvent::is_main_agent`).
-  2. `/proc/<pid>/cwd` of the CLI's own process (Codex / no hooks, while it runs) → polling fallback.
+  2. The folder of the CLI's own process (Codex / no hooks, while it runs; `/proc/<pid>/cwd` on
+     Linux, `proc_pidinfo` on macOS: `process::process_table::current_directory`) → polling fallback.
      The process polled is the leader of the session's terminal (the process the terminal started:
      the CLI, its agent), never a shell or tool the agent spawned.
   The paths a tool call touches (the main agent's or a subagent's) never move the session.
@@ -805,6 +820,20 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
   The root's own folders come first, then the links, level by level. Folders that appear later count against
   the same limits. At a limit the app logs it once and the folders already watched keep working. The tree's
   watcher (`NotifyFileWatcher::watch`), the git-state watcher and the worktree watcher follow no links.
+- **Folder watches on macOS** (`FolderWatcher`): FSEvents watches trees, and `notify` rebuilds its stream
+  (every path again) for each path no recursive watch covers and refuses paths past a twelfth of the
+  open-files limit, so a watch per folder crashed on a large tree. There the root gets one recursive watch,
+  as does each folder reached through a link outside it (or on another volume), and the watched folders
+  (the same ones as on Linux: ignore rules, entries, `WatchLimits`) filter what it reports, so both report
+  the same changes. A change made just before a watch starts, which FSEvents may still report, is dropped
+  in the watch's first seconds when its path's status time predates the watch; a path FSEvents reports
+  again with nothing changed there (same inode and status time) is not reported twice; a watched
+  folder's own creation is reported by its parent only. The app raises its own
+  open-files limit on macOS at start (an app opened from Finder gets 256; up to the hard limit, at most
+  10,240: `process::raise_open_files_limit`).
+- **Paths through links**: macOS reports a change under its real path (`/private/var/…` for a folder
+  opened as `/var/…`, `/private/tmp` for `/tmp`), Linux under the path watched. The watchers compare
+  and publish paths spelled from the folder as the app gave it (`shared::PathAlias`: given and real).
 - **Rules**: lazy loading per folder; dot-files **shown** by default and git-ignored entries **shown dimmed** (like `.env`), each with a toggle remembered per project; `.git` is never listed;
   binary files and files over N MB are not opened in the viewer (a notice and "open with…" are shown).
 - **Ignore rules are compiled once per working tree** (the folder holding `.git`; outside git, the listed
@@ -823,12 +852,26 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
   working tree has its own lock, so reading one's rules never makes another's listing wait.
 - **Use cases**: `ListDirectory`, `ReadFile`, `WriteFile`, `WatchRoot`, `CreateFile`, `CreateDirectory`,
   `RenameEntry`, `MoveEntry`, `DuplicateEntry`, `DeleteEntry`, `CopyPath`, `RevealInSystem`.
+- **Reveal** (`SystemRevealer`): on Linux the file manager selects the entry over D-Bus
+  (`org.freedesktop.FileManager1.ShowItems`), else `xdg-open` opens its folder (`XdgSystemRevealer`); on
+  macOS `open -R <path>` selects it in Finder (`FinderSystemRevealer`; what `open` says when it refuses is
+  the error's reason).
 - **Delete goes to the system trash** (`trash` crate), never a direct `rm`; asks for confirmation if it is a folder.
+  Linux: the freedesktop trash. macOS: `NSFileManager`'s (`trashItemAtURL`), not the crate's default
+  (Finder through AppleScript: an Automation permission prompt and Finder's sound); Finder's "Put Back"
+  may then be missing (dragging the entry out restores it).
   No operation leaves the tree root: the canonical path is validated, then reads and changes go through
   **open folders** (`FolderHandle`: `openat` from `/` one folder at a time, never through a symlink), so
   a folder another process swaps for a symlink after the check makes the operation fail instead of
   redirecting it. The `trash` crate takes only a path: it gets one through the open folder, and the
-  moment between its own canonicalization and its rename is the only one left.
+  moment between its own canonicalization and its rename is the only one left. On Linux an open
+  folder is `O_PATH` and its path is `/proc/self/fd/<fd>`; macOS has neither, so it is opened to read
+  (read permission needed too) and its path is where it is when asked (`F_GETPATH`). Windows names
+  entries only by path: each folder is opened from the drive's root one at a time, as itself
+  (`FILE_FLAG_OPEN_REPARSE_POINT`; a symbolic link or a junction is refused), and it and every folder
+  above it stay open without sharing deletion, so none can be renamed, removed or replaced by a link
+  while the handle lives and its path keeps leading to it. On Windows a save writes the file in place
+  (a replacement would lose the file's own access list, hard links and streams).
 - **Save with version control**: `ReadFile` returns the content and its `FileVersion` (hash + mtime);
   `WriteFile` receives the expected version and fails with `FileChangedSinceRead` if the agent modified it in
   between. What an agent wrote is never silently overwritten.
@@ -1444,7 +1487,16 @@ kind = "doc"
   `preview-picked` with the snapshot's path.
 - **Snapshots** (`capture_preview`): the visible view, the full page or a region, taken by WebKit
   itself (device pixels), saved as PNG (0600) under `<data>/tack-ide/preview/snapshots/`. Only files
-  there are read back (`read_preview_snapshot`) or sent.
+  there are read back (`read_preview_snapshot`) or sent. Linux only (WebKitGTK's): WKWebView's
+  (`takeSnapshot`) is not reached from safe Rust, so on macOS the host says it takes none
+  (`PreviewHost::takes_snapshots`, `PreviewView.canCapture`): Capture and "Capture the whole view" are
+  off with the reason in their tooltip, and a marked element comes without its image.
+- **macOS** (WKWebView), besides snapshots: `preview-navigated` comes from Tauri's page-load event
+  (a finished load: no title, no `pushState`, back and forward always offered); app shortcuts pressed
+  in a preview stay the page's (no native key events); a response is not checked again before it
+  replaces the page (WebKitGTK's response decision, `navigation_guards`), so a URL Rust cannot parse
+  may be shown, and the IPC is not switched off during a navigation. Commands stay bound to labels
+  and `plugin:preview|pick` to the previews' capability.
 - **Send to session** (`send_preview_annotations`): annotations (snapshot path, page, selector, size,
   source, note) composed into one English message (`annotation_composer`, pure) and typed into the
   session's prompt through `SendToSession` **without submitting**, so the user can add to it. A
@@ -1525,7 +1577,8 @@ kind = "doc"
 #### Resources (CPU and memory per session)
 
 How much CPU and memory each session costs, so a runaway agent (or its MCP servers) is spotted
-and the session to close is obvious. Linux, `/proc` only (no extra crates); decided 2026-12-14.
+and the session to close is obvious. Linux: `/proc` (no extra crates; decided 2026-12-14); macOS:
+`libproc` (`LibprocProcessStats`, chosen in `wiring`; the process kernel's crate).
 
 - **Owners** — one row each:
   - each **open session**: its CLI's process (the PTY child: `claude`, `codex`) and its whole tree.
@@ -1539,8 +1592,8 @@ and the session to close is obvious. Linux, `/proc` only (no extra crates); deci
   the tools the agent runs), plus the members of the process session the root leads (every PTY
   child calls `setsid`) that left the tree (a daemonized helper re-parented to init). Trees of
   other roots are cut off, so a pid is counted once; the app's tree is what is left of its own.
-- **Measures** (`ProcessStats` port, `ProcFsProcessStats` adapter; the rules are the domain's,
-  `ProcessSnapshot` and `ResourceUsage`):
+- **Measures** (`ProcessStats` port; adapters `ProcFsProcessStats` on Linux, `LibprocProcessStats` on
+  macOS; the rules are the domain's, `ProcessSnapshot` and `ResourceUsage`):
   - **CPU** as a share of **the whole machine**, 0–100 % everywhere (the button's total, rows, top
     processes, sparklines; decided 2026-12-14: per-core figures like "150 %" confused): the CPU
     time (`utime + stime` of `/proc/<pid>/stat`, in clock ticks) used between two samples over
@@ -1551,6 +1604,13 @@ and the session to close is obvious. Linux, `/proc` only (no extra crates); deci
     since the previous sample counts all its CPU time; a pid reused by another process (other
     start time) is a new process; one that died between samples is simply gone. No earlier
     sample (the first one): `null`.
+  - **On macOS** (`LibprocProcessStats`): every pid (`proc_listpids`), each with its parent, name, start
+    time, CPU time and resident size (`proc_pidinfo(PROC_PIDTASKALLINFO)`) and its session (`getsid`).
+    CPU times are Mach absolute time units, converted with the timebase's frequency (`hw.tbfrequency`,
+    read once: 24 MHz on Apple Silicon, 1 GHz on Intel); start and CPU times are microseconds and the
+    snapshot's clock is the time since 1970 (start times are wall-clock times). `cpuCount` is the
+    online CPUs (no cgroups). Another user's process (a `sudo` the agent ran) cannot be measured: it
+    keeps its place in the tree (`sysctl(KERN_PROC_PID)`) with no CPU or memory. Zombies are left out.
   - **In the UI**: a whole percent, one decimal under 10 % (one busy core of 16 is 6.3 %); every
     CPU figure's tooltip says how many cores it is ("1.3 of 16 cores", `cpuPercent / 100 ×
     cpuCount`), and so does the button's label. **High** from 25 % of the machine, **critical**
@@ -1558,7 +1618,8 @@ and the session to close is obvious. Linux, `/proc` only (no extra crates); deci
     (or its own peak above that).
   - **Memory**: PSS (`Pss:` of `/proc/<pid>/smaps_rollup`: each shared page split among the
     processes that map it, so shared libraries are not counted once per process), or RSS (`stat`
-    field `rss` × page size) for a process whose PSS cannot be read.
+    field `rss` × page size) for a process whose PSS cannot be read. macOS: the physical footprint
+    (`proc_pid_rusage`'s `ri_phys_footprint`, Activity Monitor's Memory), else the resident size.
   - **Process count**, and each row's **top 3 processes** (more CPU first, then more memory):
     name (`comm`), pid, CPU, memory. Zombies are left out.
 - **Sampling only while someone watches** (`UsageWatch` over the domain's `SamplingSchedule`; a
@@ -1598,7 +1659,7 @@ and the session to close is obvious. Linux, `/proc` only (no extra crates); deci
 renames, globs) and paths written in code, types, patterns and attributes are resolved, so comments,
 strings and multi-line imports cannot fool it (paths inside macro arguments are not seen). "OS I/O"
 below is `std::{process,env,fs,net}`, `std::os::unix::net`, `tokio::{fs,net,process}`, `notify`,
-`ignore`, `trash`, `nix` and `rustix`.
+`ignore`, `trash`, `nix`, `rustix` and `windows_sys`.
 
 | Rule                                    | What it forbids                                                              |
 | --------------------------------------- | ---------------------------------------------------------------------------- |
@@ -1693,9 +1754,9 @@ apps/desktop/ui/
 │   │   ├── lib/                 # pure TS (format, paths, records, the CodeMirror theme tokens…)
 │   │   ├── hooks/               # generic React hooks (useSubscription, usePointerDrag…)
 │   │   ├── state/               # app-wide UI state with no feature: toasts, overlays
-│   │   ├── adapters/            # platform without a feature: opener, clipboard, localPreferences, commandError…
+│   │   ├── adapters/            # platform without a feature: opener, clipboard, localPreferences, commandError, hostKeyPlatform…
 │   │   ├── i18n/                # the i18next engine and the `common` catalog
-│   │   ├── shortcuts/           # the shortcut registry, dispatcher and their components
+│   │   ├── shortcuts/           # the shortcut registry (and its key platform), dispatcher and their components
 │   │   └── testing/             # generic test harness (below)
 │   └── features/<x>/            # one folder per feature (below)
 │       ├── domain/              # types (DTO aliases of the bindings), pure rules, ports, *.fixtures.ts
@@ -1800,6 +1861,29 @@ UI rules:
   convention as Linux terminal emulators. Plain `Ctrl+<letter>` belongs to the terminal (readline, Claude
   Code and Codex bind most of them). Plain `Ctrl+<key>` is fine for scoped shortcuts (editor, tree),
   which only apply when the terminal does not have focus.
+- **macOS**: the table below is Linux's. On macOS a default's `Ctrl` is `⌘` (a shell never gets a `⌘` key;
+  `Ctrl` stays the terminal's, `Ctrl+C` its interrupt) and `Alt+<digit>` is `⌘<digit>` (Option types
+  characters on a Mac: `|`, `@`, `#` on a Spanish layout); `Ctrl+Tab` stays (`⌘Tab` is the system's app
+  switcher). Three follow the Mac instead: Settings `⌘,`, delete in the tree `⌘⌫` (no Del key), comment on a
+  diff line `⌃M` (`⌘M` is Minimize). The global rule there: any `⌘` combination but the menus' and the
+  system's (`⌘C`, `⌘V`, `⌘X`, `⌘Z`, `⇧⌘Z`, `⌘A`, `⌘H`, `⌥⌘H`, `⌘M`, `⌘Q`, `⌘Tab`, `⌘Space`), `⌃Tab`
+  and function keys. Hints show the Mac's symbols in its order (`⇧⌘T`, `⌃⇥`, `⌘↩`); bindings are still
+  stored as text (`Shift+Meta+T`, `Cmd` is read as `Meta`). The platform is decided once, at startup
+  (`main.tsx` reads the webview's user agent through `shared/adapters/hostKeyPlatform` and calls the
+  registry's `setKeyPlatform`); nothing else asks the system. A key pressed with `⌘` sends no release on
+  macOS, so with `⌘` down a press is fresh unless the webview flags it a repeat, and releasing `⌘` forgets
+  the keys pressed with it.
+- **macOS menu bar** (`app_menu.rs`, Linux has none): the app menu (About, Services, Hide, Hide Others,
+  Show All, Quit `⌘Q`), Edit (Undo, Redo, Cut, Copy, Paste, Select All: without them a WKWebView's `⌘C`,
+  `⌘V`, `⌘Z`, `⌘A` do nothing in inputs and editors) and Window (Minimize, Zoom, Full Screen). It replaces
+  Tauri's default menu, whose Close Window (`⌘W`) would end every session at a slip; the window's close
+  button still closes it. Quit is the app's own item and ends the event loop as closing the window does
+  (`RunEvent::Exit`), not AppKit's `terminate:`. The page sees a key before the menu, so the app's
+  shortcuts win. The menu's texts are English (macOS's own items are AppKit's).
+- **Terminal keys on macOS**: `⌘C` copies the terminal's selection (with nothing selected it goes on to the
+  Edit menu), `⌘V` is the Edit menu's Paste (the terminal's paste filter takes it), `⌘A` selects all
+  (xterm), `Ctrl+C` is the interrupt. Option is not Meta (`macOptionIsMeta` off, as Terminal's and iTerm's
+  default): it types the layout's characters; readline's `Meta` keys need `Esc` then the key.
 
 | Action                   | Shortcut                 |
 | ------------------------ | ------------------------ |
@@ -1829,7 +1913,7 @@ UI rules:
 | Run / stop the context's program | `F5` / `Shift+F5` |
 | Open the run's preview   | `Ctrl+Shift+R`           |
 | Mark an element in the preview | `Ctrl+Shift+G` (also while the page has the keyboard); `Esc` stops picking (preview toolbar) |
-| Copy the terminal's selection | `Ctrl+Shift+C` (plain `Ctrl+C` stays the terminal's interrupt) |
+| Copy the terminal's selection | `Ctrl+Shift+C` (plain `Ctrl+C` stays the terminal's interrupt); on macOS also `⌘C` |
 
 - **Layout** (no tab bar on top):
   - **Left sidebar**, two resizable sections: the **file tree** of the context's root (the active session's own
@@ -2087,7 +2171,8 @@ needs a table rebuild):
 environment and the previews' snapshots — whatever the umask (`crates/storage/src/private_files.rs`).
 They are created so, and at each start, before anything writes there, what an older build left open is
 closed (`make_app_data_private`; links inside the folder are not followed). Without a data dir
-nothing is kept in a shared folder instead: no database, log or cached environment.
+nothing is kept in a shared folder instead: no database, log or cached environment. Windows has no
+modes: what the app creates there inherits the access list of the user's own data folder.
 
 **Stored session formats** (the Session module's `infrastructure/mappers`; they belong to its
 storage, so a change of a UI view never changes what was saved):
@@ -2175,8 +2260,12 @@ module touches it.
 
 **App updates**
 
-- Distribution: AppImage (with Tauri's updater: signed releases, check on startup, user confirms) and
-  `.deb` (updated through the package, no in-app updater).
+- Distribution: AppImage and the macOS `.app` in a universal `.dmg` (with Tauri's updater: signed
+  releases, check on startup, user confirms; on macOS the update is the `.app.tar.gz`), and `.deb`
+  (updated through the package, no in-app updater). Every bundle carries `tack-hook` beside the app's
+  executable, as the bundler's sidecar (`tauri.bundle.conf.json`, added for a bundle build only). The
+  macOS app is signed ad hoc, or with a Developer ID and notarized when the release has Apple's
+  secrets.
 - The signature must name the version announced (`requireSignedVersion`): `latest.json` is not signed, so
   without it an older signed release could be offered as a newer one. How releases are signed:
   `docs/RELEASING.md`.
@@ -2232,7 +2321,7 @@ described.
 
 | Area                         | Limitation                                                                                   |
 | ---------------------------- | -------------------------------------------------------------------------------------------- |
-| Platform                     | **Linux only** for now (§1.2; Windows later, no date): `/proc` for a CLI's folder (Codex) and for CPU/memory (Resources), Unix sockets for the hooks, WebKitGTK for the previews. |
+| Platform                     | **Linux** released; macOS and Windows being ported (§1.2): Unix sockets for the hooks; the previews' snapshots, native keys and response guard are WebKitGTK's (Linux only, §3.5 Preview). On Windows, for now: no hook transport (the listener does not start; sessions report through their terminal output only), a stopped process ends without what it started (no job objects yet), no resource monitor, no process folder for a session's location. |
 | Processes                    | No daemon: closing the app stops every CLI, terminal, run and language server. A session comes back as its **conversation** (`--resume` / `resume <id>`), not as its process; runs are not restored (§1.2, §4.2, Runs). |
 | Codex status                 | Codex reports through `notify` only: no permission decisions (the Inbox lists a waiting Codex session as "open session" only), and terminal output activity is the fallback for Working / Idle. Its hooks rarely name a folder, so its location is polled from its process's folder (§3.5 Provider, Inbox). |
 | Codex resume                 | A Codex session whose id was never bound (no `thread-id` from `notify` and no matching rollout file) cannot be resumed; it can only be restarted fresh (§3.5 Session, Provider). |
@@ -2243,7 +2332,7 @@ described.
 | Language servers             | At most 6 live at once (least recently used stops first), each stopped a grace period after its last document closes; the app never installs a server, it names the missing one (§3.5 Language). |
 | Previews                     | Child webviews use Tauri's `unstable` API (pinned `tauri`; re-check on upgrades). The native view sits over the page and hides while a menu, dialog, popover, toast or drag is over it. Loopback origins only (§3.5 Preview, §5). |
 | Pull requests                | GitHub only, through `gh` (installed and logged in), read-only. Polled (every 60 s, and ~2 s after a local ref change), so a change made on GitHub alone shows within a minute, or 5 once only ended subagents worked on it (§3.5 Pull requests). |
-| Updates                      | In-app updates only for AppImage builds that carry the updater key and endpoint; the `.deb` updates through the package manager (§6.1). |
+| Updates                      | In-app updates only for AppImage and macOS `.app` builds that carry the updater key and endpoint; the `.deb` updates through the package manager (§6.1). |
 | Code assistant               | Read-only on the CLIs' headless modes (`claude -p`, `codex exec`); it never writes files, and each request is bounded by a timeout (§3.5 Assistant). |
 | Folder trust                 | Covers language servers, the assistant and the app's git reads only: sessions, terminals and runs are started by the user and run what they run. For Codex, the assistant drops AGENTS.md in an untrusted folder but passes no flag that ignores the project's `.codex/` folder; that is left to Codex's own folder trust (§3.5 Project, Assistant). |
 

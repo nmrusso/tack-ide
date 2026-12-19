@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,13 +16,18 @@ fn recorded_pid(fake: &FakeRun) -> i32 {
 
 /// Whether `pid` is gone for good soon: not running and not left as a zombie (reaped).
 fn reaped(pid: i32) -> bool {
-    eventually(TIMEOUT, || !Path::new(&format!("/proc/{pid}")).exists())
+    let pid = u32::try_from(pid).expect("a pid");
+    eventually(TIMEOUT, || !test_support::process_exists(pid))
 }
 
 /// The supervisor owns the CLI: however it ends before reaping it — its thread cannot start
 /// (the supervisor is dropped unstarted) or it stops on the way, as here — the CLI's group is
 /// killed and the CLI reaped.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn a_supervisor_that_ends_before_reaping_kills_and_reaps_the_cli() {
     let fake = FakeRun::new();
     let report: EngineReport = Arc::new(|event| panic!("the supervisor stops at {event:?}"));

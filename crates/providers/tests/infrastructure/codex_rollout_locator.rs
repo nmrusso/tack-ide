@@ -32,13 +32,16 @@ fn now_millis() -> i64 {
 
 /// `date -u` of `millis` with `format`.
 fn utc(millis: i64, format: &str) -> String {
-    let output = Command::new("date")
-        .arg("-u")
-        .arg("-d")
-        .arg(format!("@{}", millis.div_euclid(1_000)))
-        .arg(format!("+{format}"))
-        .output()
-        .expect("date runs");
+    let seconds = millis.div_euclid(1_000);
+    let mut date = Command::new("date");
+    date.arg("-u");
+    // GNU `date` reads the time with `-d @<seconds>`, BSD's (macOS) with `-r <seconds>`.
+    if cfg!(target_os = "linux") {
+        date.arg("-d").arg(format!("@{seconds}"));
+    } else {
+        date.arg("-r").arg(seconds.to_string());
+    }
+    let output = date.arg(format!("+{format}")).output().expect("date runs");
     String::from_utf8(output.stdout)
         .expect("utf-8")
         .trim()
@@ -143,6 +146,10 @@ fn locate(
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn finds_the_codex_session_started_in_the_cwd_after_the_launch() {
     let sessions = Sessions::new();
     let launched = now_millis() - 5_000;
@@ -176,6 +183,10 @@ fn ignores_other_folders_earlier_starts_excluded_ids_and_other_files() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_earliest_matching_session_wins() {
     let sessions = Sessions::new();
     let launched = now_millis() - 60_000;
@@ -187,6 +198,10 @@ fn the_earliest_matching_session_wins() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_start_written_in_whole_seconds_or_with_an_offset_is_compared_correctly() {
     let sessions = Sessions::new();
     // Launched 0.9 s into a second; Codex writes that same second without milliseconds.
@@ -213,6 +228,10 @@ fn a_start_written_in_whole_seconds_or_with_an_offset_is_compared_correctly() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn reads_the_older_shape_with_the_fields_at_the_top_level() {
     let sessions = Sessions::new();
     let launched = now_millis() - 5_000;
@@ -230,6 +249,10 @@ fn reads_the_older_shape_with_the_fields_at_the_top_level() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn reads_the_recorded_first_line_of_codex_0_169() {
     let sessions = Sessions::new();
     let launched = now_millis() - 5_000;
@@ -246,6 +269,10 @@ fn reads_the_recorded_first_line_of_codex_0_169() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_half_written_or_unreadable_first_line_is_not_a_session_yet() {
     let sessions = Sessions::new();
     let launched = now_millis() - 5_000;
@@ -262,6 +289,10 @@ fn a_half_written_or_unreadable_first_line_is_not_a_session_yet() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_session_in_the_previous_day_folder_is_found() {
     // Codex names day folders in local time: around midnight the file may sit one day off.
     let sessions = Sessions::new();
@@ -278,6 +309,10 @@ fn a_session_in_the_previous_day_folder_is_found() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn waits_for_the_file_to_appear_and_gives_up_after_its_timeout() {
     let sessions = Sessions::new();
     let launched = now_millis();
@@ -334,6 +369,10 @@ fn claude_and_a_module_without_a_sessions_folder_discover_nothing_at_once() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn codexs_home_is_codex_home_or_the_home_dot_codex() {
     let env = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
         pairs
@@ -358,6 +397,10 @@ fn codexs_home_is_codex_home_or_the_home_dot_codex() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_production_module_discovers_codex_sessions_in_the_folder_it_is_given() {
     let sessions = Sessions::new();
     let launched = now_millis() - 5_000;

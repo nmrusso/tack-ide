@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -128,18 +127,10 @@ impl Shell {
 
 /// Whether `pid` is a live process (not gone, not a zombie waiting to be reaped).
 pub fn is_alive(pid: u32) -> bool {
-    let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
-        return false;
-    };
-    let state = stat
-        .rsplit_once(')')
-        .and_then(|(_, rest)| rest.split_whitespace().next());
-    !matches!(state, Some("Z" | "X") | None)
+    !test_support::process_is_gone(pid)
 }
 
-/// The process group of `pid` (`/proc/<pid>/stat`, the field after state and ppid).
+/// The process group of `pid`.
 pub fn process_group(pid: u32) -> Option<u32> {
-    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let (_, fields) = stat.rsplit_once(')')?;
-    fields.split_whitespace().nth(2)?.parse().ok()
+    test_support::unix::process_group(pid)
 }

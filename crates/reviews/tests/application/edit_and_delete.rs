@@ -10,6 +10,10 @@ fn update(id: &str, body: &str) -> UpdateReviewCommentCommand {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_draft_can_be_edited_and_the_change_is_announced() {
     let mut fixture = fixture();
     let comment = fixture.add(comment_on(fixture.session, 1, "x", "first"));
@@ -33,6 +37,10 @@ fn a_draft_can_be_edited_and_the_change_is_announced() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_sent_comment_cannot_be_edited_but_can_be_deleted() {
     let mut fixture = fixture();
     let comment = fixture.add(comment_on(fixture.session, 1, "x", "first"));

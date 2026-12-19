@@ -1,7 +1,7 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::os::unix::fs::symlink;
 use std::time::Duration;
+use test_support::unix::symlink;
 
 use test_support::{TIMEOUT, inotify_watches_in, scratch_dir};
 use workflows::{UnwatchAllArtifactsCommand, UnwatchArtifactsCommand, WatchArtifactsCommand};
@@ -24,6 +24,10 @@ fn watch(root: &str, branch: &str) -> WatchArtifactsCommand {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_plan_written_and_ticked_in_a_worktree_is_published() {
     let repo = repo(&[(".tack/workflow.toml", SDD_PROFILE)]);
     let worktree = add_worktree(&repo, "ABC-1");
@@ -184,6 +188,10 @@ fn artifacts_in_a_git_ignored_folder_are_followed() {
 /// More folders than the app follows through links, fewer than it follows of the project's own.
 const MANY: usize = 2_300;
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_link_among_the_artifacts_to_a_large_tree_takes_a_bounded_number_of_watches() {
     let large = scratch_dir();
@@ -214,6 +222,10 @@ fn a_link_among_the_artifacts_to_a_large_tree_takes_a_bounded_number_of_watches(
     .expect("the project's own plan is followed");
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn every_ticket_folder_of_a_large_project_is_followed() {
     let repo = repo(&[(".tack/workflow.toml", SDD_PROFILE)]);

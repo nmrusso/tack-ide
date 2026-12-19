@@ -1,5 +1,4 @@
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,17 +23,10 @@ impl BinDir {
         self.0.path()
     }
 
-    /// Puts the fixture script `fixture` on this dir as `name`.
-    ///
-    /// A symlink to a committed script, not a freshly written one: executing a file another
-    /// test thread may still hold open for writing fails with "text file busy".
-    pub fn link(&self, name: &str, fixture: &str) -> PathBuf {
-        let target = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/infrastructure/fixtures")
-            .join(fixture);
-        let link = self.path().join(name);
-        symlink(target, &link).expect("fixture link");
-        link
+    /// Installs the fake program playing `role` (`test_support::fake_program`) on this dir as
+    /// `name` (`name.exe` on Windows).
+    pub fn install(&self, name: &str, role: &str) -> PathBuf {
+        test_support::fake_program(self.path(), name, role)
     }
 
     /// A regular, non-executable file named `name`.
@@ -76,10 +68,5 @@ pub fn list(handlers: &ProviderHandlers) -> Vec<Value> {
 
 /// Whether process `pid` is gone (or a zombie waiting to be reaped).
 pub fn process_is_gone(pid: u32) -> bool {
-    match fs::read_to_string(format!("/proc/{pid}/stat")) {
-        Err(_) => true,
-        Ok(stat) => stat
-            .rsplit_once(") ")
-            .is_some_and(|(_, rest)| rest.starts_with('Z')),
-    }
+    test_support::process_is_gone(pid)
 }

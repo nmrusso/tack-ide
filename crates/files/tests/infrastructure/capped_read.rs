@@ -1,9 +1,9 @@
 //! The capped reads and the visible entries of the `FileSystem` contract, on the real disk.
 
 use std::fs::File;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::sync::Arc;
+use test_support::unix::symlink;
 
 use files::{EntryKind, FileSystem, FilesError};
 use shared::FixedProcessEnvironment;
@@ -77,6 +77,10 @@ fn a_huge_file_is_refused_without_being_read_whole() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_path_resolving_outside_the_root_is_refused_and_any_root_contains_it() {
     let scratch = Scratch::new();
     symlink(

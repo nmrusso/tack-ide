@@ -62,6 +62,10 @@ fn open(path: &Path, migrator: &Migrator) -> Database {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+)]
 fn a_fresh_database_is_ready_at_the_latest_schema() {
     let scratch = scratch_dir();
     let database = open_migrated_database(scratch.path());
@@ -80,6 +84,10 @@ fn a_fresh_database_is_ready_at_the_latest_schema() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+)]
 fn a_database_newer_than_the_app_is_reported_read_only_with_its_path() {
     let scratch = scratch_dir();
     close_database(open_migrated_database(scratch.path()));
@@ -102,6 +110,10 @@ fn a_database_newer_than_the_app_is_reported_read_only_with_its_path() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+)]
 fn a_failed_startup_reports_the_error_and_where_the_logs_are() {
     let database = Database::unavailable("no data directory");
 

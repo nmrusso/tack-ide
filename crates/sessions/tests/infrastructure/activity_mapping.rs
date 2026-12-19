@@ -56,6 +56,10 @@ fn with(mut payload: Value, field: &str, value: Value) -> Value {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn a_report_belongs_to_the_app_session_and_names_the_cli_session() {
     let mut mapping = mapping();
 
@@ -70,6 +74,10 @@ fn a_report_belongs_to_the_app_session_and_names_the_cli_session() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn a_prompt_tools_and_subagents_of_the_main_agent_are_work() {
     let mut mapping = mapping();
 
@@ -88,6 +96,10 @@ fn a_prompt_tools_and_subagents_of_the_main_agent_are_work() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn tool_hooks_inside_a_subagent_and_its_stop_change_nothing() {
     let mut mapping = mapping();
 
@@ -116,6 +128,10 @@ fn main_agent_failure(is_interrupt: bool) -> Value {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn a_failed_tool_of_the_main_agent_is_work_unless_the_user_interrupted_the_turn() {
     let mut mapping = mapping();
 
@@ -130,6 +146,10 @@ fn a_failed_tool_of_the_main_agent_is_work_unless_the_user_interrupted_the_turn(
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn a_permission_prompt_in_the_terminal_is_told_apart_from_the_request_itself() {
     let mut mapping = mapping();
 
@@ -140,6 +160,10 @@ fn a_permission_prompt_in_the_terminal_is_told_apart_from_the_request_itself() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn a_permission_request_of_the_main_agent_waits_for_the_user_at_once() {
     let mut mapping = mapping();
 
@@ -158,6 +182,10 @@ fn a_permission_request_of_the_main_agent_waits_for_the_user_at_once() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn a_permission_request_of_a_subagent_changes_nothing() {
     let mut mapping = mapping();
 
@@ -168,6 +196,10 @@ fn a_permission_request_of_a_subagent_changes_nothing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn other_notifications_by_type() {
     let mut mapping = mapping();
     let notification = claude("notification_permission_prompt");
@@ -196,6 +228,10 @@ fn other_notifications_by_type() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn asking_the_user_a_question_or_to_approve_a_plan_waits_for_them() {
     let mut mapping = mapping();
     let pre_tool_use = claude("pre_tool_use_agent");
@@ -224,6 +260,10 @@ fn asking_the_user_a_question_or_to_approve_a_plan_waits_for_them() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn stop_is_idle() {
     let mut mapping = mapping();
 
@@ -231,6 +271,10 @@ fn stop_is_idle() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn a_started_resumed_or_cleared_session_starts_a_conversation() {
     let mut mapping = mapping();
 
@@ -255,6 +299,10 @@ fn a_started_resumed_or_cleared_session_starts_a_conversation() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn session_end_ends_it_unless_the_cli_keeps_running() {
     let mut mapping = mapping();
 
@@ -273,6 +321,10 @@ fn session_end_ends_it_unless_the_cli_keeps_running() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn an_unknown_hook_changes_nothing() {
     let mut mapping = mapping();
     let payload = with(claude("stop"), "hook_event_name", json!("PreCompact"));
@@ -281,6 +333,10 @@ fn an_unknown_hook_changes_nothing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn codex_turn_complete_is_idle_and_names_its_thread() {
     let mut mapping = mapping();
 
@@ -306,6 +362,10 @@ fn codex_turn_complete_is_idle_and_names_its_thread() {
 const WORKTREE: &str = "/tmp/spike/repo/.claude/worktrees/alpha";
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn a_hook_fired_inside_a_subagent_names_no_folder_for_the_session() {
     let mut mapping = mapping();
 
@@ -325,6 +385,10 @@ fn a_hook_fired_inside_a_subagent_names_no_folder_for_the_session() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn a_hook_of_the_main_agent_names_the_folder_it_works_in() {
     let mut mapping = mapping();
     let entered = with(claude("post_tool_use_agent"), "cwd", json!(WORKTREE));
@@ -335,6 +399,10 @@ fn a_hook_of_the_main_agent_names_the_folder_it_works_in() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn a_hook_of_the_main_agent_names_the_tool_it_was_about() {
     let mut mapping = mapping();
 
@@ -347,6 +415,10 @@ fn a_hook_of_the_main_agent_names_the_tool_it_was_about() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn a_fork_hook_without_an_agent_id_names_no_folder_and_no_tool_for_the_session() {
     let mut mapping = mapping();
 

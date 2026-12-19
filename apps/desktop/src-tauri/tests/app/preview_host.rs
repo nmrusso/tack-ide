@@ -2,8 +2,8 @@
 //! previews' files live.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use test_support::unix::PermissionsExt;
 
 use tack_ide_lib::preview_host::{key_name, preview_files_dir_in};
 use test_support::scratch_dir;
@@ -38,6 +38,10 @@ fn the_previews_files_live_in_the_apps_data_folder() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn without_a_data_dir_the_previews_never_use_a_folder_another_user_could_have_made() {
     let temp = scratch_dir();
 

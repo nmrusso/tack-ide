@@ -1,6 +1,5 @@
 use std::error::Error;
 use std::io;
-use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -9,7 +8,7 @@ use assist::{AssistError, AssistFailureKind, EngineEvent, EngineRun, RootTrust};
 
 use test_support::{TIMEOUT, scratch_dir};
 
-use crate::support::{FakeRun, Recorder, alive, fake_cli, gone};
+use crate::support::{FakeRun, Recorder, alive, fake_cli, gone, path_with, system_path};
 
 const MINUTE: Duration = Duration::from_secs(60);
 
@@ -100,7 +99,7 @@ fn it_gets_the_login_environment_without_agent_session_variables() {
 
     let env = fake.env();
     assert!(env.contains(&"USER_LOGIN_VARIABLE=kept".to_owned()));
-    assert!(env.contains(&"PATH=/usr/bin:/bin".to_owned()));
+    assert!(env.contains(&format!("PATH={}", system_path())));
     assert!(env.contains(&"NO_COLOR=1".to_owned()));
     assert!(!env.iter().any(|line| line.starts_with("CLAUDECODE=")));
     assert!(!env.iter().any(|line| line.starts_with("TACK_SESSION_ID=")));
@@ -261,6 +260,10 @@ fn a_cli_that_exits_without_a_result_fails_with_what_it_said() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_cli_that_cannot_be_spawned_keeps_the_io_error_as_its_cause() {
     let fake = FakeRun::new();
     let bin = scratch_dir();
@@ -308,8 +311,8 @@ fn a_missing_cli_does_not_start_and_a_bare_name_is_found_on_the_login_path() {
     assert!(missing.message.contains("`claude`"));
 
     let bin = scratch_dir();
-    symlink(fake_cli(), bin.path().join("claude")).expect("symlink");
-    let path = format!("{}:/usr/bin:/bin", bin.path().display());
+    test_support::fake_program(bin.path(), "claude", "assist-cli");
+    let path = path_with(bin.path());
     let recorder = Recorder::default();
     claude_headless(
         PathBuf::from("claude"),
@@ -328,9 +331,10 @@ fn a_login_environment_without_a_path_falls_back_to_the_apps_own() {
     let fake = FakeRun::new();
     let recorder = Recorder::default();
 
-    // `true` is on the app's PATH: it runs (and fails, printing no result) instead of missing.
+    // `true` (`hostname` on Windows) is on the app's PATH: it runs (and fails, printing no
+    // result) instead of missing.
     claude_headless(
-        PathBuf::from("true"),
+        PathBuf::from(if cfg!(windows) { "hostname" } else { "true" }),
         fake.environment_without_path(None, "", 0),
     )
     .start(fake.run("x", MINUTE), recorder.report())
@@ -340,6 +344,10 @@ fn a_login_environment_without_a_path_falls_back_to_the_apps_own() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn cancelling_kills_the_whole_process_group_and_ends_cancelled() {
     let fake = FakeRun::new();
     let run = fake.run("x", MINUTE);
@@ -365,6 +373,10 @@ fn cancelling_kills_the_whole_process_group_and_ends_cancelled() {
 /// even started its child; the run is then tried again with twice the timeout, until it fires
 /// while the child is running (what this test is about).
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn past_its_timeout_it_is_killed_and_ends_timed_out() {
     let mut timeout = Duration::from_millis(600);
     loop {

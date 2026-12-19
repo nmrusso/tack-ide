@@ -13,17 +13,25 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use process::usual_bin_folders;
-use shared::ProcessEnvironment;
+use process::{raise_open_files_limit as raise_limit, usual_bin_folders};
+use shared::{ProcessEnvironment, is_same_variable, variable_value};
 use storage::create_private_dir;
 
 use crate::launcher_traces::without_launcher_traces;
+
+/// Raises the app's own limit of open files where a desktop launch leaves it low (macOS: 256 for
+/// an app opened from Finder), which FSEvents watches count against and every process started
+/// for the user inherits (`process::raise_open_files_limit`). Logs the limit in effect.
+pub fn raise_open_files_limit() {
+    if let Some(limit) = raise_limit() {
+        tracing::info!(limit, "open files limit");
+    }
+}
 
 /// Port: the variables the user's login shell sets up. Blocking, bounded by a timeout.
 pub trait LoginEnvironment: Send + Sync {
@@ -82,26 +90,39 @@ impl UserEnvironment {
         &self.variables
     }
 
+    /// The value of `name` (its last one; on Windows whatever the case of its name).
     pub fn get(&self, name: &str) -> Option<&str> {
-        self.variables
-            .iter()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value.as_str())
+        variable_value(&self.variables, name)
     }
 
-    /// Its `PATH` (empty when unset).
+    /// Its `PATH` (empty when unset; `Path` on Windows).
     pub fn path(&self) -> &str {
         self.get("PATH").unwrap_or_default()
     }
 }
 
-/// No login shell to ask (`$SHELL` unset): the fallback is used.
+/// The user's environment on Windows, where no login shell sets it up: Explorer starts every
+/// app with the user's variables (their `Path` included, as a new terminal gets it), so it is
+/// the app's own ([`UserEnvironment::of_this_process`]), with the folders CLIs are usually
+/// installed in (`usual_bin_folders`: npm's, Claude Code's own…) after the ones on its `PATH`.
+/// Never fails.
+pub struct AppEnvironment;
+
+impl LoginEnvironment for AppEnvironment {
+    fn variables(&self) -> Result<Vec<(String, String)>, LoginEnvironmentError> {
+        Ok(with_usual_bin_folders(
+            UserEnvironment::of_this_process().variables,
+        ))
+    }
+}
+
+/// No login shell to ask (no `$SHELL`, and the user's account names none): the fallback is used.
 pub struct NoLoginShell;
 
 impl LoginEnvironment for NoLoginShell {
     fn variables(&self) -> Result<Vec<(String, String)>, LoginEnvironmentError> {
         Err(LoginEnvironmentError::Failed(
-            "$SHELL is not set".to_owned(),
+            "no login shell: $SHELL is not set and the account names none".to_owned(),
         ))
     }
 }
@@ -278,7 +299,11 @@ impl ProcessEnvironment for DeferredUserEnvironment {
 fn overlaid(base: Vec<(String, String)>, over: Vec<(String, String)>) -> Vec<(String, String)> {
     let mut variables: Vec<(String, String)> = base
         .into_iter()
-        .filter(|(name, _)| !over.iter().any(|(cached, _)| cached == name))
+        .filter(|(name, _)| {
+            !over
+                .iter()
+                .any(|(cached, _)| is_same_variable(cached, name))
+        })
         .collect();
     variables.extend(over);
     variables
@@ -287,11 +312,12 @@ fn overlaid(base: Vec<(String, String)>, over: Vec<(String, String)>) -> Vec<(St
 /// `variables` with the folders CLIs are usually installed in for the user after the ones
 /// already on its `PATH` (the system's when it has none): what is found there today stays first.
 fn with_usual_bin_folders(variables: Vec<(String, String)>) -> Vec<(String, String)> {
-    let path = variables
-        .iter()
-        .rev()
-        .find(|(name, _)| name == "PATH")
-        .map_or("/usr/local/bin:/usr/bin:/bin", |(_, path)| path);
+    let system_path = if cfg!(windows) {
+        ""
+    } else {
+        "/usr/local/bin:/usr/bin:/bin"
+    };
+    let path = variable_value(&variables, "PATH").unwrap_or(system_path);
     let mut folders: Vec<PathBuf> = std::env::split_paths(path)
         .filter(|folder| !folder.as_os_str().is_empty())
         .collect();
@@ -337,7 +363,8 @@ pub fn is_cacheable(name: &str, value: &str) -> bool {
     if CACHEABLE_NAMES.contains(&name) || name.starts_with("LC_") || name.starts_with("XDG_") {
         return true;
     }
-    let path_like = value.starts_with('/') || value.starts_with('~');
+    let path_like =
+        value.starts_with('/') || value.starts_with('~') || Path::new(value).is_absolute();
     path_like
         && ["_HOME", "_ROOT", "_DIR"]
             .iter()
@@ -366,12 +393,15 @@ fn write_cache(path: &Path, variables: &[(String, String)]) -> std::io::Result<(
         create_private_dir(parent)?;
     }
     let temporary = path.with_extension("json.tmp");
-    let mut file = OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&temporary)?;
+    let mut options = OpenOptions::new();
+    options.create(true).write(true).truncate(true);
+    // Private to the user (on Windows, the data folder's access list is the user's).
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&temporary)?;
     file.write_all(&serde_json::to_vec(variables).map_err(std::io::Error::other)?)?;
     file.sync_all()?;
     fs::rename(&temporary, path)

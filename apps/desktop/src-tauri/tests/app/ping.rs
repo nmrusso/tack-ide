@@ -40,6 +40,10 @@ fn invoke(command: &str) -> Result<serde_json::Value, serde_json::Value> {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+)]
 fn ping_replies_pong_through_the_registered_invoke_handler() {
     assert_eq!(invoke("ping"), Ok(serde_json::json!("pong")));
 }

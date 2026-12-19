@@ -33,6 +33,10 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn accepts_an_absolute_path() {
         let cwd = WorkingDirectory::new("/home/someone/project").expect("absolute");
         assert_eq!(cwd.as_path(), Path::new("/home/someone/project"));

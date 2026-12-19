@@ -2,6 +2,9 @@
 //! argument (Codex `notify`), against a fake listener (a plain Unix socket in the test) and
 //! against the app's real `HookListener`.
 
+// The hook speaks over a Unix socket, which does not compile on Windows: Unix only until
+// Windows has a hook transport of its own.
+#![cfg(unix)]
 #![expect(
     clippy::expect_used,
     reason = "test helpers outside `#[test]` fns fail loudly on broken setup"
@@ -90,7 +93,8 @@ fn assert_silent_success(output: &Output) {
 /// Reads one frame (u32 BE length + body) from the next connection.
 fn receive_frame(listener: &UnixListener) -> Value {
     let mut stream = accept_hook(listener);
-    stream.set_read_timeout(Some(TIMEOUT)).expect("timeout");
+    // macOS refuses the option once the hook closed its end: then a read never blocks.
+    stream.set_read_timeout(Some(TIMEOUT)).ok();
     let mut length = [0_u8; 4];
     stream.read_exact(&mut length).expect("length");
     let mut body = vec![0_u8; u32::from_be_bytes(length) as usize];

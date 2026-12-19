@@ -48,6 +48,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn the_first_acquire_starts_and_the_last_release_stops() {
         let mut roots = WatchedRoots::default();
         assert!(roots.acquire(&root()));
@@ -59,12 +63,20 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn releasing_an_unwatched_root_does_nothing() {
         let mut roots = WatchedRoots::default();
         assert!(!roots.release(&root()));
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn releasing_all_returns_each_root_once_and_forgets_them() {
         let mut roots = WatchedRoots::default();
         let other = FileRoot::new("/s").expect("absolute");

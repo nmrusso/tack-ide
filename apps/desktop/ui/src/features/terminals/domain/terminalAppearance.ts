@@ -126,5 +126,8 @@ export function xtermOptions(appearance: TerminalAppearance): ITerminalOptions {
     cursorBlink: appearance.cursorBlink,
     scrollback: appearance.scrollback,
     theme: xtermTheme(appearance.theme),
+    // macOS: Option types characters (`@`, `|`, `[` on many layouts), as in Terminal and iTerm by
+    // default, instead of being Meta (Esc+key) for the shell. Linux's Alt is Meta already.
+    macOptionIsMeta: false,
   };
 }

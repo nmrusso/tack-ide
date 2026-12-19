@@ -1,5 +1,7 @@
-//! In-app updates: on only for an AppImage build that carries the updater key and endpoint;
-//! off, the commands answer without touching the network. The download progress is throttled.
+//! In-app updates: on only for an AppImage or a macOS `.app` of a build that carries the updater
+//! key and endpoint; off, the commands answer without touching the network. The download progress
+//! is throttled. The release's manifest (`scripts/updater-manifest.sh`) names an update for every
+//! platform the updater asks for.
 
 #![expect(
     clippy::expect_used,
@@ -7,12 +9,14 @@
 )]
 
 use std::ffi::OsStr;
+use std::path::Path;
+use std::process::Command;
 
 use serde_json::{Value, json};
 use tack_ide_lib::bindings::specta_builder;
 use tack_ide_lib::updater::{
-    AppUpdates, DownloadProgressThrottle, PendingUpdate, UpdateDownloadProgress, UpdateError,
-    UpdaterSettings,
+    AppUpdates, DownloadProgressThrottle, Installation, PendingUpdate, UpdateDownloadProgress,
+    UpdateError, UpdaterSettings,
 };
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{
@@ -20,10 +24,13 @@ use tauri::test::{
 };
 use tauri::webview::InvokeRequest;
 use tauri::{WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri_plugin_updater::RemoteRelease;
+use test_support::scratch_dir;
 
 const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IFRFU1QK";
 const ENDPOINT: &str = "https://releases.example.org/latest.json";
 const APPIMAGE: &str = "/home/user/Apps/Tack_IDE.AppImage";
+const MAC_APP_EXE: &str = "/Applications/Tack IDE.app/Contents/MacOS/tack-ide";
 
 fn built() -> Option<UpdaterSettings> {
     UpdaterSettings::from_parts(Some(PUBKEY), Some(ENDPOINT))
@@ -75,27 +82,79 @@ fn a_local_build_carries_no_updater_settings() {
     }
 }
 
+fn appimage() -> Installation {
+    Installation::of(
+        Some(OsStr::new(APPIMAGE)),
+        Some(Path::new("/tmp/.mount_x/usr/bin/tack-ide")),
+    )
+}
+
 #[test]
-fn not_running_as_an_appimage_the_updater_is_off() {
-    assert_eq!(UpdaterSettings::for_this_run(built(), None), None);
+fn an_appimage_is_an_installation_the_app_updates() {
+    assert_eq!(appimage(), Installation::AppImage);
+}
+
+#[test]
+fn a_mac_app_bundle_is_an_installation_the_app_updates() {
     assert_eq!(
-        UpdaterSettings::for_this_run(built(), Some(OsStr::new(""))),
+        Installation::of(None, Some(Path::new(MAC_APP_EXE))),
+        Installation::MacApp
+    );
+    assert_eq!(
+        Installation::of(
+            Some(OsStr::new("")),
+            Some(Path::new(
+                "/Users/me/Applications/Tack IDE.app/Contents/MacOS/tack-ide"
+            ))
+        ),
+        Installation::MacApp
+    );
+}
+
+#[test]
+fn an_executable_outside_an_appimage_or_an_app_bundle_is_not() {
+    for executable in [
+        "/usr/bin/tack-ide",
+        "/work/target/release/tack-ide",
+        "/Applications/Tack IDE.app/Contents/Resources/tack-ide",
+        "/Applications/Contents/MacOS/tack-ide",
+        "/Applications/Tack IDE/Contents/MacOS/tack-ide",
+    ] {
+        assert_eq!(
+            Installation::of(Some(OsStr::new("")), Some(Path::new(executable))),
+            Installation::Unmanaged,
+            "{executable}"
+        );
+    }
+    assert_eq!(Installation::of(None, None), Installation::Unmanaged);
+}
+
+#[test]
+fn not_running_from_an_appimage_or_an_app_bundle_the_updater_is_off() {
+    assert_eq!(
+        UpdaterSettings::for_this_run(built(), Installation::Unmanaged),
         None
     );
 }
 
 #[test]
 fn an_appimage_without_updater_settings_has_the_updater_off() {
+    assert_eq!(UpdaterSettings::for_this_run(None, appimage()), None);
     assert_eq!(
-        UpdaterSettings::for_this_run(None, Some(OsStr::new(APPIMAGE))),
+        UpdaterSettings::for_this_run(None, Installation::MacApp),
         None
     );
 }
 
 #[test]
 fn an_appimage_of_a_build_with_settings_has_the_updater_on() {
+    assert_eq!(UpdaterSettings::for_this_run(built(), appimage()), built());
+}
+
+#[test]
+fn a_mac_app_of_a_build_with_settings_has_the_updater_on() {
     assert_eq!(
-        UpdaterSettings::for_this_run(built(), Some(OsStr::new(APPIMAGE))),
+        UpdaterSettings::for_this_run(built(), Installation::MacApp),
         built()
     );
 }
@@ -159,6 +218,10 @@ fn invoke(window: &WebviewWindow<MockRuntime>, cmd: &str, body: Value) -> Result
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+)]
 fn with_updates_off_a_check_finds_nothing() {
     let window = app_window();
 
@@ -168,6 +231,10 @@ fn with_updates_off_a_check_finds_nothing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+)]
 fn with_updates_off_install_is_rejected_as_disabled() {
     let window = app_window();
 
@@ -273,4 +340,123 @@ fn an_installed_release_is_no_longer_pending() {
 
     assert_eq!(pending.found(), None);
     assert!(pending.begin_install().is_ok());
+}
+
+/// `latest.json` as the release writes it, from signatures named like the release's assets.
+fn release_manifest(version: &str) -> Value {
+    let signatures = scratch_dir();
+    signatures.write(
+        &format!("tack-ide_{version}_amd64.AppImage.sig"),
+        "appimage signature",
+    );
+    signatures.write(
+        &format!("tack-ide_{version}_universal.app.tar.gz.sig"),
+        "app signature",
+    );
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/updater-manifest.sh");
+    let output = Command::new("sh")
+        .arg(script)
+        .arg(version)
+        .arg("https://releases.example.org/v1.2.0")
+        .arg(signatures.path())
+        .env("NOTES", "What changed")
+        .env("PUB_DATE", "2026-12-01T10:00:00Z")
+        .output()
+        .expect("sh (the script needs jq)");
+    assert!(output.status.success(), "{output:?}");
+    serde_json::from_slice(&output.stdout).expect("json")
+}
+
+/// The update the app's updater takes from `manifest` on `target` (`<os>-<arch>[-<bundle>]`).
+fn update_for(manifest: &Value, target: &str) -> (String, String) {
+    let release: RemoteRelease = serde_json::from_value(manifest.clone()).expect("a release");
+    (
+        release.download_url(target).expect("a url").to_string(),
+        release.signature(target).expect("a signature").clone(),
+    )
+}
+
+#[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
+fn the_release_manifest_offers_macs_the_universal_app_archive() {
+    let manifest = release_manifest("1.2.0");
+    let app = (
+        "https://releases.example.org/v1.2.0/tack-ide_1.2.0_universal.app.tar.gz".to_owned(),
+        "app signature".to_owned(),
+    );
+
+    // The updater asks for `<os>-<arch>-app` first, then `<os>-<arch>`.
+    for target in [
+        "darwin-aarch64-app",
+        "darwin-aarch64",
+        "darwin-x86_64-app",
+        "darwin-x86_64",
+    ] {
+        assert_eq!(update_for(&manifest, target), app, "{target}");
+    }
+}
+
+#[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
+fn the_release_manifest_offers_linux_the_appimage() {
+    let manifest = release_manifest("1.2.0");
+    let appimage = (
+        "https://releases.example.org/v1.2.0/tack-ide_1.2.0_amd64.AppImage".to_owned(),
+        "appimage signature".to_owned(),
+    );
+
+    for target in ["linux-x86_64-appimage", "linux-x86_64"] {
+        assert_eq!(update_for(&manifest, target), appimage, "{target}");
+    }
+}
+
+#[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
+fn the_release_manifest_names_the_version_notes_and_date() {
+    let manifest = release_manifest("1.2.0");
+
+    assert_eq!(manifest["version"], "1.2.0");
+    assert_eq!(manifest["notes"], "What changed");
+    assert_eq!(manifest["pub_date"], "2026-12-01T10:00:00Z");
+    let platforms = manifest["platforms"].as_object().expect("platforms");
+    let mut names: Vec<&str> = platforms.keys().map(String::as_str).collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "darwin-aarch64",
+            "darwin-aarch64-app",
+            "darwin-x86_64",
+            "darwin-x86_64-app",
+            "linux-x86_64",
+            "linux-x86_64-appimage",
+        ]
+    );
+}
+
+#[test]
+fn a_manifest_without_a_platform_s_signature_is_not_written() {
+    let signatures = scratch_dir();
+    signatures.write("tack-ide_1.2.0_amd64.AppImage.sig", "appimage signature");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/updater-manifest.sh");
+
+    let output = Command::new("sh")
+        .arg(script)
+        .arg("1.2.0")
+        .arg("https://releases.example.org/v1.2.0")
+        .arg(signatures.path())
+        .output()
+        .expect("sh");
+
+    assert!(!output.status.success(), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
 }

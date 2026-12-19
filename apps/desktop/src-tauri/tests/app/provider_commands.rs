@@ -57,6 +57,10 @@ fn invoke(command: &str, args: Value) -> Value {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+)]
 fn lists_every_provider_as_not_installed_on_an_empty_path() {
     let reply = invoke("list_providers", json!({}));
 
@@ -78,6 +82,10 @@ fn lists_every_provider_as_not_installed_on_an_empty_path() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+)]
 fn lists_the_models_of_a_provider_without_its_cli() {
     let claude = invoke(
         "list_provider_models",

@@ -11,11 +11,18 @@ publish.workspace = true
 shared.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-# `killpg` ends a whole process group; `waitid(WNOWAIT)` sees the leader exit without reaping it.
-nix = { workspace = true, features = ["signal", "process"] }
+
+[target.'cfg(unix)'.dependencies]
+# `killpg` ends a whole process group; `User` reads the user's account (their shell).
+nix = { workspace = true, features = ["signal", "process", "user"] }
+# `waitid(WNOWAIT)` sees the leader exit without reaping it (portable: `nix` has `waitid` on Linux only).
+rustix = { workspace = true, features = ["process"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The process table (`process_table`): `/proc` is Linux only.
+libproc.workspace = true
 
 [dev-dependencies]
-nix = { workspace = true, features = ["signal"] }
 test-support.workspace = true
 
 [lints]

@@ -78,6 +78,10 @@ fn tracked_branches_are_asked_about_again_every_minute() {
     assert_eq!(module.host.calls().len(), 4);
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "reads thread states in /proc, Linux only"
+)]
 #[test]
 fn at_most_four_calls_are_in_flight() {
     let module = Arc::new(Module::new());
@@ -113,6 +117,10 @@ fn at_most_four_calls_are_in_flight() {
     assert_eq!(module.host.most_in_flight.load(Ordering::SeqCst), 4);
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "reads thread states in /proc, Linux only"
+)]
 #[test]
 fn the_cap_holds_across_entry_points() {
     let module = Arc::new(Module::new());
@@ -219,6 +227,10 @@ fn a_moved_head_has_its_branch_read_again_and_asked_about() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_rate_limit_leaves_the_host_alone_then_resumes() {
     let module = Module::new();
     module.git.worktree(LOGIN, Some("login"), None);

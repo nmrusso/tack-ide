@@ -33,8 +33,19 @@ impl RunConfiguration {
     pub const MAX_NAME_LEN: usize = 100;
     pub const MAX_COMMAND_LEN: usize = 10_000;
     pub const MAX_ENV: usize = 100;
-    /// The shell a run's command line goes through.
+    /// The shell a run's command line goes through: `/bin/sh -c`; on Windows Windows PowerShell
+    /// (installed on every Windows, and the terminals' shell family), which reads its
+    /// arguments as a C program does, so the PTY passes the command whole and unchanged
+    /// (`cmd.exe` would get it escaped the C way, which it does not read).
+    #[cfg(not(windows))]
     pub const SHELL: &'static str = "/bin/sh";
+    #[cfg(windows)]
+    pub const SHELL: &'static str = "powershell.exe";
+    /// What goes between [`SHELL`](Self::SHELL) and the command.
+    #[cfg(not(windows))]
+    pub const SHELL_ARGS: &'static [&'static str] = &["-c"];
+    #[cfg(windows)]
+    pub const SHELL_ARGS: &'static [&'static str] = &["-NoLogo", "-NoProfile", "-Command"];
 
     /// A configuration from what the user wrote (or loaded back): every rule checked.
     pub fn new(
@@ -145,7 +156,11 @@ impl RunConfiguration {
             session_id,
             cwd: self.cwd.resolve(worktree),
             program: Self::SHELL.to_owned(),
-            args: vec!["-c".to_owned(), self.command.clone()],
+            args: Self::SHELL_ARGS
+                .iter()
+                .map(|arg| (*arg).to_owned())
+                .chain([self.command.clone()])
+                .collect(),
             env,
             cols,
             rows,
@@ -283,8 +298,16 @@ mod tests {
 
         let launch = configuration.launch(Path::new("/work/app"), session, Some(5174), (100, 30));
 
-        assert_eq!(launch.program, "/bin/sh");
-        assert_eq!(launch.args, ["-c", "pnpm dev --port $PORT"]);
+        if cfg!(windows) {
+            assert_eq!(launch.program, "powershell.exe");
+            assert_eq!(
+                launch.args,
+                ["-NoLogo", "-NoProfile", "-Command", "pnpm dev --port $PORT"]
+            );
+        } else {
+            assert_eq!(launch.program, "/bin/sh");
+            assert_eq!(launch.args, ["-c", "pnpm dev --port $PORT"]);
+        }
         assert_eq!(launch.cwd, Path::new("/work/app/apps/web"));
         assert_eq!(
             launch.env,

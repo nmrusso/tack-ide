@@ -154,6 +154,10 @@ fn repository_with_a_worktree(app: &Path) -> PathBuf {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_folders_server_waits_for_its_project_to_be_trusted_and_stops_when_it_no_longer_is() {
     let scratch = scratch_dir();
     let app = scratch.folder("app");
@@ -200,6 +204,10 @@ fn a_folders_server_waits_for_its_project_to_be_trusted_and_stops_when_it_no_lon
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+)]
 fn opening_an_untrusted_project_inside_a_trusted_one_stops_the_server_running_there() {
     let scratch = scratch_dir();
     let app = scratch.folder("app");
@@ -218,6 +226,10 @@ fn opening_an_untrusted_project_inside_a_trusted_one_stops_the_server_running_th
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn closing_a_project_stops_the_servers_of_its_worktrees_and_not_its_own() {
     let scratch = scratch_dir();
     let app = scratch.folder("app");

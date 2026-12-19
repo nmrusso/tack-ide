@@ -93,6 +93,10 @@ fn close_the_app(app: App<MockRuntime>) {
     });
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts threads in /proc, Linux only"
+)]
 #[test]
 fn closing_the_app_stops_the_catalog_watchers_and_the_shared_entry_watch() {
     let _one_at_a_time = following_entries();
@@ -150,6 +154,10 @@ fn closing_the_app_stops_the_catalog_watchers_and_the_shared_entry_watch() {
     );
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts threads in /proc, Linux only"
+)]
 #[test]
 fn closing_the_app_stops_the_files_and_artifacts_watchers() {
     let _one_at_a_time = following_entries();
@@ -345,6 +353,10 @@ fn threads_named(prefix: &str) -> usize {
         .count()
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts threads in /proc, Linux only"
+)]
 #[test]
 fn closing_the_app_stops_the_session_jobs() {
     use std::time::Duration;

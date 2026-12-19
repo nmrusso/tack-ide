@@ -19,6 +19,10 @@ fn watch(branch: &str) -> WatchArtifactsCommand {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn watches_the_profile_and_the_artifact_folders() {
     let fixture = with_profile();
     fixture
@@ -34,6 +38,10 @@ fn watches_the_profile_and_the_artifact_folders() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_legacy_profile_alone_is_followed_like_a_new_one() {
     let fixture = fixture();
     fixture.source.set_legacy(ROOT, PROFILE);
@@ -50,6 +58,10 @@ fn a_legacy_profile_alone_is_followed_like_a_new_one() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn without_a_profile_it_watches_for_one_or_a_convention_to_appear() {
     let fixture = fixture();
     fixture
@@ -65,6 +77,10 @@ fn without_a_profile_it_watches_for_one_or_a_convention_to_appear() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_invalid_profile_is_watched_so_its_fix_is_seen() {
     let fixture = fixture();
     fixture.source.set(ROOT, "version = 1\n");
@@ -81,6 +97,10 @@ fn an_invalid_profile_is_watched_so_its_fix_is_seen() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn reported_changes_are_published_as_artifacts_changed() {
     let mut fixture = with_profile();
     fixture
@@ -110,6 +130,10 @@ fn reported_changes_are_published_as_artifacts_changed() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn unwatch_stops_watching() {
     let fixture = with_profile();
     fixture
@@ -128,6 +152,10 @@ fn unwatch_stops_watching() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn unwatching_all_stops_every_watched_tree() {
     let fixture = with_profile();
     fixture

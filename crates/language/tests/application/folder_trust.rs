@@ -32,6 +32,10 @@ fn fixture_trusting(trusted: bool) -> Fixture {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_server_that_runs_workspace_code_does_not_start_in_an_untrusted_folder() {
     let fixture = fixture_trusting(false);
 
@@ -46,6 +50,10 @@ fn a_server_that_runs_workspace_code_does_not_start_in_an_untrusted_folder() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_same_folder_once_trusted_gets_its_server_and_only_that_folder() {
     let fixture = fixture_trusting(false);
     fixture.open(ROOT, "rust", MAIN_RS);
@@ -61,6 +69,10 @@ fn the_same_folder_once_trusted_gets_its_server_and_only_that_folder() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_server_that_only_reads_starts_in_an_untrusted_folder() {
     let fixture = fixture_trusting(false);
 
@@ -87,6 +99,10 @@ impl LanguageServerPreferences for CustomYaml {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_command_from_settings_needs_trust_whatever_the_language() {
     let mut fixture = fixture_trusting(false);
     fixture.handlers = fixture.handlers.with_preferences(Arc::new(CustomYaml));
@@ -99,6 +115,10 @@ fn a_command_from_settings_needs_trust_whatever_the_language() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 async fn trust_taken_back_stops_the_servers_of_that_folder_that_need_it() {
     let fixture = fixture_trusting(true);
     fixture.trusted.trust(OTHER_ROOT);
@@ -133,6 +153,10 @@ async fn trust_taken_back_stops_the_servers_of_that_folder_that_need_it() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn trust_taken_back_while_a_server_starts_stops_it() {
     let fixture = fixture_trusting(true);
 

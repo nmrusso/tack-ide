@@ -64,6 +64,9 @@ impl PreviewHost for NoWebviews {
     fn stop_picking(&self, _: PreviewId) -> Result<(), RunError> {
         Ok(())
     }
+    fn takes_snapshots(&self) -> bool {
+        true
+    }
     fn snapshot(&self, _: PreviewId, _: SnapshotArea) -> Result<Vec<u8>, RunError> {
         Ok(Vec::new())
     }
@@ -218,6 +221,10 @@ fn a_webview_the_app_does_not_know_calls_no_app_command() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+)]
 fn the_app_s_own_webviews_call_app_commands() {
     let app = TestApp::start();
 
@@ -238,6 +245,10 @@ fn a_main_webview_on_a_foreign_page_calls_no_app_command() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+)]
 fn a_preview_s_page_still_picks() {
     let app = TestApp::start();
     let main = app.webview("main");

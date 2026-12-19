@@ -8,19 +8,21 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Read};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
-
-use rustix::fs::OFlags;
 
 /// The regular file at `path` (links followed) and its size, of `max_bytes` at most.
 pub(crate) fn open(path: &Path, max_bytes: u64) -> io::Result<(File, u64)> {
     // Looked at before opening: opening a device may do something by itself.
     size_of_regular(&fs::metadata(path)?, max_bytes)?;
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(OFlags::NONBLOCK.bits().cast_signed())
-        .open(path)?;
+    let mut options = OpenOptions::new();
+    options.read(true);
+    // Not waiting for a FIFO put there meanwhile (Windows has none).
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(rustix::fs::OFlags::NONBLOCK.bits().cast_signed());
+    }
+    let file = options.open(path)?;
     // And on what was opened, in case it was replaced meanwhile.
     let size = size_of_regular(&file.metadata()?, max_bytes)?;
     Ok((file, size))

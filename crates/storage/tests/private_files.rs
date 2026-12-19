@@ -7,8 +7,8 @@
 )]
 
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
+use test_support::unix::{PermissionsExt, symlink};
 
 use storage::{create_own_private_dir, create_private_dir, make_app_data_private};
 use test_support::scratch_dir;
@@ -25,6 +25,10 @@ fn open_file(path: &Path) {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn what_an_older_build_left_open_to_others_is_closed() {
     let scratch = scratch_dir();
     let app = scratch.path().join("tack-ide");
@@ -55,6 +59,10 @@ fn what_an_older_build_left_open_to_others_is_closed() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_first_start_gets_its_folders_private() {
     let scratch = scratch_dir();
     let app = scratch.path().join("share").join("tack-ide");
@@ -67,6 +75,10 @@ fn a_first_start_gets_its_folders_private() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_file_elsewhere_that_a_link_names_keeps_its_mode() {
     let scratch = scratch_dir();
     let app = scratch.path().join("tack-ide");
@@ -81,6 +93,10 @@ fn a_file_elsewhere_that_a_link_names_keeps_its_mode() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn creating_a_folder_that_exists_leaves_it_as_it_is() {
     let scratch = scratch_dir();
     let shared = scratch.path().join("shared");
@@ -94,6 +110,10 @@ fn creating_a_folder_that_exists_leaves_it_as_it_is() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_folder_of_its_own_is_never_one_that_was_there() {
     let scratch = scratch_dir();
 

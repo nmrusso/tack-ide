@@ -432,6 +432,7 @@ fn application_uses_ports_fails_on_its_fixture() {
         "tokio::net::TcpStream",
         "std::os::unix::net::UnixStream",
         "ignore::WalkBuilder",
+        "windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT",
     ] {
         assert!(
             messages.iter().any(|message| message.contains(written)),
@@ -506,7 +507,8 @@ fn the_composition_root_is_scanned() {
     assert_eq!(report.files_scanned(), 12, "\n{report}");
 }
 
-/// A scratch copy of a tree whose `crates/sample/src/domain` cannot be listed.
+/// A scratch copy of a tree whose `crates/sample/src/domain` cannot be listed (Unix modes; on
+/// Windows nothing is locked and the test has nothing to observe).
 struct UnreadableTree {
     root: PathBuf,
     locked: PathBuf,
@@ -514,7 +516,6 @@ struct UnreadableTree {
 
 impl UnreadableTree {
     fn new() -> std::io::Result<Self> {
-        use std::os::unix::fs::PermissionsExt;
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_nanos());
@@ -531,20 +532,31 @@ impl UnreadableTree {
         std::fs::create_dir_all(&tree.locked)?;
         std::fs::write(src.join("lib.rs"), "mod domain;\n")?;
         std::fs::write(tree.locked.join("mod.rs"), "\n")?;
-        std::fs::set_permissions(&tree.locked, std::fs::Permissions::from_mode(0o000))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&tree.locked, std::fs::Permissions::from_mode(0o000))?;
+        }
         Ok(tree)
     }
 }
 
 impl Drop for UnreadableTree {
     fn drop(&mut self) {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&self.locked, std::fs::Permissions::from_mode(0o755));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&self.locked, std::fs::Permissions::from_mode(0o755));
+        }
         let _ = std::fs::remove_dir_all(&self.root);
     }
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: locks a folder with Unix modes; a Windows access list needs `unsafe` or a new crate"
+)]
 fn a_folder_that_cannot_be_read_is_reported_not_skipped() {
     let tree = UnreadableTree::new().expect("scratch tree with a locked folder");
     if std::fs::read_dir(&tree.locked).is_ok() {

@@ -6,6 +6,10 @@ use sessions::SessionId;
 use crate::fakes::{SUBAGENT_WORKTREE, WORKTREE, comment_on, fixture};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_comment_is_a_draft_on_its_lines_in_its_sessions_project_and_is_announced() {
     let mut fixture = fixture();
 
@@ -39,6 +43,10 @@ fn a_comment_is_a_draft_on_its_lines_in_its_sessions_project_and_is_announced() 
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_subagents_comment_is_listed_in_its_own_worktree_context() {
     let fixture = fixture();
     let mut command = comment_on(fixture.session, 1, "x", "why");
@@ -55,6 +63,10 @@ fn a_subagents_comment_is_listed_in_its_own_worktree_context() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn every_spelling_of_the_worktree_is_one_context() {
     let fixture = fixture();
     let mut command = comment_on(fixture.session, 1, "x", "why");
@@ -67,6 +79,10 @@ fn every_spelling_of_the_worktree_is_one_context() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn bad_input_is_refused_and_nothing_is_saved() {
     let fixture = fixture();
     let refused = |mutate: &dyn Fn(&mut reviews::AddReviewCommentCommand)| {

@@ -28,6 +28,10 @@ fn io_cause<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a io::Error> {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_pty_failure_keeps_its_io_error_in_the_cause_chain() {
     let fixture = fixture();
     let disk = io::Error::new(io::ErrorKind::PermissionDenied, "no pty for you");
@@ -45,6 +49,10 @@ fn a_pty_failure_keeps_its_io_error_in_the_cause_chain() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_command_failure_tells_the_cause() {
     let fixture = fixture();
     *fixture.host.fail_spawn.lock().expect("lock") =

@@ -95,6 +95,7 @@ export const runsEs: Translated<typeof runsEn> = {
     elementLabel: "Marcar un elemento",
     capture: "Capturar",
     captureLabel: "Capturar una región",
+    captureUnavailable: "Capturar la página todavía no está disponible en macOS",
     annotations: "Anotaciones ({{count}})",
     annotationsLabel: "Mostrar las anotaciones",
     picking: {

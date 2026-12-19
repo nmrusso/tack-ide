@@ -1232,7 +1232,7 @@ struct NonUtf8Roots(OpenProjectRoots);
 
 impl ProjectRoots for NonUtf8Roots {
     fn open_project_root(&self, project_id: ProjectId) -> Option<PathBuf> {
-        use std::os::unix::ffi::OsStrExt;
+        use test_support::unix::OsStrExt;
         self.0
             .open_project_root(project_id)
             .map(|root| root.join(std::ffi::OsStr::from_bytes(b"caf\xe9")))
@@ -1252,6 +1252,10 @@ impl ProjectRoots for NonUtf8Roots {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_session_whose_folder_is_not_utf8_is_refused_at_the_storage_edge() {
     let fixture = Fixture::new();
     let database = open_migrated_database(fixture.data_dir());

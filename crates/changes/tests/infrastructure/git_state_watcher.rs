@@ -2,11 +2,11 @@
 //! bounded: anything but a small regular file is refused at once.
 
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, mpsc};
 use std::thread;
+use test_support::unix::symlink;
 
 use changes::wiring::git_state_watcher;
 use changes::{ChangesError, GitLocation, GitStateListener, RefreshReason};
@@ -36,6 +36,10 @@ fn watch(root: &Path, repository: &Path) -> Result<(), ChangesError> {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_git_file_that_is_not_a_small_regular_file_is_refused() {
     let repo = Repo::with_initial_commit();
     let linked = repo.add_worktree("linked");

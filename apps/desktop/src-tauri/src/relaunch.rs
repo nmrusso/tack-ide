@@ -15,12 +15,13 @@
 //! and CLIs the app starts.
 
 use std::ffi::{OsStr, OsString};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use process::process_table;
 
 /// The argument that marks a relaunched process: `--relaunched-from=<old pid>`.
 pub const RELAUNCHED_FROM: &str = "--relaunched-from=";
@@ -70,7 +71,7 @@ pub fn wait_for_exit(pid: u32, timeout: Duration) -> bool {
     }
     let deadline = Instant::now() + timeout;
     loop {
-        if !is_running(pid) {
+        if !process_table::is_running(pid) {
             return true;
         }
         if Instant::now() >= deadline {
@@ -78,17 +79,6 @@ pub fn wait_for_exit(pid: u32, timeout: Duration) -> bool {
         }
         thread::sleep(POLL_EVERY);
     }
-}
-
-/// Whether `pid` is a live process (`/proc/<pid>/stat`, not a zombie). Linux only.
-fn is_running(pid: u32) -> bool {
-    let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
-        return false;
-    };
-    let state = stat
-        .rsplit_once(')')
-        .and_then(|(_, rest)| rest.split_whitespace().next());
-    !matches!(state, Some("Z" | "X") | None)
 }
 
 /// First thing on startup: a process relaunched by `restart_app` waits for the old one to be gone
@@ -148,17 +138,20 @@ impl Relaunch {
     }
 
     /// On exit, after the shutdown: starts the new process when a relaunch was requested. Its
-    /// own process group, so a signal to the old one's group does not reach it.
+    /// own process group (on Unix), so a signal to the old one's group does not reach it.
     pub fn start_if_requested(&self) {
         if !self.is_requested() {
             return;
         }
         let pid = std::process::id();
-        match Command::new(&self.program)
-            .args(relaunch_args(&self.args, pid))
-            .process_group(0)
-            .spawn()
+        let mut command = Command::new(&self.program);
+        command.args(relaunch_args(&self.args, pid));
+        #[cfg(unix)]
         {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
+        match command.spawn() {
             Ok(child) => tracing::info!(
                 program = %self.program.display(),
                 new_pid = child.id(),

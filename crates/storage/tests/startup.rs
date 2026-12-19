@@ -10,8 +10,8 @@
 mod support;
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use test_support::unix::PermissionsExt;
 
 use storage::{BACKUPS_KEPT, Database, StorageStatus};
 use support::{
@@ -33,6 +33,10 @@ fn mode(path: &Path) -> u32 {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 async fn a_new_database_its_wal_and_its_folder_are_private_to_the_user() {
     let scratch = scratch_dir();
     let path = scratch.path().join("tack-ide").join("state.db");
@@ -50,6 +54,10 @@ async fn a_new_database_its_wal_and_its_folder_are_private_to_the_user() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 async fn the_backup_taken_before_migrating_is_private_to_the_user() {
     let scratch = scratch_dir();
     let path = database_in(&scratch);

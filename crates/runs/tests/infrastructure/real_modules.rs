@@ -60,6 +60,9 @@ impl PreviewHost for FakeHost {
     fn stop_picking(&self, _: PreviewId) -> Result<(), RunError> {
         Ok(())
     }
+    fn takes_snapshots(&self) -> bool {
+        true
+    }
     fn snapshot(&self, _: PreviewId, _: SnapshotArea) -> Result<Vec<u8>, RunError> {
         Ok(PNG.to_vec())
     }
@@ -250,10 +253,14 @@ impl App {
 }
 
 fn alive(pid: &str) -> bool {
-    Path::new("/proc").join(pid.trim()).exists()
+    pid.trim().parse().is_ok_and(test_support::process_exists)
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_real_run_gets_a_free_port_announces_its_url_and_stops_with_its_children() {
     let app = start();
     // Someone else holds the default port.
@@ -306,6 +313,10 @@ fn a_real_run_gets_a_free_port_announces_its_url_and_stops_with_its_children() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_run_that_exits_reports_its_code() {
     let app = start();
     let configuration = app.save("check", "exit 3", None).expect("saved");
@@ -435,7 +446,7 @@ fn big_manifests_hidden_folders_and_linked_folders_are_not_read() {
         fs::create_dir_all(root.join(dir)).expect("dir");
         fs::write(root.join(dir).join("package.json"), json).expect("package.json");
     }
-    std::os::unix::fs::symlink(root.join("elsewhere/linked"), root.join("apps/linked"))
+    test_support::unix::symlink(root.join("elsewhere/linked"), root.join("apps/linked"))
         .expect("symlink");
 
     let found: Vec<_> = app

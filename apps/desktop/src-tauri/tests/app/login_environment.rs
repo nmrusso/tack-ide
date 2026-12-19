@@ -7,9 +7,9 @@
 )]
 
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::time::{Duration, Instant};
+use test_support::unix::symlink;
 
 use tack_ide_lib::login_environment::{LoginEnvironment, LoginEnvironmentError, UserEnvironment};
 use tack_ide_lib::login_shell_environment::LoginShellEnvironment;
@@ -54,6 +54,10 @@ impl LoginEnvironment for Broken {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn reads_the_environment_the_login_shell_sets_up_without_its_noise() {
     let shell = FakeShell::new("login_shell.sh");
 
@@ -72,6 +76,10 @@ fn reads_the_environment_the_login_shell_sets_up_without_its_noise() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn drops_what_only_describes_the_probe_shell_itself() {
     let shell = FakeShell::new("login_shell.sh");
 
@@ -83,6 +91,10 @@ fn drops_what_only_describes_the_probe_shell_itself() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn a_shell_that_never_finishes_times_out_and_is_killed() {
     let shell = FakeShell::new("hanging_shell.sh");
     let started = Instant::now();
@@ -106,6 +118,10 @@ fn a_shell_that_never_finishes_times_out_and_is_killed() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn a_process_the_start_up_files_leave_holding_the_output_does_not_lose_the_environment() {
     let shell = FakeShell::new("holding_shell.sh");
     let started = Instant::now();
@@ -130,6 +146,10 @@ fn a_process_the_start_up_files_leave_holding_the_output_does_not_lose_the_envir
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn a_shell_that_wants_the_terminal_the_app_was_started_from_does_not_stop() {
     let shell = FakeShell::new("terminal_shell.sh");
 
@@ -139,6 +159,10 @@ fn a_shell_that_wants_the_terminal_the_app_was_started_from_does_not_stop() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn a_shell_that_goes_on_after_printing_its_environment_is_killed_not_waited_for() {
     let shell = FakeShell::new("lingering_shell.sh");
 
@@ -157,6 +181,10 @@ fn a_shell_that_goes_on_after_printing_its_environment_is_killed_not_waited_for(
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn what_a_shell_prints_around_its_commands_is_not_taken_for_its_environment() {
     let shell = FakeShell::new("echoing_shell.sh");
 
@@ -172,6 +200,10 @@ fn what_a_shell_prints_around_its_commands_is_not_taken_for_its_environment() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn a_slow_shell_is_waited_for_within_the_timeout() {
     let shell = FakeShell::new("slow_shell.sh");
 
@@ -215,6 +247,10 @@ fn the_user_environment_falls_back_to_the_apps_own() {
 
 /// These tests run under cargo, as the app does in development.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn the_login_shell_starts_without_what_the_tool_that_started_the_app_set() {
     assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some());
     let shell = FakeShell::new("login_shell.sh");
@@ -229,6 +265,10 @@ fn the_login_shell_starts_without_what_the_tool_that_started_the_app_set() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn the_user_environment_is_the_login_shells_when_it_resolves() {
     let shell = FakeShell::new("login_shell.sh");
 

@@ -8,9 +8,11 @@
 //!
 //! A `RelativePath` never leaves its root (it also refuses a Windows-style root, `\x` or `C:`);
 //! an `AbsolutePath` is the one key of a folder (a worktree) or a file, so every spelling of a
-//! worktree keys the same in every module.
+//! worktree keys the same in every module. A `PathAlias` relates a folder's given spelling to its
+//! real one (links followed), so what a watcher reports compares with what the app holds.
 
 pub(crate) mod absolute_path;
+pub(crate) mod path_alias;
 pub(crate) mod path_error;
 pub(crate) mod relative_path;
 

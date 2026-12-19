@@ -23,7 +23,8 @@
 //! - `login_environment` / `login_shell_environment`: the user's login-shell environment,
 //!   resolved off the startup path (cached for the next start); its `PATH` is where providers
 //!   and language servers are looked up and the whole environment is the base of every
-//!   terminal and server (a desktop launch may lack `~/.local/bin`, nvm…).
+//!   terminal and server (a desktop launch may lack `~/.local/bin`, nvm…). On Windows, the app's
+//!   own environment (`AppEnvironment`).
 //! - `open_work_roots`: the folders the UI may ask modules about (open projects and their
 //!   worktrees, from the Project module; sessions).
 //! - `webview_reload`: what a page held is released when the app's page (re)loads (its
@@ -34,12 +35,13 @@
 //! - `webview_authority`: the app's commands answer its own webviews only, by label.
 //! - `navigation_guards`: where each webview may navigate (the app's own: the app's origin).
 //! - `window_identity`: the app id of the windows, which a dock matches to the desktop entry.
+//! - `app_menu`: the menu bar of macOS (app, Edit and Window menus; no `Cmd+W`), none on Linux.
 //! - `activity`: the hook pipeline — listener on the app's socket, the activity bus and the
 //!   `tack-hook` program Claude sessions report through, and the decisions the inbox sends to
 //!   the hooks that wait for one; stopped on exit.
-//! - `updater`: in-app updates — AppImage builds that carry the updater key and endpoint only;
-//!   checked on startup (`update-available`), installed when the user confirms (`install_update`),
-//!   applied on the next start.
+//! - `updater`: in-app updates — AppImage and macOS `.app` builds that carry the updater key and
+//!   endpoint only; checked on startup (`update-available`), installed when the user confirms
+//!   (`install_update`), applied on the next start.
 //! - `relaunch`: `restart_app` restarts after the shutdown; a relaunched process waits for the
 //!   old one to be gone before the single-instance check.
 //! - `app_module` / `app_modules` / `module_lifecycles`: every module's lifecycle (start,
@@ -51,6 +53,7 @@
 pub mod activity;
 pub mod app_exit;
 pub mod app_lifecycle_event;
+pub mod app_menu;
 pub mod app_module;
 pub mod app_modules;
 pub mod app_state;
@@ -106,7 +109,7 @@ use crate::app_modules::AppModules;
 use crate::app_state::AppState;
 use crate::legacy_data::LegacyDataError;
 use crate::login_environment::{
-    DeferredUserEnvironment, LoginEnvironment, NoLoginShell, environment_cache_path,
+    AppEnvironment, DeferredUserEnvironment, LoginEnvironment, NoLoginShell, environment_cache_path,
 };
 use crate::login_shell_environment::LoginShellEnvironment;
 use crate::open_work_roots::OpenWorkRoots;
@@ -136,6 +139,8 @@ pub fn run() -> ExitCode {
             .ok()
     };
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting");
+    // Before any watcher starts: on macOS FSEvents follows at most a twelfth of it.
+    login_environment::raise_open_files_limit();
     // Before Tauri starts GTK.
     window_identity::set_app_id();
     legacy.log();
@@ -179,7 +184,7 @@ fn run_app(exit: &AppExit, legacy: Option<LegacyDataError>) -> Result<i32, tauri
     #[cfg(debug_assertions)]
     export_bindings(&commands);
     let invoke_handler = commands.invoke_handler();
-    // In-app updates: AppImage builds that carry the updater key and endpoint only.
+    // In-app updates: AppImage and macOS `.app` builds that carry the updater key and endpoint.
     let update_settings = UpdaterSettings::of_this_run();
     let mut context = tauri::generate_context!();
     if legacy.is_some() {
@@ -200,6 +205,8 @@ fn run_app(exit: &AppExit, legacy: Option<LegacyDataError>) -> Result<i32, tauri
         .plugin(tauri_plugin_opener::init())
         // The one command a preview's page may call (`capabilities/preview.json`): its picks.
         .plugin(runs::wiring::preview_plugin());
+    // macOS: the app and Edit menus (`Cmd+Q`, `Cmd+C`/`V`/`Z` in the webview); Linux has no menu bar.
+    let builder = app_menu::install(builder);
     let builder = updater::register_plugins(builder, &mut context, update_settings.as_ref());
     // The app's commands answer its own webviews only, each kept where it belongs.
     let app = webview_authority::guard(builder, invoke_handler, context.config())
@@ -317,16 +324,23 @@ impl Kernel {
 /// The user's login-shell environment (of `configured_shell` when set), resolved off the
 /// startup path: the login shell may take seconds. Until it answers, processes get the
 /// environment it gave last time (cached), or wait for it (bounded).
+///
+/// On Windows no login shell sets the environment up: it is the app's own (`AppEnvironment`),
+/// whatever shell Settings names (that one is the terminals' only).
 fn user_environment(configured_shell: Option<String>) -> Arc<DeferredUserEnvironment> {
-    let login_shell: Arc<dyn LoginEnvironment> = match configured_shell {
-        Some(shell) => Arc::new(LoginShellEnvironment::new(
-            shell,
-            LoginShellEnvironment::TIMEOUT,
-        )),
-        None => match LoginShellEnvironment::of_user(LoginShellEnvironment::TIMEOUT) {
-            Some(login_shell) => Arc::new(login_shell),
-            None => Arc::new(NoLoginShell),
-        },
+    let login_shell: Arc<dyn LoginEnvironment> = if cfg!(windows) {
+        Arc::new(AppEnvironment)
+    } else {
+        match configured_shell {
+            Some(shell) => Arc::new(LoginShellEnvironment::new(
+                shell,
+                LoginShellEnvironment::TIMEOUT,
+            )),
+            None => match LoginShellEnvironment::of_user(LoginShellEnvironment::TIMEOUT) {
+                Some(login_shell) => Arc::new(login_shell),
+                None => Arc::new(NoLoginShell),
+            },
+        }
     };
     DeferredUserEnvironment::start(
         login_shell,

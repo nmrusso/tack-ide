@@ -3,11 +3,11 @@
 //! project is not a repository.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime};
+use test_support::unix::PermissionsExt;
 
 use changes::wiring::{
     ChangesHandlers, ChangesPorts, cli_git, cli_git_at, git_state_watcher, restricted_cli_git,
@@ -20,7 +20,7 @@ use changes::{
 use shared::{BroadcastEventBus, TrustedRoots};
 use test_support::{FakeTrustedRoots, git, isolated_git, trusting_everything};
 
-use crate::support::{Repo, fixture, handlers, handlers_trusting, write_in};
+use crate::support::{Repo, handlers, handlers_trusting, write_in};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -187,6 +187,10 @@ fn reading_a_repository_does_not_run_its_fsmonitor() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_bare_repository_committed_inside_a_clone_is_not_a_repository() {
     let upstream = Repo::with_initial_commit();
     let marker = Marker::new(&upstream);
@@ -223,6 +227,10 @@ fn a_bare_repository_committed_inside_a_clone_is_not_a_repository() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_linked_worktree_is_read_without_running_the_repositorys_fsmonitor() {
     let repo = Repo::with_initial_commit();
     let marker = Marker::new(&repo);
@@ -236,6 +244,10 @@ fn a_linked_worktree_is_read_without_running_the_repositorys_fsmonitor() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_linked_worktree_of_a_bare_repository_is_read() {
     let repo = Repo::with_initial_commit();
     let bare = repo.scratch.path().join("app.git");
@@ -270,6 +282,10 @@ fn a_repository_with_a_separate_git_dir_is_read() {
 
 /// Git lists a submodule's main worktree by its git dir, where no file can be read.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_submodules_main_worktree_is_its_folder() {
     let library = Repo::with_initial_commit();
     let repo = Repo::with_initial_commit();
@@ -291,6 +307,10 @@ fn a_submodules_main_worktree_is_its_folder() {
 /// `git status` runs another git inside each submodule, on the submodule's own config. Untrusted,
 /// its files are not compared: only another commit checked out there counts.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_submodules_own_config_runs_nothing() {
     let library = Repo::with_initial_commit();
     library.write(".gitattributes", "*.md filter=marking\n");
@@ -332,6 +352,10 @@ fn a_submodules_own_config_runs_nothing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn in_a_trusted_folder_a_submodules_files_are_compared() {
     let library = Repo::with_initial_commit();
     let repo = Repo::with_initial_commit();
@@ -377,6 +401,10 @@ fn reading_an_untrusted_repository_does_not_run_its_filter_drivers() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn reading_a_trusted_repository_runs_its_filter_drivers() {
     let (repo, marker) = repo_with_a_filter();
     let trusting = handlers_trusting(trusting_everything());
@@ -424,6 +452,10 @@ fn a_trusted_folder_does_not_lend_its_trust_to_another_repository() {
 
 /// Wherever the repository's config can name a driver, and whatever it calls it.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_filter_driver_is_found_in_every_config_of_the_repository() {
     type Configure = fn(&Repo, &str);
     let cases: [(&str, &str, Configure); 5] = [
@@ -482,7 +514,11 @@ fn an_untrusted_repositorys_process_filter_does_not_run() {
 /// The module with `user.gitconfig`, next to the repository, as the user's own config.
 fn handlers_with_user_config(trusted: Arc<dyn TrustedRoots>) -> ChangesHandlers {
     ChangesHandlers::build(ChangesPorts {
-        git: cli_git_at(fixture("user_config_git.sh"), TIMEOUT, trusted),
+        git: cli_git_at(
+            test_support::fake_program_playing("user-config-git"),
+            TIMEOUT,
+            trusted,
+        ),
         watcher: git_state_watcher(),
         updated: Arc::new(BroadcastEventBus::<ChangesUpdated>::default()),
     })
@@ -502,6 +538,10 @@ fn set_user_config(repo: &Repo, key: &str, value: &str) {
 /// Git LFS is such a driver. A repository that gives it another command does not get it run:
 /// the user's does.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_filter_driver_of_the_users_config_runs_in_an_untrusted_folder() {
     let (repo, marker) = repo_with_a_filter();
     let users = Marker(repo.scratch.path().join("users-marker"));
@@ -520,6 +560,10 @@ fn a_filter_driver_of_the_users_config_runs_in_an_untrusted_folder() {
 
 /// Git LFS runs the extensions its config names; a stand-in for it here.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_untrusted_repository_cannot_give_git_lfs_an_extension() {
     let (repo, marker) = repo_with_a_filter();
     repo.git(&["config", "--unset", "filter.marking.clean"]);
@@ -544,6 +588,10 @@ fn an_untrusted_repository_cannot_give_git_lfs_an_extension() {
 /// Newer versions of git read hooks from the config too, whatever `core.hooksPath` says. The
 /// tests' git may not: the user's filter here tells what such a git would be told.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_untrusted_repositorys_hooks_in_its_config_are_turned_off() {
     let (repo, marker) = repo_with_a_filter();
     repo.git(&["config", "--unset", "filter.marking.clean"]);
@@ -563,6 +611,10 @@ fn an_untrusted_repositorys_hooks_in_its_config_are_turned_off() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn comparing_two_worktrees_runs_filter_drivers_in_a_trusted_folder_only() {
     let (repo, marker) = repo_with_a_filter();
     repo.git(&["config", "filter.marking.smudge", "cat"]);
@@ -597,6 +649,10 @@ fn add_hook(repo: &Repo, name: &str, marker: &Marker) {
 
 /// `git diff` rewrites the index when a file's times changed but not its content.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn reading_a_repository_does_not_run_its_hooks_trusted_or_not() {
     for handlers in [handlers(), handlers_trusting(trusting_everything())] {
         let repo = Repo::with_initial_commit();
@@ -620,6 +676,10 @@ fn reading_a_repository_does_not_run_its_hooks_trusted_or_not() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn creating_a_worktree_still_runs_the_repositorys_hooks() {
     let repo = Repo::with_initial_commit();
     let marker = Marker::new(&repo);
@@ -705,6 +765,10 @@ fn a_file_of_a_commit_missing_from_an_untrusted_partial_clone_needs_trust() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn reading_a_trusted_partial_clone_fetches_missing_objects() {
     let (origin, marker) = origin();
     let repo = partial_clone(&origin.dir(), &marker.command("git-upload-pack"));
@@ -785,6 +849,10 @@ fn an_untrusted_partial_clone_runs_no_transport_command() {
 
 /// The other commands a config can name are not for a read, in a trusted folder either.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn no_other_command_of_the_config_runs_on_a_read() {
     let repo = Repo::empty();
     let marker = Marker::new(&repo);

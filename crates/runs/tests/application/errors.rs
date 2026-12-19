@@ -47,6 +47,10 @@ fn open(fixture: &Fixture) -> PreviewView {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_snapshot_that_cannot_be_written_keeps_its_io_error() {
     let fixture = fixture();
     let preview = open(&fixture);

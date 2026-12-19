@@ -19,6 +19,10 @@ fn feature_fixture() -> crate::fakes::Fixture {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn lists_uncommitted_and_on_branch_changes_with_status_and_counts() {
     let fixture = feature_fixture();
     fixture
@@ -72,6 +76,10 @@ fn lists_uncommitted_and_on_branch_changes_with_status_and_counts() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn without_the_base_branch_the_branch_group_is_empty() {
     let fixture = fixture();
     fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
@@ -92,6 +100,10 @@ fn without_the_base_branch_the_branch_group_is_empty() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_base_is_found_on_origin_when_there_is_no_local_branch() {
     let fixture = fixture();
     fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
@@ -112,6 +124,10 @@ fn the_base_is_found_on_origin_when_there_is_no_local_branch() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn before_the_first_commit_only_uncommitted_changes_are_listed() {
     let fixture = fixture();
     fixture.git.worktree(MAIN, Some("main"), None);
@@ -132,6 +148,10 @@ fn before_the_first_commit_only_uncommitted_changes_are_listed() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_detached_head_has_no_branch() {
     let fixture = fixture();
     fixture.git.worktree(FEATURE, None, Some("h1"));
@@ -146,6 +166,10 @@ fn a_detached_head_has_no_branch() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_folder_outside_git_has_nothing_to_compare() {
     let fixture = fixture();
 

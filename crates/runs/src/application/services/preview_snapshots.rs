@@ -19,6 +19,11 @@ impl PreviewSnapshots {
         Self { host, files }
     }
 
+    /// Whether snapshots can be taken here at all (the host's).
+    pub(crate) fn available(&self) -> bool {
+        self.host.takes_snapshots()
+    }
+
     /// The saved file's path. Blocking.
     pub(crate) fn take(&self, id: PreviewId, area: SnapshotArea) -> Result<PathBuf, RunError> {
         let png = self.host.snapshot(id, area)?;

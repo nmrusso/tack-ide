@@ -1,9 +1,9 @@
 use std::error::Error;
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
+use test_support::unix::symlink;
 
 use workflows::{
     CreateWorkflowProfileCommand, ListArtifactsQuery, ReadArtifactDocumentQuery,
@@ -282,6 +282,10 @@ fn a_profile_that_links_out_of_the_root_is_refused() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_profile_that_links_to_a_file_of_the_root_is_read() {
     let scratch = scratch_dir();
     scratch.write("docs/profile.toml", SDD_PROFILE);
@@ -330,9 +334,20 @@ const ENDLESS_CHILD: &str = "TACK_WORKFLOWS_ENDLESS_PROFILE_TEST";
 const CHILD_MEMORY_KIB: u32 = 1024 * 1024;
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Windows file semantics (sharing, locks, special files)"
+)]
 fn a_profile_that_links_to_an_endless_device_is_refused() {
+    // The memory is bounded on Linux only: macOS has no `ulimit -v`. Elsewhere the child still
+    // has to end in time.
+    let bounded = if cfg!(target_os = "linux") {
+        "ulimit -v \"$1\" && shift && exec \"$@\""
+    } else {
+        "shift && exec \"$@\""
+    };
     let mut child = Command::new("/bin/sh")
-        .args(["-c", "ulimit -v \"$1\" && shift && exec \"$@\"", "sh"])
+        .args(["-c", bounded, "sh"])
         .arg(CHILD_MEMORY_KIB.to_string())
         .arg(std::env::current_exe().expect("test binary"))
         .args([

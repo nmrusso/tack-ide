@@ -6,6 +6,10 @@ use changes::ListWorktreeChangesQuery;
 use crate::support::{Repo, commit_all_in, handlers, write_in};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn lists_every_worktree_and_flags_files_changed_in_two_or_more() {
     let repo = Repo::with_initial_commit();
     let alpha = repo.add_worktree("alpha");
@@ -59,6 +63,10 @@ fn lists_every_worktree_and_flags_files_changed_in_two_or_more() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_worktree_whose_folder_was_deleted_is_listed_as_unavailable() {
     let repo = Repo::with_initial_commit();
     let gone = repo.add_worktree("gone");

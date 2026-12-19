@@ -83,6 +83,10 @@ fn becomes(app: &App, id: &str, expected: Value) {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn claude_hooks_through_the_socket_drive_its_session_status() {
     let (app, hooks) = tracking();
     let session = create(&app, ProviderKindView::Claude);
@@ -106,6 +110,10 @@ fn claude_hooks_through_the_socket_drive_its_session_status() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn a_working_claude_whose_terminal_goes_silent_turns_idle() {
     // Esc interrupts a turn without any hook; the fake CLI prints nothing after its banner.
     let (mut app, hooks) = tracking_with(ActivityTimings {
@@ -134,6 +142,10 @@ fn becomes_by_event(app: &mut App, id: &str, expected: SessionStatus) {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn the_end_of_another_claude_session_does_not_end_this_one() {
     let (app, hooks) = tracking();
     let session = create(&app, ProviderKindView::Claude);
@@ -148,6 +160,10 @@ fn the_end_of_another_claude_session_does_not_end_this_one() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn after_clear_the_session_follows_the_new_claude_conversation() {
     let (app, hooks) = tracking();
     let session = create(&app, ProviderKindView::Claude);
@@ -182,6 +198,10 @@ fn provider_session_id(app: &App, id: &str) -> Option<String> {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn a_codex_session_works_while_its_terminal_prints_then_turns_idle() {
     let (mut app, hooks) = tracking();
     let session = create(&app, ProviderKindView::Codex);
@@ -207,6 +227,10 @@ fn a_codex_session_works_while_its_terminal_prints_then_turns_idle() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T3: the hook's Unix socket (a named pipe on Windows)"
+)]
 fn activity_of_a_session_the_app_does_not_have_is_ignored() {
     let (app, hooks) = tracking();
     let session = create(&app, ProviderKindView::Claude);

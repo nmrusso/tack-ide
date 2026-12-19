@@ -10,6 +10,10 @@ use crate::fakes::{
 };
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn spawns_the_default_shell_for_the_session_in_its_cwd() {
     let fixture = fixture();
 
@@ -98,6 +102,10 @@ fn the_ui_form_refuses_a_session_id_that_is_not_a_uuid() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_failed_spawn_is_reported() {
     let fixture = fixture();
     *fixture.host.fail_spawn.lock().expect("lock") =
@@ -115,6 +123,10 @@ fn a_failed_spawn_is_reported() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_process_exit_publishes_terminal_exited_once() {
     let mut fixture = fixture();
     fixture
@@ -139,6 +151,10 @@ fn the_process_exit_publishes_terminal_exited_once() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn spawns_the_program_of_the_launch_with_its_args_and_env() {
     let fixture = fixture();
     let launch = TerminalLaunch::Program {
@@ -177,6 +193,10 @@ fn the_launch_is_not_part_of_what_the_ui_sends() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_default_shell_is_the_one_set_in_settings_read_at_each_spawn() {
     let shell = Arc::new(ChosenShell::default());
     let fixture = fixture_with_shell(shell.clone());
@@ -209,6 +229,10 @@ fn the_default_shell_is_the_one_set_in_settings_read_at_each_spawn() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_program_launch_ignores_the_shell_setting() {
     let fixture = fixture_with_shell(Arc::new(ChosenShell::of("/usr/bin/fish")));
     let launch = TerminalLaunch::Program {
@@ -233,6 +257,10 @@ fn a_program_launch_ignores_the_shell_setting() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_shell_is_read_from_the_settings_module() {
     let settings = settings::wiring::SettingsHandlers::in_memory();
     let fixture = fixture_with_shell(terminals::wiring::settings_shell(&settings));

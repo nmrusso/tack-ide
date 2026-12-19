@@ -72,7 +72,8 @@ impl TerminalHandlers {
     /// Production: real PTYs, every process starting from `environment` as it is when the
     /// process starts (the user's login-shell environment, resolved after startup). Plain
     /// terminals run the shell of Settings → General when set (read at each spawn), the user's
-    /// `$SHELL` otherwise (`/bin/sh` when unset). Exits are published on the module's own bus
+    /// `$SHELL` otherwise (`/bin/sh` when unset; on Windows PowerShell 7, else Windows
+    /// PowerShell, else `cmd.exe`). Exits are published on the module's own bus
     /// (`exits()`).
     pub fn new(environment: Arc<dyn ProcessEnvironment>, settings: &SettingsHandlers) -> Self {
         let host = PortablePtyHost::new(PortablePtyHost::user_shell())

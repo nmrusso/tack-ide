@@ -37,6 +37,29 @@ const GIT_REPOSITORY_OVERRIDES: [&str; 8] = [
     "GIT_PREFIX",
 ];
 
+/// A program that starts a session of its own (`setsid`) and then runs, in its place, the one
+/// named after `args`, exiting with 127 when that one cannot run.
+struct SessionStarter {
+    program: &'static str,
+    args: &'static [&'static str],
+}
+
+/// The programs that start a session, the first one found used: util-linux's (or busybox's)
+/// `setsid` on Linux; macOS has none, but has `perl`, whose `POSIX::setsid` is the call.
+const SESSION_STARTERS: [SessionStarter; 2] = [
+    SessionStarter {
+        program: "setsid",
+        args: &[],
+    },
+    SessionStarter {
+        program: "/usr/bin/perl",
+        args: &[
+            "-e",
+            "use POSIX (); POSIX::setsid() or die qq(setsid: $!\\n); exec { $ARGV[0] } @ARGV or exit 127;",
+        ],
+    },
+];
+
 /// A short command run to its end within a deadline.
 ///
 /// - No stdin; stdout and stderr are drained on their own threads (it never blocks on a full
@@ -55,7 +78,7 @@ pub struct BoundedCommand {
     command: Command,
     timeout: Duration,
     stdout_complete_at: Option<Vec<u8>>,
-    /// Whether `command` is the `setsid` program running the one asked for.
+    /// Whether `command` is a session starter running the one asked for.
     in_new_session: bool,
     /// Whether the app's environment was replaced.
     replaced_environment: bool,
@@ -83,22 +106,28 @@ impl BoundedCommand {
     /// app's session it would be a background job of that terminal: a program that reads it or
     /// wants to own it (an interactive shell does, at its start) is stopped, forever.
     ///
-    /// Started through the `setsid` program (util-linux, busybox): the standard library cannot
-    /// start a session, and calling `setsid` in the child needs `unsafe`. So a missing
-    /// `program` is an exit status (127), not a start error. Where there is no `setsid`, it
-    /// only leads a process group, as with [`new`](Self::new).
+    /// Started through a program that starts the session and then runs `program` in its place
+    /// ([`SESSION_STARTERS`]): the standard library cannot start a session, and calling `setsid`
+    /// in the child needs `unsafe`. So a missing `program` is an exit status (127), not a start
+    /// error. Where there is none, it only leads a process group, as with [`new`](Self::new).
     pub fn in_new_session(program: impl AsRef<OsStr>, timeout: Duration) -> Self {
         // An environment without variables: looked up on the app's own `PATH`.
         let app_path = FixedProcessEnvironment::new(Vec::new());
-        match resolve_on_path(Path::new("setsid"), &app_path) {
-            Ok(setsid) => {
-                let mut session = Self::new(setsid, timeout);
-                session.command.arg(program);
+        let starter = SESSION_STARTERS.iter().find_map(|starter| {
+            resolve_on_path(Path::new(starter.program), &app_path)
+                .ok()
+                .filter(|found| found.is_file())
+                .map(|found| (found, starter.args))
+        });
+        match starter {
+            Some((starter, args)) => {
+                let mut session = Self::new(starter, timeout);
+                session.command.args(args).arg(program);
                 session.in_new_session = true;
                 session
             }
-            Err(error) => {
-                tracing::warn!(%error, "a command runs in the app's session");
+            None => {
+                tracing::warn!("no program starts a session here: a command runs in the app's");
                 Self::new(program, timeout)
             }
         }
@@ -197,7 +226,10 @@ impl BoundedCommand {
     /// The value `name` has for the command: as set or removed here, else the app's own (none
     /// once [`environment`](Self::environment) replaced it).
     fn variable(&self, name: &str) -> Option<OsString> {
-        match self.command.get_envs().find(|(set, _)| *set == name) {
+        match self.command.get_envs().find(|(set, _)| {
+            set.to_str()
+                .is_some_and(|set| shared::is_same_variable(set, name))
+        }) {
             Some((_, value)) => value.map(OsStr::to_os_string),
             None if self.replaced_environment => None,
             None => std::env::var_os(name),

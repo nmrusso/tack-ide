@@ -10,6 +10,10 @@ fn compare(left: &str, right: &str) -> CompareWorktreesQuery {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn compares_committed_heads_and_uncommitted_files_on_disk() {
     let fixture = fixture();
     fixture.git.worktree(MAIN, Some("main"), Some("m1"));
@@ -49,6 +53,10 @@ fn compares_committed_heads_and_uncommitted_files_on_disk() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_file_only_on_one_side_is_added_or_deleted() {
     let fixture = fixture();
     fixture.git.worktree(MAIN, Some("main"), Some("m1"));
@@ -78,6 +86,10 @@ fn a_file_only_on_one_side_is_added_or_deleted() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn worktrees_of_different_repositories_cannot_be_compared() {
     let fixture = fixture();
     fixture.git.worktree(MAIN, Some("main"), Some("m1"));

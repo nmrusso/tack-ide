@@ -1,3 +1,5 @@
+import { keyPlatform, type KeyPlatform } from "./keyPlatform";
+
 export interface KeyCombo {
   /** Display-normalized key: `"K"`, `"Tab"`, `"F2"`, `"Esc"`, `"/"`, `"1"`. */
   key: string;
@@ -16,6 +18,26 @@ const MODIFIER_LABELS: Record<Modifier, string> = {
   shift: "Shift",
   meta: "Meta",
 };
+
+/** The Mac's symbols, shown in its own order: ⌃ ⌥ ⇧ ⌘ (the same as `MODIFIERS`). */
+const MAC_MODIFIER_LABELS: Record<Modifier, string> = {
+  ctrl: "⌃",
+  alt: "⌥",
+  shift: "⇧",
+  meta: "⌘",
+};
+
+/** Keys a Mac shows as symbols (its menus' notation). */
+const MAC_KEY_LABELS: Readonly<Record<string, string>> = {
+  Enter: "↩",
+  Backspace: "⌫",
+  Del: "⌦",
+  Esc: "⎋",
+  Tab: "⇥",
+};
+
+/** Other names of a modifier a combo may use: the Mac's `Cmd` is `Meta`. */
+const MODIFIER_ALIASES: Readonly<Record<string, Modifier>> = { cmd: "meta" };
 
 const KEY_ALIASES: Record<string, string> = {
   escape: "Esc",
@@ -74,20 +96,47 @@ export function parseKeyCombo(text: string): KeyCombo {
 
   const combo: KeyCombo = { key: normalizeKey(rawKey), ctrl: false, alt: false, shift: false, meta: false };
   for (const token of tokens) {
-    const modifier = token.toLowerCase();
+    const lower = token.toLowerCase();
+    const modifier = MODIFIER_ALIASES[lower] ?? lower;
     if (!isModifier(modifier)) throw new Error(`Unknown modifier "${token}" in "${text}"`);
     combo[modifier] = true;
   }
   return combo;
 }
 
-/** Hint parts in a fixed order (`Ctrl`, `Alt`, `Shift`, `Meta`, key), ready for `<kbd>` elements. */
-export function keyComboParts(combo: KeyCombo): string[] {
-  return [...MODIFIERS.filter((m) => combo[m]).map((m) => MODIFIER_LABELS[m]), combo.key];
+/**
+ * Hint parts in a fixed order, ready for `<kbd>` elements: `Ctrl`, `Alt`, `Shift`, `Meta`, key on
+ * Linux; `⌃`, `⌥`, `⇧`, `⌘`, key on macOS (`↩`, `⌫`, `⌦`, `⎋`, `⇥` for its named keys).
+ */
+export function keyComboParts(combo: KeyCombo, platform: KeyPlatform = keyPlatform()): string[] {
+  const mac = platform === "mac";
+  const labels = mac ? MAC_MODIFIER_LABELS : MODIFIER_LABELS;
+  const key = mac ? (MAC_KEY_LABELS[combo.key] ?? combo.key) : combo.key;
+  return [...MODIFIERS.filter((m) => combo[m]).map((m) => labels[m]), key];
 }
 
+/** A combo as the user reads it: `Ctrl+Shift+T` on Linux, `⇧⌘T` on macOS. */
+export function keyComboLabel(combo: KeyCombo, platform: KeyPlatform = keyPlatform()): string {
+  return keyComboParts(combo, platform).join(platform === "mac" ? "" : "+");
+}
+
+/** A combo as it is stored and parsed (`Ctrl+Shift+T`, `Meta+S`), whatever the platform. */
 export function formatKeyCombo(combo: KeyCombo): string {
-  return keyComboParts(combo).join("+");
+  return keyComboParts(combo, "pc").join("+");
+}
+
+/**
+ * A Linux default's macOS form: Ctrl becomes ⌘ (⌘ never reaches a terminal; Ctrl is the shell's) and
+ * Alt+<digit> ⌘<digit> (Option types characters on a Mac). Ctrl+Tab stays: ⌘Tab is the system's app
+ * switcher, and Ctrl+Tab switches tabs on macOS too.
+ */
+export function macKeyCombo(combo: KeyCombo): KeyCombo {
+  if (combo.ctrl && combo.key === "Tab") return combo;
+  if (combo.alt && !combo.ctrl && !combo.shift && !combo.meta && /^\d$/.test(combo.key)) {
+    return { ...combo, alt: false, meta: true };
+  }
+  if (combo.ctrl) return { ...combo, ctrl: false, meta: true };
+  return combo;
 }
 
 /** `KeyboardEvent.key` in the combo's notation (`"t"` → `"T"`, `"Escape"` → `"Esc"`, `" "` → `"Space"`). */

@@ -32,6 +32,10 @@ fn read(path: &str) -> ReadCatalogItemQuery {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_listed_item_is_read_as_frontmatter_and_body() {
     let module = listed();
     let document = module
@@ -57,6 +61,10 @@ fn a_listed_item_is_read_as_frontmatter_and_body() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_current_text_is_read() {
     let module = listed();
     module.sources.set_text(SKILL, "edited\n");
@@ -70,6 +78,10 @@ fn the_current_text_is_read() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn only_listed_paths_can_be_read() {
     let module = listed();
     module.sources.set_text("/etc/secret.md", "no");
@@ -94,6 +106,10 @@ fn only_listed_paths_can_be_read() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_listed_item_deleted_since_is_not_found() {
     let module = listed();
     module.sources.remove_text(SKILL);
