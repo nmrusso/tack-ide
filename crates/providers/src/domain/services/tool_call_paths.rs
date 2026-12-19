@@ -362,8 +362,13 @@ mod tests {
     #[test]
     fn quotes_and_escapes_are_honoured() {
         assert_eq!(
-            bash(r#"cd '/wt/a b' && cat "/wt/c d/e.rs" /wt/f\ g"#),
-            ["/wt/a b", "/wt/c d/e.rs", "/wt/f g"]
+            bash(&format!(
+                r#"cd '{}' && cat "{}" {}\ g"#,
+                sh("/wt/a b"),
+                sh("/wt/c d/e.rs"),
+                sh("/wt/f")
+            )),
+            [abs("/wt/a b"), abs("/wt/c d/e.rs"), abs("/wt/f g")]
         );
         assert_eq!(bash("echo 'a; cd /nope'"), Vec::<String>::new());
     }

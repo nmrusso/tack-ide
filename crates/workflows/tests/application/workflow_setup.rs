@@ -526,7 +526,7 @@ fn a_legacy_repository_file_is_never_exported_over() {
         })
         .expect_err("the legacy file is the repository's profile");
     assert!(
-        matches!(&error, WorkflowError::ProfileAlreadyExists(path) if path.ends_with(".aiside/workflow.toml")),
+        matches!(&error, WorkflowError::ProfileAlreadyExists(path) if std::path::Path::new(path).ends_with(".aiside/workflow.toml")),
         "{error:?}"
     );
     assert_eq!(fixture.source.text(ROOT), None);

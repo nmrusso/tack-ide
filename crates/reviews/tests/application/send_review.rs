@@ -19,7 +19,7 @@ fn every_unsent_comment_goes_to_the_session_as_one_message_and_is_marked_sent() 
         .handle(fixture.previewed(WORKTREE.as_str(), None, Some("Looks good overall.")))
         .expect("sent");
 
-    let expected = "Code review of your changes in `/work/app`. Please apply these comments.\n\
+    let expected = "Code review of your changes in `WORKTREE`. Please apply these comments.\n\
                     \n\
                     Looks good overall.\n\
                     \n\
@@ -38,9 +38,10 @@ fn every_unsent_comment_goes_to_the_session_as_one_message_and_is_marked_sent() 
                     ```\n\
                     \n\
                     Second.\n";
+    let expected = expected.replace("WORKTREE", &WORKTREE);
     assert_eq!(
         fixture.sessions.sent(),
-        vec![(fixture.session, expected.to_owned())]
+        vec![(fixture.session, expected.clone())]
     );
     assert_eq!(sent.message, expected);
     assert_eq!(sent.delivery, InputDeliveryView::Delivered);
@@ -142,12 +143,13 @@ fn a_subagents_review_goes_to_its_parent_session_naming_it_and_its_worktree() {
     let (to, message) = fixture.sessions.sent().remove(0);
     assert_eq!(to, fixture.session);
     assert!(
-        message.starts_with(
+        message.starts_with(&format!(
             "Code review of the work of your subagent `rust-feature-builder` (`Implement T1`, \
-             id `a4a24bec287c0acb5`) in the worktree `/work/app/.claude/worktrees/t1`.\n\
+             id `a4a24bec287c0acb5`) in the worktree `{}`.\n\
              If that subagent is still running, pass this review on to it; otherwise apply \
-             these comments yourself in that worktree.\n"
-        ),
+             these comments yourself in that worktree.\n",
+            *SUBAGENT_WORKTREE
+        )),
         "{message}"
     );
     assert!(

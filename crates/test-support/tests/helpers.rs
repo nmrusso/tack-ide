@@ -18,7 +18,8 @@ fn a_scratch_dir_is_canonical_empty_and_removed_on_drop() {
     let path: PathBuf = dir.path().to_path_buf();
 
     assert!(path.is_dir());
-    assert_eq!(path.canonicalize().expect("canonical"), path);
+    // Canonical as `dunce` gives it: without `\\?\` on Windows.
+    assert_eq!(dunce::canonicalize(&path).expect("canonical"), path);
     assert_eq!(std::fs::read_dir(&path).expect("listed").count(), 0);
     drop(dir);
     assert!(!path.exists());

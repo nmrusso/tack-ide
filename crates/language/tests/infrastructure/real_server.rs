@@ -31,8 +31,8 @@ fn the_server_runs_in_the_root_with_its_args() {
 
     let cwd = info["result"]["cwd"].as_str().expect("its folder");
     assert_eq!(
-        std::fs::canonicalize(cwd).ok().as_deref(),
-        Some(bridge.root.as_path())
+        std::fs::canonicalize(cwd).ok(),
+        std::fs::canonicalize(&bridge.root).ok()
     );
     assert_eq!(info["result"]["args"], json!(["--flag"]));
 }

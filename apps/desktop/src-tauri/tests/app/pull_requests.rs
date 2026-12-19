@@ -15,7 +15,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
-use test_support::unix::symlink;
 
 use agents::wiring::AgentHandlers;
 use agents::{AgentStatusView, DismissAgentCommand, FindSessionAgentsQuery};
@@ -66,12 +65,11 @@ impl App {
     /// A run of the app on the data in `scratch` (a later run reads what an earlier one saved).
     fn new(scratch: &ScratchDir) -> Self {
         let bin = scratch.folder("bin");
-        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-        if !bin.join("claude").exists() {
-            symlink(fixtures.join("fake_claude.sh"), bin.join("claude")).expect("fake claude");
-            symlink(fixtures.join("fake_gh.sh"), bin.join("gh")).expect("fake gh");
+        if !bin.join(test_support::program_file_name("claude")).exists() {
+            test_support::fake_program(&bin, "claude", "claude-args");
+            test_support::fake_program(&bin, "gh", "gh-pr-42");
         }
-        let path = format!("{}:{}", bin.display(), std::env::var("PATH").expect("PATH"));
+        let path = test_support::search_path_with(&bin);
         let environment = Arc::new(FixedProcessEnvironment::new(vec![(
             "PATH".to_owned(),
             path,

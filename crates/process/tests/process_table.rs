@@ -169,10 +169,8 @@ fn a_process_works_in_the_folder_it_moved_to() {
     // The scratch folder is canonical: the process table names real folders (`/private/var`
     // on macOS, not the `/var` link; long names, not `RUNNER~1`, on Windows).
     let found = eventually(TIMEOUT, || {
-        process_table::current_directory(child.id())
-            .and_then(|folder| folder.canonicalize().ok())
-            .as_deref()
-            == Some(moved.as_path())
+        process_table::current_directory(child.id()).and_then(|folder| folder.canonicalize().ok())
+            == moved.canonicalize().ok()
     });
 
     child.kill().ok();

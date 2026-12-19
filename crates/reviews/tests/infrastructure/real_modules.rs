@@ -251,6 +251,10 @@ fn a_subagents_review_reaches_its_parent_sessions_cli_as_one_paste_naming_the_su
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the session's fake reads its input raw, which takes the console API on Windows"
+)]
 fn a_draft_follows_its_line_in_the_worktrees_file_on_disk() {
     let app = start();
     app.comment(2, "fn b() {}", "Give b a body.");
@@ -284,6 +288,10 @@ fn a_draft_follows_its_line_in_the_worktrees_file_on_disk() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the session's fake reads its input raw, which takes the console API on Windows"
+)]
 fn a_session_saved_for_later_finds_its_unsent_comments_when_it_comes_back() {
     let app = start();
     app.comment(2, "fn b() {}", "Give b a body.");

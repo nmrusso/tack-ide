@@ -42,7 +42,9 @@ mod tests {
     #[test]
     fn normalizes_dots_and_repeated_separators() {
         assert_eq!(path("./a//b/./c.md").ok().as_deref(), Some("a/b/c.md"));
-        assert_eq!(path("docs/a:b.md").ok().as_deref(), Some("docs/a:b.md"));
+        // A `:` names a drive or a file's stream on Windows: refused there.
+        let colon = (!cfg!(windows)).then_some("docs/a:b.md");
+        assert_eq!(path("docs/a:b.md").ok().as_deref(), colon);
     }
 
     #[test]

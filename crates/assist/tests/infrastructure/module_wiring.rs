@@ -297,6 +297,10 @@ fn marks(fake: &FakeRun) -> Vec<&'static str> {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: Git for Windows runs its own bundled `gpg` before PATH, so the stand-in for the user's own `gpg` is never the one checking the signature"
+)]
 fn the_git_the_cli_runs_takes_commands_from_the_repository_only_in_a_trusted_folder() {
     for provider in [ProviderKindView::Claude, ProviderKindView::Codex] {
         for trusts in [false, true] {
@@ -376,6 +380,10 @@ fn a_submodule_gitmodules_never_ignores_runs_its_filters_only_in_a_trusted_folde
 
 /// Git has no value for "no external diff": the `diff` fails, the rest works.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: Git for Windows runs its own bundled `gpg` before PATH, so the stand-in for the user's own `gpg` is never the one checking the signature"
+)]
 fn an_external_diff_of_the_repository_fails_the_diff_in_an_untrusted_folder() {
     for key in ["diff.external", "diff.marking.command"] {
         for trusts in [false, true] {

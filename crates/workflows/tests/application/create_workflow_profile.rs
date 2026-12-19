@@ -77,7 +77,7 @@ fn a_legacy_profile_counts_as_existing() {
         .handle(create())
         .expect_err("exists");
     assert!(
-        matches!(&error, WorkflowError::ProfileAlreadyExists(path) if path.ends_with(".aiside/workflow.toml")),
+        matches!(&error, WorkflowError::ProfileAlreadyExists(path) if std::path::Path::new(path).ends_with(".aiside/workflow.toml")),
         "{error:?}"
     );
     assert_eq!(fixture.source.text(ROOT), None);
