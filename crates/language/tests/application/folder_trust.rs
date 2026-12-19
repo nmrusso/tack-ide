@@ -153,6 +153,10 @@ async fn trust_taken_back_stops_the_servers_of_that_folder_that_need_it() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn trust_taken_back_while_a_server_starts_stops_it() {
     let fixture = fixture_trusting(true);
 

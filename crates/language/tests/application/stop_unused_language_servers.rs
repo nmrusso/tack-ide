@@ -3,6 +3,10 @@ use std::time::Duration;
 use crate::fakes::{GRACE, MAIN_RS, OTHER_ROOT, ROOT, fixture, stop_calls};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_server_with_open_documents_never_stops_for_inactivity() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -15,6 +19,10 @@ fn a_server_with_open_documents_never_stops_for_inactivity() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn stops_only_the_servers_whose_grace_ran_out() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");

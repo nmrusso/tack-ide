@@ -51,3 +51,6 @@ Same lines as PLAN.md (S1–S8).
   so those tests compile and show up as ignored instead of disappearing.
 - T1: text files are checked out with LF on every platform (`.gitattributes`): `rustfmt --check` and
   the fixtures expect them.
+- T1: Tauri's mock runtime links Common Controls 6 on Windows; the crates whose tests use it
+  (`resources`, `sessions`, `terminals`) embed the manifest that asks for it in their test programs
+  (`build.rs`, linker arguments only, no new crate).

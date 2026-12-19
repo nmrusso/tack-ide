@@ -76,6 +76,10 @@ fn calls_to_a_server_do_not_wait_for_another_one_being_located() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn two_concurrent_opens_of_one_server_start_it_once_and_both_documents_attach() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -109,6 +113,10 @@ fn two_concurrent_opens_of_one_server_start_it_once_and_both_documents_attach() 
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_open_that_joined_a_failed_start_gets_its_failure_without_starting_again() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
