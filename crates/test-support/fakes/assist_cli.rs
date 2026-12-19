@@ -2,7 +2,8 @@
 //!
 //! Records how it was run in `$FAKE_CLI_DIR` (args one per line, cwd, stdin, env, pid), then
 //! prints the scenario `$FAKE_CLI_SCENARIO` line by line, where
-//! - `@CWD@` / `@BEGIN@` / `@END@` become the working directory / the prompt's code marker lines,
+//! - `@CWD@` / `@BEGIN@` / `@END@` become the working directory (escaped for JSON) / the prompt's
+//!   code marker lines,
 //! - `#sleep <seconds>` waits,
 //! - `#hang` starts a child that sleeps (its pid in `child`) and waits for it.
 //!
@@ -63,8 +64,9 @@ pub fn run() -> u8 {
                 fs::write(dir.join("child"), format!("{}\n", child.id())).expect("child");
                 let _ = child.wait();
             } else {
+                // In a JSON string: a Windows folder's `\` escaped.
                 let printed = line
-                    .replace("@CWD@", &cwd)
+                    .replace("@CWD@", &cwd.replace('\\', "\\\\").replace('"', "\\\""))
                     .replace("@BEGIN@", &begin)
                     .replace("@END@", &end);
                 let mut stdout = io::stdout().lock();

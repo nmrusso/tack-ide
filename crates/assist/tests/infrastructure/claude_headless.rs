@@ -28,6 +28,10 @@ fn start(fake: &FakeRun, scenario: &str, stderr: &str, exit: i32, run: EngineRun
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn it_runs_read_only_in_the_root_with_the_prompt_on_stdin_and_streams_until_the_result() {
     let fake = FakeRun::new();
 

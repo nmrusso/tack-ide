@@ -7,7 +7,7 @@ use crate::support::{Shell, is_alive, process_group};
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
 )]
 fn killing_all_terminals_ends_the_shell_and_its_background_jobs() {
     let shell = Shell::spawn();
@@ -34,7 +34,7 @@ fn killing_all_terminals_ends_the_shell_and_its_background_jobs() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
 )]
 fn killing_all_terminals_twice_kills_nothing_the_second_time() {
     let shell = Shell::spawn();
@@ -60,7 +60,7 @@ fn killing_all_terminals_twice_kills_nothing_the_second_time() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
 )]
 fn a_shell_that_exits_by_itself_takes_its_background_jobs_with_it() {
     let mut shell = Shell::spawn();

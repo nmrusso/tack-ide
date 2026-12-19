@@ -54,3 +54,41 @@ Same lines as PLAN.md (S1–S8).
 - T1: Tauri's mock runtime links Common Controls 6 on Windows; the crates whose tests use it
   (`resources`, `sessions`, `terminals`) embed the manifest that asks for it in their test programs
   (`build.rs`, linker arguments only, no new crate).
+- T4: on Windows the user's environment is the app's own (`AppEnvironment`): Explorer starts every
+  app with the user's variables, as a new terminal gets them, so no shell is asked and nothing is
+  cached; the usual folders of CLIs (Claude Code's `%USERPROFILE%\.local\bin`, npm's
+  `%APPDATA%\npm`, the package and version managers', Git's, the GitHub CLI's, nodejs) are added
+  after its `Path`. Settings' shell is for terminals only there.
+- T4: variable names are compared in any case on Windows (`shared::is_same_variable`,
+  `variable_value`): `Path` is `PATH`, in the lookup, the overlays, the launcher traces, the git
+  environment and the bounded runs. `HOME` falls back to `USERPROFILE` for Codex's home and git's
+  global config.
+- T4: `PATHEXT` is kept to `.com`, `.exe`, `.bat` and `.cmd` (in its order): what `CreateProcess`
+  and `std` can start without a shell. The lookup goes folder by folder, so the first folder that
+  has the program wins, whatever its extension; an extensionless file (npm's `sh` shim) is never
+  taken, nor a `.ps1` or `.js`. A name that already has one of those extensions is taken as is.
+- T4: batch files and BatBadBut: `std::process::Command` (Rust ≥ 1.77.2, the workspace has 1.95)
+  runs a `.cmd`/`.bat` through `cmd.exe` and escapes its arguments for it (refusing what it cannot),
+  so the bounded runs (`git`, `gh`, `--version`, assist) need nothing more. `portable-pty` only
+  quotes for C programs, so the PTY resolves the program itself on Windows and refuses a batch file
+  whose arguments are not plain (`PtyError::UnsafeBatchArgument`). For T3: Claude's
+  `--settings <json>` and Codex's `-c notify=[…]` hold `"`, so with `claude.cmd`/`codex.cmd` the
+  hook settings must reach the CLI through a file, or the session will not start.
+- T4: the terminal's default shell on Windows is PowerShell 7 (`pwsh` on the `Path`), else Windows
+  PowerShell, else `%ComSpec%`, else `cmd.exe`. Runs use `powershell.exe -NoLogo -NoProfile
+  -Command` there: simple commands (`pnpm run dev`, `exit 3`, `;`) read alike, but a command that
+  reads its port writes `$env:PORT` there, not `$PORT`.
+- T4: the tests' fake programs are one std-only Rust program (`crates/test-support/fakes`, built by
+  test-support's `build.rs` with `$RUSTC`, also a `[[bin]]` so clippy and fmt see it) that plays
+  the role it is installed as: on Unix a symlink to a hard link named after its role (a copy could
+  be "text file busy" while another test thread writes one), on Windows a copy `name.exe` with a
+  `name.role` file next to it. Roles: the CLIs' version and session fakes, the assist CLI, `gh`,
+  `git` recorders, a language server (the old `fake_lsp.py`), and `steps`, a tiny script runner
+  for what `sh -c` did. No new dependency.
+- T4: what stays ignored on Windows and why: shell-typed PTY tests (`/bin/sh` driven by typed
+  commands; ConPTY redraws what a program prints, so their byte counts do not hold) are "Unix
+  only", and Windows' default shell has a test of its own; a session leader (`setsid`), `exec >&-`
+  and the login shell's environment are Unix only; what kills a tree or a background job is T2;
+  the raw-input session test stays T4 (the fake would need the console API to read raw, and
+  `unsafe` is forbidden).
+

@@ -389,6 +389,10 @@ fn a_gh_that_does_not_finish_in_time_is_killed() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_worktree_that_is_gone_is_asked_about_from_its_repository() {
     let worktree = Worktree::listing("open_passing.json");
     git(worktree.path(), &["init", "-q"]);

@@ -17,8 +17,12 @@ pub struct CollectedOutput {
 }
 
 impl CollectedOutput {
+    /// What was printed, without the terminal's escape sequences (ConPTY, on Windows, adds its
+    /// own around what a program prints).
     pub fn text(&self) -> String {
-        String::from_utf8_lossy(&self.bytes.lock().expect("lock")).into_owned()
+        test_support::without_escape_sequences(&String::from_utf8_lossy(
+            &self.bytes.lock().expect("lock"),
+        ))
     }
 
     /// Waits until the output satisfies `found`, returning what it extracted.

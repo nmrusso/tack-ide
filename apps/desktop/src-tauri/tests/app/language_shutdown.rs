@@ -54,12 +54,14 @@ fn terminal_handlers() -> TerminalHandlers {
 }
 
 fn fake_server_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../crates/language/tests/infrastructure/fixtures")
+    test_support::fake_program_playing("lsp")
+        .parent()
+        .expect("its folder")
+        .to_path_buf()
 }
 
 /// The test's own environment with `fixtures` first on its `PATH`: the fake server is found
-/// there, the `python3` it runs with on the rest.
+/// there.
 fn environment_finding(fixtures: &Path) -> Arc<dyn ProcessEnvironment> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let path = std::env::join_paths(
@@ -70,7 +72,7 @@ fn environment_finding(fixtures: &Path) -> Arc<dyn ProcessEnvironment> {
     .expect("UTF-8 PATH");
     let variables = std::env::vars_os()
         .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
-        .filter(|(name, _)| name != "PATH")
+        .filter(|(name, _)| !shared::is_same_variable(name, "PATH"))
         .chain(std::iter::once(("PATH".to_owned(), path)))
         .collect();
     Arc::new(FixedProcessEnvironment::new(variables))
@@ -80,7 +82,7 @@ fn app() -> App<MockRuntime> {
     // Stubborn: it ignores `exit` and the end of its input, so only the kill ends it.
     let catalog = LanguageServerCatalog::empty().with_server(LanguageServerSpec::new(
         vec![LanguageId::new("fake").expect("id")],
-        "fake_lsp.py",
+        "tack-fake",
         vec!["--stubborn".to_owned()],
         "",
     ));
@@ -178,7 +180,7 @@ fn is_gone_soon(pid: u32) -> bool {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
 )]
 fn closing_the_app_stops_every_language_server_and_its_helpers() {
     let scratch = scratch_dir();

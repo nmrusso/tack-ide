@@ -1,7 +1,5 @@
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use test_support::unix::symlink;
 
 use projects::OpenProjectCommand;
 use projects::wiring::ProjectHandlers;
@@ -15,15 +13,6 @@ use test_support::{
     ScratchDir, TIMEOUT, eventually_some, open_migrated_database, scratch_dir, wait_for_event,
 };
 
-/// Puts the committed fixture script `fixture` in `dir` as `name` (a symlink: executing a file
-/// another test thread may still hold open for writing fails with "text file busy").
-fn link(dir: &ScratchDir, name: &str, fixture: &str) {
-    let target = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/infrastructure/fixtures")
-        .join(fixture);
-    symlink(target, dir.path().join(name)).expect("fixture link");
-}
-
 /// Everything a terminal printed, as text.
 #[derive(Default)]
 pub struct CollectedOutput {
@@ -31,8 +20,12 @@ pub struct CollectedOutput {
 }
 
 impl CollectedOutput {
+    /// What was printed, without the terminal's escape sequences (ConPTY, on Windows, adds its
+    /// own around what a program prints).
     pub fn text(&self) -> String {
-        String::from_utf8_lossy(&self.bytes.lock().expect("lock")).into_owned()
+        test_support::without_escape_sequences(&String::from_utf8_lossy(
+            &self.bytes.lock().expect("lock"),
+        ))
     }
 
     /// Waits until a line (CR stripped) starts with `prefix`; returns the rest of it.
@@ -72,15 +65,18 @@ pub struct App {
 }
 
 impl App {
+    /// `claude` prints where it runs, its arguments and its session id, then exits with 7.
     pub fn start() -> Self {
-        Self::start_with("fake_claude.sh", ActivityTimings::default())
+        Self::start_with("claude-session", ActivityTimings::default())
     }
 
-    /// `claude` is the fixture script `claude_fixture`; sessions use `timings`.
-    pub fn start_with(claude_fixture: &str, timings: ActivityTimings) -> Self {
+    /// `claude` is `test_support`'s fake program playing `claude_role`; `codex` writes its
+    /// rollout file as Codex does, prints its pid and arguments and runs until killed; sessions
+    /// use `timings`.
+    pub fn start_with(claude_role: &str, timings: ActivityTimings) -> Self {
         let bin = scratch_dir();
-        link(&bin, "claude", claude_fixture);
-        link(&bin, "codex", "fake_codex.sh");
+        test_support::fake_program(bin.path(), "claude", claude_role);
+        test_support::fake_program(bin.path(), "codex", "codex-session");
         let root = scratch_dir();
         let data = scratch_dir();
         Self::build(Arc::new(bin), Arc::new(root), Arc::new(data), None, timings)

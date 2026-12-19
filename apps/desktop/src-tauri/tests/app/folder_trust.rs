@@ -26,14 +26,13 @@ use tauri::webview::InvokeRequest;
 use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use test_support::{TIMEOUT, eventually, git, open_migrated_database, scratch_dir};
 
-/// The folder of the fake language server, then the test's own `PATH` (its `python3`).
+/// The folder of the fake language server (`test_support`'s fake program in its `lsp` role),
+/// then the system's.
 fn environment() -> Arc<FixedProcessEnvironment> {
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../crates/language/tests/infrastructure/fixtures");
-    let path = std::env::var("PATH").unwrap_or_default();
+    let server = test_support::fake_program_playing("lsp");
     Arc::new(FixedProcessEnvironment::new(vec![(
         "PATH".to_owned(),
-        format!("{}:{path}", fixtures.display()),
+        test_support::search_path_with(server.parent().expect("its folder")),
     )]))
 }
 
@@ -47,7 +46,7 @@ fn window_on(data: &Path) -> WebviewWindow<MockRuntime> {
         LanguageConfig {
             catalog: LanguageServerCatalog::empty().with_server(LanguageServerSpec::new(
                 vec![LanguageId::new("fake").expect("id")],
-                "fake_lsp.py",
+                "tack-fake",
                 Vec::new(),
                 "",
             )),

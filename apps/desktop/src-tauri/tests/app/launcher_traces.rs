@@ -27,7 +27,7 @@ fn owned(variables: &[(&str, &str)]) -> Vec<(String, String)> {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
 )]
 fn a_package_script_leaves_nothing_of_its_run() {
     let variables = cleaned(&[
@@ -54,7 +54,7 @@ fn a_package_script_leaves_nothing_of_its_run() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
 )]
 fn cargo_and_tauri_leave_nothing_of_their_run() {
     let variables = cleaned(&[
@@ -94,4 +94,42 @@ fn an_app_started_by_the_user_keeps_everything() {
     ];
 
     assert_eq!(cleaned(&variables), owned(&variables));
+}
+
+#[test]
+#[cfg_attr(
+    not(windows),
+    ignore = "Windows only: `cargo run` puts its build folders on `PATH` there"
+)]
+fn on_windows_cargo_and_a_package_script_leave_nothing_of_their_run_on_the_path() {
+    let variables = without_launcher_traces(
+        owned(&[
+            ("USERPROFILE", r"C:\Users\dev"),
+            ("npm_lifecycle_event", "dev"),
+            ("CARGO_MANIFEST_DIR", r"C:\work\app"),
+            (
+                "Path",
+                concat!(
+                    r"C:\work\app\node_modules\.bin;",
+                    r"C:\work\app\target\debug\deps;",
+                    r"C:\work\app\target\debug;",
+                    r"C:\Users\dev\.rustup\toolchains\stable\lib\rustlib\x86_64-pc-windows-msvc\lib;",
+                    r"C:\Windows\system32;",
+                    r"C:\Users\dev\AppData\Roaming\npm",
+                ),
+            ),
+        ]),
+        Some(Path::new(r"C:\work\app\target\debug")),
+    );
+
+    assert_eq!(
+        variables,
+        owned(&[
+            ("USERPROFILE", r"C:\Users\dev"),
+            (
+                "Path",
+                r"C:\Windows\system32;C:\Users\dev\AppData\Roaming\npm"
+            ),
+        ])
+    );
 }

@@ -86,8 +86,8 @@ worktree, instantly. Fixing something in an agent's worktree is one click.
 | File tree             | Custom virtualized tree with `@tanstack/react-virtual`          | Thousands of nodes without stutter; lazy loading per folder.            |
 | Filesystem (Rust)     | `ignore` (respects `.gitignore`), `notify` (watcher), `trash` (delete to the trash), `rustix` (operations relative to open folders, Unix), `windows-sys` (the Win32 open flags `FolderHandle` uses on Windows; constants only) | Fast listing, live changes.                       |
 | Git and GitHub        | The `git` CLI only (no libgit2), `gh` for pull requests and CI  | The user's own git config and credentials; one adapter per tool.        |
-| Child processes       | `crates/process` (PATH lookup, bounded runs with a deadline, process groups via `nix`, a session of its own via the `setsid` program on Linux and `perl`'s `POSIX::setsid` on macOS, the process table via `/proc` on Linux and `libproc` on macOS; on Windows, for now, the child alone and no process table) | A short CLI call ends by its deadline; a long-lived child is stopped with everything it started. |
-| Tests                 | `cargo test` (+ `tokio::test`, dev-only helpers in `crates/test-support`), Vitest + Testing Library |                                     |
+| Child processes       | `crates/process` (PATH lookup, with `PATHEXT` on Windows, bounded runs with a deadline, process groups via `nix`, a session of its own via the `setsid` program on Linux and `perl`'s `POSIX::setsid` on macOS, the process table via `/proc` on Linux and `libproc` on macOS; on Windows, for now, the child alone and no process table) | A short CLI call ends by its deadline; a long-lived child is stopped with everything it started. |
+| Tests                 | `cargo test` (+ `tokio::test`, dev-only helpers in `crates/test-support`; one Rust fake program, `tack-fake`, plays the CLIs, `git`, `gh` and a language server on every OS), Vitest + Testing Library |                                     |
 
 ## 3. Architecture
 
@@ -386,6 +386,11 @@ own too ("Save for later"): a set of kind `single`.
   (`process::process_table::session_members`: `/proc` on Linux, `libproc` and `getsid` on macOS)
   and signalled while the shell is a zombie (its pid still reserved). Windows has no sessions: for
   now the shell's tree is ended with `taskkill /T /F` (what it started and left behind is not).
+- The user's shell (`process::user_shell`): `$SHELL`, else the account's; on Windows PowerShell
+  7 (`pwsh` on the `Path`), else Windows PowerShell (`%SystemRoot%\System32\WindowsPowerShell\
+  v1.0\powershell.exe`), else `%ComSpec%` (`cmd.exe`). Settings' shell, when set, comes first.
+  On Windows a program is looked up on the base environment's `Path` with `PATHEXT` before it is
+  given to the PTY (see Provider).
 
 #### Provider
 
@@ -402,6 +407,21 @@ own too ("Save for later"): a set of kind `single`.
   with the folders CLIs are usually installed in added after it (`process::usual_bin_folders`:
   `~/.local/bin`, the package managers' and the version managers', and on macOS Homebrew's
   `/opt/homebrew/{bin,sbin}` and `/usr/local/bin`, which an app opened from Finder lacks).
+- **On Windows** no login shell sets the environment up: Explorer starts every app with the
+  user's variables, so the user's environment is the app's own, without the launcher traces, with
+  the usual folders added after its `Path` (`AppEnvironment`, read at once and never cached):
+  `%USERPROFILE%\.local\bin` (Claude Code's native installer), `%APPDATA%\npm`, pnpm's, Bun's,
+  Cargo's, Deno's, Volta's, Scoop's, mise's, WinGet's links, Git's `cmd` and the GitHub CLI's
+  folder, nodejs (or nvm's link). Settings' shell is for terminals only there. Variable names are
+  matched in any case (`Path` is `PATH`: `shared::variable_value`). A bare name is looked up with
+  `PATHEXT`, kept to what can be started without a shell (`.com`, `.exe`, `.bat`, `.cmd`, in its
+  order): folder by folder, so `claude` is `claude.cmd` in npm's folder; never the extensionless
+  `sh` shim npm writes next to it, a `.ps1` or a `.js`. A `.cmd` is run through `cmd.exe` by
+  `std::process::Command`, which escapes its arguments for it (Rust ≥ 1.77.2); a PTY cannot
+  (`portable-pty` quotes for C programs only), so a batch file is started there only when every
+  argument is plain (letters, digits and `-_.,:;=/\+@#$*?~'[]{}`, no `%`, `!`, `^`, `&`, `|`, `<`,
+  `>`, `"`, `(`, `)` nor control characters); otherwise the terminal fails to start, naming the
+  argument (`PtyError::UnsafeBatchArgument`).
 - **`launch_plan`** (domain service): builds the command for *new* or *resume*:
 
 | Provider | New                                                                  | Resume                     |
@@ -1377,7 +1397,7 @@ kind = "doc"
 - **What it does**: run the project's program (dev server, binary, `make` target, Compose stack) from
   the app, per worktree, and see its output next to the session that works on it.
 - **`RunConfiguration`** (per project): `key`, `name` (1–100 chars), `command` (a shell command,
-  `/bin/sh -c`), `cwd` (relative to the worktree, no `..`), `env` (≤ 100 variables), `port?`
+  `/bin/sh -c`; on Windows `powershell.exe -NoLogo -NoProfile -Command`), `cwd` (relative to the worktree, no `..`), `env` (≤ 100 variables), `port?`
   (`{var, default_port}`), `url_pattern?` (a regex; its first group, else its match, is the URL),
   `origin: user | package | cargo | make | compose`.
   - **Detected** in the context's worktree (`run_detector`, `workspace_detector`, `cargo_detector`, pure): `package.json` scripts (run with

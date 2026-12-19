@@ -10,6 +10,12 @@
 - S7 infrastructure (resources) — the Windows adapter reports a child's CPU and memory.
 - S8 CI (release.yml) — the Windows job checks the installer holds tack-hook.exe and latest.json has windows-x86_64.
 - S1 CI (`.github/workflows/ci.yml`, windows-2022) — the whole gate (fmt, clippy, every test, UI) runs on Windows; what needs Unix is ignored there by name with its reason, every one listed below. The shell-script fakes stay until T4 replaces them.
+- S1 test-support (`crates/test-support/fakes`, `tests/process.rs`) — the shell-script and Python fakes are gone: one Rust fake program plays every role on every OS, found by its bare name on a search path.
+- S4 infrastructure (`crates/process/tests/bounded_command.rs`) — on Windows a bare name resolves through `PATHEXT` in the first folder that has it (`claude` → npm's `claude.cmd`), `.exe` before `.cmd` in one folder, never an extensionless file or a `.ps1`; `Path` in any case; a batch file gets `&` and `"` as text; Claude Code's and npm's folders are among the usual ones; the default shell is PowerShell. `PATHEXT` keeps only what can be started, in its order (every OS).
+- S4 infrastructure (`crates/providers/tests/infrastructure/path_binary_locator.rs`, `crates/assist/tests/infrastructure/*`, `crates/pulls/tests/infrastructure/gh_code_host.rs`, `crates/changes/tests/infrastructure/git_process.rs`, `crates/language/tests/infrastructure/*`, `crates/sessions/tests/infrastructure/real_session.rs`) — claude, codex, gh, git and a language server are found and run on Windows as on Unix (fake programs).
+- S4 infrastructure (`crates/terminals/tests/infrastructure/real_pty.rs`) — Windows' default shell starts in ConPTY and its exit code is published; a program gets its arguments, environment and folder, and only the given environment.
+- S4 unit (`crates/terminals/src/infrastructure/services/batch_file_arguments.rs`, `crates/shared/src/environment/variable_name.rs`) — which arguments a batch file in a PTY may get; variable names in any case on Windows only.
+- S4 app (`apps/desktop/src-tauri/tests/app/login_environment.rs`, `launcher_traces.rs`) — the app's environment with the usual folders searched (Windows' user environment); on Windows `cargo run` and a package script leave nothing of theirs on `Path`.
 
 ## Ignored on Windows
 Every one is `#[cfg_attr(not(unix), ignore = "Windows port Tn: …")]` (or `"Unix only: …"`), so
@@ -19,10 +25,21 @@ comment): the providers hook tests (`hook_listener`, `hook_decisions`, `hook_sup
 `claude_hook_contract`, `codex_notify_contract`) and `apps/tack-hook/tests/{decisions,forward}.rs` (T3),
 `apps/desktop/src-tauri/tests/signals.rs` (Unix signals, stays).
 
-### T2 (processes: job objects, signals): 13
+### T2 (processes: job objects, signals): 37
+- apps/desktop/src-tauri/tests/app/language_shutdown.rs (1)
 - apps/desktop/src-tauri/tests/app/relaunch.rs (3)
+- apps/desktop/src-tauri/tests/app/shutdown.rs (2)
+- crates/assist/tests/infrastructure/claude_headless.rs (2)
+- crates/assist/tests/infrastructure/cli_process.rs (1)
+- crates/assist/tests/infrastructure/codex_exec.rs (1)
+- crates/language/tests/infrastructure/lifecycle.rs (4)
+- crates/process/tests/bounded_command.rs (6)
 - crates/process/tests/process_group_child.rs (6)
 - crates/process/tests/process_table.rs (4)
+- crates/providers/tests/infrastructure/path_binary_locator.rs (1)
+- crates/runs/tests/infrastructure/real_modules.rs (1)
+- crates/terminals/tests/infrastructure/output_waits.rs (2)
+- crates/terminals/tests/infrastructure/shutdown.rs (3)
 
 ### T3 (hook transport): 35
 - apps/desktop/src-tauri/tests/app/activity.rs (10)
@@ -30,36 +47,13 @@ comment): the providers hook tests (`hook_listener`, `hook_decisions`, `hook_sup
 - crates/sessions/tests/infrastructure/activity_mapping.rs (18)
 - crates/sessions/tests/infrastructure/activity_status.rs (6)
 
-### T4 (programs and environment: shell-script fakes, PATH lookup, login shell): 140
-- apps/desktop/src-tauri/tests/app/deferred_environment.rs (3)
-- apps/desktop/src-tauri/tests/app/language_shutdown.rs (1)
-- apps/desktop/src-tauri/tests/app/launcher_traces.rs (2)
-- apps/desktop/src-tauri/tests/app/login_environment.rs (10)
-- apps/desktop/src-tauri/tests/app/shutdown.rs (3)
-- crates/assist/tests/infrastructure/claude_headless.rs (13)
-- crates/assist/tests/infrastructure/cli_process.rs (1)
-- crates/assist/tests/infrastructure/codex_exec.rs (5)
-- crates/changes/tests/infrastructure/git_process.rs (3)
-- crates/language/tests/infrastructure/launcher.rs (1)
-- crates/language/tests/infrastructure/lifecycle.rs (7)
-- crates/language/tests/infrastructure/real_server.rs (8)
-- crates/language/tests/infrastructure/unread_messages.rs (5)
-- crates/language/tests/infrastructure/unused_server_check.rs (3)
-- crates/process/tests/bounded_command.rs (22)
-- crates/providers/tests/application/list_providers.rs (2)
-- crates/providers/tests/infrastructure/path_binary_locator.rs (5)
-- crates/pulls/tests/infrastructure/gh_code_host.rs (19)
-- crates/runs/tests/infrastructure/real_modules.rs (2)
-- crates/sessions/tests/infrastructure/real_session.rs (6)
+### T4 (programs and environment: a fake reading raw input): 1
 - crates/sessions/tests/infrastructure/send_to_session.rs (1)
-- crates/terminals/tests/infrastructure/output_waits.rs (6)
-- crates/terminals/tests/infrastructure/real_pty.rs (8)
-- crates/terminals/tests/infrastructure/shutdown.rs (3)
-- crates/test-support/tests/process.rs (1)
 
-### T5 (Windows paths: `/…` literals, separators, `\\?\`, file sharing and locks): 674
+### T5 (Windows paths: `/…` literals, separators, `\\?\`, file sharing and locks): 679
 - apps/desktop/src-tauri/tests/app/changes_commands.rs (2)
 - apps/desktop/src-tauri/tests/app/folder_trust.rs (2)
+- apps/desktop/src-tauri/tests/app/launcher_traces.rs (2)
 - apps/desktop/src-tauri/tests/app/open_work_roots.rs (1)
 - apps/desktop/src-tauri/tests/app/pull_requests.rs (4)
 - apps/desktop/src-tauri/tests/app/updater.rs (3)
@@ -70,6 +64,7 @@ comment): the providers hook tests (`hook_listener`, `hook_decisions`, `hook_sup
 - crates/assist/tests/application/cancel_assist.rs (5)
 - crates/assist/tests/application/errors.rs (2)
 - crates/assist/tests/application/start_assist.rs (13)
+- crates/assist/tests/infrastructure/claude_headless.rs (1)
 - crates/assist/tests/infrastructure/module_wiring.rs (6)
 - crates/assist/tests/infrastructure/project_files.rs (1)
 - crates/catalog/tests/application/errors.rs (1)
@@ -93,6 +88,7 @@ comment): the providers hook tests (`hook_listener`, `hook_decisions`, `hook_sup
 - crates/changes/tests/infrastructure/changes_refresh.rs (1)
 - crates/changes/tests/infrastructure/compare.rs (2)
 - crates/changes/tests/infrastructure/default_branch.rs (2)
+- crates/changes/tests/infrastructure/git_process.rs (1)
 - crates/changes/tests/infrastructure/git_state_watcher.rs (1)
 - crates/changes/tests/infrastructure/list_changes.rs (1)
 - crates/changes/tests/infrastructure/overview.rs (2)
@@ -140,7 +136,6 @@ comment): the providers hook tests (`hook_listener`, `hook_decisions`, `hook_sup
 - crates/language/tests/application/stop_all_language_servers.rs (3)
 - crates/language/tests/application/stop_language_server.rs (3)
 - crates/language/tests/application/stop_unused_language_servers.rs (2)
-- crates/process/tests/bounded_command.rs (2)
 - crates/process/tests/git_restrictions.rs (3)
 - crates/projects/src/domain/model/project.rs (7)
 - crates/projects/src/domain/model/project_root.rs (3)
@@ -161,6 +156,7 @@ comment): the providers hook tests (`hook_listener`, `hook_decisions`, `hook_sup
 - crates/providers/src/domain/model/activity_hook.rs (5)
 - crates/providers/src/domain/services/launch_plan/tests.rs (21)
 - crates/providers/src/domain/services/tool_call_paths.rs (5)
+- crates/providers/tests/application/list_providers.rs (2)
 - crates/providers/tests/application/plan_launch.rs (11)
 - crates/providers/tests/infrastructure/codex_model_cache.rs (1)
 - crates/providers/tests/infrastructure/codex_rollout_locator.rs (10)
@@ -169,7 +165,7 @@ comment): the providers hook tests (`hook_listener`, `hook_decisions`, `hook_sup
 - crates/pulls/tests/application/pull_request_for.rs (10)
 - crates/pulls/tests/application/refresh_due_pull_requests.rs (1)
 - crates/pulls/tests/application/refresh_pull_request.rs (2)
-- crates/pulls/tests/infrastructure/gh_code_host.rs (1)
+- crates/pulls/tests/infrastructure/gh_code_host.rs (2)
 - crates/reviews/tests/application/add_review_comment.rs (4)
 - crates/reviews/tests/application/edit_and_delete.rs (2)
 - crates/reviews/tests/application/reanchor_review_comments.rs (3)
@@ -244,23 +240,27 @@ comment): the providers hook tests (`hook_listener`, `hook_decisions`, `hook_sup
 - crates/resources/tests/infrastructure/live_process_stats.rs (5)
 - crates/resources/tests/infrastructure/sampling_job.rs (1)
 
-### Unix only (stay ignored: modes, owners, inodes; a held folder cannot be moved on Windows): 42
+### Unix only (stay ignored: modes, owners, inodes; a held folder cannot be moved on Windows; POSIX shells typed into a PTY; `setsid`; `exec >&-`; the login shell): 69
+- apps/desktop/src-tauri/tests/app/deferred_environment.rs (3)
+- apps/desktop/src-tauri/tests/app/login_environment.rs (10)
 - apps/desktop/src-tauri/tests/app/preview_host.rs (1)
 - apps/desktop/src-tauri/tests/app/stage_tack_hook.rs (4)
 - apps/desktop/src-tauri/tests/instance_lock.rs (1)
 - apps/desktop/src-tauri/tests/logging.rs (2)
 - crates/arch-tests/tests/fixtures.rs (1)
+- crates/assist/tests/infrastructure/claude_headless.rs (1)
 - crates/changes/tests/infrastructure/repository_config.rs (2)
 - crates/files/tests/infrastructure/atomic_save.rs (5)
 - crates/files/tests/infrastructure/real_files.rs (1)
 - crates/files/tests/infrastructure/reveal.rs (3)
 - crates/files/tests/infrastructure/swapped_folders.rs (3)
-- crates/process/tests/bounded_command.rs (8)
+- crates/process/tests/bounded_command.rs (12)
 - crates/runs/tests/infrastructure/preview_files.rs (1)
 - crates/sessions/tests/infrastructure/sqlite_sessions.rs (1)
 - crates/storage/tests/private_files.rs (5)
 - crates/storage/tests/startup.rs (2)
-- crates/test-support/src/unix.rs (1)
+- crates/terminals/tests/infrastructure/output_waits.rs (4)
+- crates/terminals/tests/infrastructure/real_pty.rs (6)
 - crates/workflows/tests/infrastructure/git_worktrees.rs (1)
 
 ## Coverage Notes

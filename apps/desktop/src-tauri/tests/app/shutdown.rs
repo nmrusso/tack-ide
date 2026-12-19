@@ -139,7 +139,7 @@ fn is_alive(pid: u32) -> bool {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
 )]
 fn closing_the_app_kills_every_shell_and_its_background_jobs() {
     let fixture = fixture();
@@ -155,7 +155,7 @@ fn closing_the_app_kills_every_shell_and_its_background_jobs() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
 )]
 fn a_job_left_by_a_shell_that_exited_before_the_app_closed_is_gone() {
     let mut fixture = fixture();
@@ -188,9 +188,6 @@ mod sessions_on_exit {
     //! Quitting leaves sessions open and restorable: they are saved `interrupted` before their
     //! terminals are killed, and the exits those kills cause do not turn them `exited`.
 
-    use std::path::Path;
-    use test_support::unix::symlink;
-
     use projects::OpenProjectCommand;
     use projects::wiring::ProjectHandlers;
     use providers::ProviderKindView;
@@ -212,11 +209,8 @@ mod sessions_on_exit {
     fn sessions_scratch() -> ScratchDir {
         let scratch = scratch_dir();
         scratch.folder("project");
-        symlink(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_claude.sh"),
-            scratch.folder("bin").join("claude"),
-        )
-        .expect("fake claude");
+        // Prints its arguments, then waits until it is killed.
+        test_support::fake_program(&scratch.folder("bin"), "claude", "claude-args");
         scratch
     }
 
@@ -297,10 +291,6 @@ mod sessions_on_exit {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-    )]
     fn closing_the_app_saves_its_running_sessions_interrupted_not_exited() {
         let scratch = sessions_scratch();
         let (app, id) = app_with_a_running_session(&scratch);

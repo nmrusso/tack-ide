@@ -9,13 +9,9 @@ use serde_json::json;
 use shared::SystemClock;
 use test_support::{scratch_dir, trusting_everything};
 
-use crate::support::{Bridge, fixtures_dir};
+use crate::support::{Bridge, fake_server_dir};
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn initialize_round_trips_through_the_bridge() {
     let bridge = Bridge::new(&[]);
     let (id, client) = bridge.start();
@@ -27,10 +23,6 @@ fn initialize_round_trips_through_the_bridge() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn the_server_runs_in_the_root_with_its_args() {
     let bridge = Bridge::new(&["--flag"]);
     let (id, client) = bridge.start();
@@ -42,13 +34,9 @@ fn the_server_runs_in_the_root_with_its_args() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn the_server_gets_the_given_environment_and_nothing_else() {
-    // The login shell's environment: its `PATH` finds the server and `#!/usr/bin/env python3`.
-    let path = format!("{}:/usr/local/bin:/usr/bin:/bin", fixtures_dir().display());
+    // The login shell's environment: its `PATH` finds the server.
+    let path = test_support::search_path_with(&fake_server_dir());
     let bridge = Bridge::with_environment(vec![
         ("PATH".to_owned(), path),
         ("TACK_LSP_MARKER".to_owned(), "login".to_owned()),
@@ -66,10 +54,6 @@ fn the_server_gets_the_given_environment_and_nothing_else() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn frames_are_split_and_joined_correctly() {
     let bridge = Bridge::new(&[]);
     let (id, client) = bridge.start();
@@ -90,10 +74,6 @@ fn frames_are_split_and_joined_correctly() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn content_length_counts_bytes_not_characters() {
     let bridge = Bridge::new(&[]);
     let (id, client) = bridge.start();
@@ -109,10 +89,6 @@ fn content_length_counts_bytes_not_characters() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn a_reconnecting_editor_is_answered_without_a_second_initialize() {
     let bridge = Bridge::new(&[]);
     let (id, first) = bridge.start();
@@ -142,10 +118,6 @@ fn a_reconnecting_editor_is_answered_without_a_second_initialize() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn a_server_that_crashes_is_reported_and_forgotten() {
     let bridge = Bridge::new(&[]);
     let (id, client) = bridge.start();
@@ -164,10 +136,6 @@ fn a_server_that_crashes_is_reported_and_forgotten() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn a_server_missing_from_the_search_path_is_reported_with_its_install_command() {
     let scratch = scratch_dir();
     let root = scratch.path();
@@ -177,14 +145,14 @@ fn a_server_missing_from_the_search_path_is_reported_with_its_install_command() 
         Vec::new(),
         "npm install -g ghost-language-server",
     ));
-    // The search path is the fixtures dir: the fake server is there, this one is not.
+    // The search path is the fake server's folder: the fake server is there, this one is not.
     let handlers = LanguageHandlers::with_search_path(
         Arc::new(SystemClock),
         LanguageConfig {
             catalog,
             ..LanguageConfig::default()
         },
-        fixtures_dir(),
+        fake_server_dir(),
         trusting_everything(),
     );
 

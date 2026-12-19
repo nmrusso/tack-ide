@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -16,10 +16,16 @@ use test_support::{
     trusting_everything,
 };
 
-const PROGRAM: &str = "fake_lsp.py";
+/// The fake language server: `test_support`'s fake program in its `lsp` role, alone in its
+/// folder ([`fake_server_dir`]).
+const PROGRAM: &str = "tack-fake";
 
-pub fn fixtures_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/infrastructure/fixtures")
+/// The folder of the fake language server, as a search path.
+pub fn fake_server_dir() -> PathBuf {
+    test_support::fake_program_playing("lsp")
+        .parent()
+        .expect("its folder")
+        .to_path_buf()
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -189,7 +195,7 @@ impl Bridge {
             None => LanguageHandlers::with_search_path(
                 Arc::new(SystemClock),
                 config,
-                fixtures_dir(),
+                fake_server_dir(),
                 trusting_everything(),
             ),
         };

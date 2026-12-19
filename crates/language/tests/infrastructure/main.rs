@@ -1,5 +1,5 @@
 //! The Language module against real processes (`StdioLanguageServerLauncher` and the `PATH`
-//! locator through `wiring`), running a fake language server script (`fixtures/fake_lsp.py`).
+//! locator through `wiring`), running a fake language server (`test_support`'s fake program in its `lsp` role).
 
 #![expect(
     clippy::expect_used,

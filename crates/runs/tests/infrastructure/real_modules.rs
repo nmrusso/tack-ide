@@ -259,7 +259,7 @@ fn alive(pid: &str) -> bool {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
 )]
 fn a_real_run_gets_a_free_port_announces_its_url_and_stops_with_its_children() {
     let app = start();
@@ -313,12 +313,9 @@ fn a_real_run_gets_a_free_port_announces_its_url_and_stops_with_its_children() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn a_run_that_exits_reports_its_code() {
     let app = start();
+    // The same in `sh` and in PowerShell (Windows').
     let configuration = app.save("check", "exit 3", None).expect("saved");
 
     let run = app.start(&configuration.key);

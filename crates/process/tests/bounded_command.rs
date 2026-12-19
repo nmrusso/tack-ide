@@ -171,6 +171,10 @@ fn output_complete_at_its_marker_does_not_wait_for_a_helper_holding_it_open() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn output_complete_at_its_marker_leaves_a_helper_that_let_the_output_go_running() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("helper.pid");
@@ -315,6 +319,10 @@ fn output_that_never_shows_its_marker_ends_when_it_closes() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn a_marker_split_across_reads_is_found() {
     let scratch = scratch_dir();
     // The helper starts after the marker and holds the output open.
@@ -922,4 +930,26 @@ fn on_windows_the_usual_folders_are_claude_codes_and_npms_then_the_package_manag
         .collect();
 
     assert_eq!(folders, [local, npm, pnpm]);
+}
+
+#[test]
+#[cfg_attr(not(windows), ignore = "Windows only: PowerShell")]
+fn on_windows_the_users_shell_is_powershell() {
+    // The runners have both: PowerShell 7 (`pwsh`) on the PATH comes first.
+    let shell = process::user_shell().expect("a shell");
+
+    let name = shell
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(str::to_ascii_lowercase);
+    assert!(
+        matches!(name.as_deref(), Some("pwsh.exe" | "powershell.exe")),
+        "{}",
+        shell.display()
+    );
+    assert!(
+        shell.is_absolute() && shell.is_file(),
+        "{}",
+        shell.display()
+    );
 }

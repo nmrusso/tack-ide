@@ -70,7 +70,10 @@ fn it_runs_in_the_read_only_sandbox_unsaved_with_the_prompt_on_stdin_and_the_las
             "-",
         ]
     );
-    assert_eq!(fake.recorded("cwd").trim(), root);
+    assert_eq!(
+        std::fs::canonicalize(fake.recorded("cwd").trim()).ok(),
+        std::fs::canonicalize(&root).ok()
+    );
     assert_eq!(fake.recorded("stdin"), "why?");
 }
 

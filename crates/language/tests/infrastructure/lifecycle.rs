@@ -6,10 +6,6 @@ use serde_json::json;
 use crate::support::{Bridge, Received, is_alive, is_gone_soon, pid_of};
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn stopping_asks_the_server_to_shut_down_and_exit() {
     let bridge = Bridge::new(&[]);
     let (id, client) = bridge.start();
@@ -34,10 +30,6 @@ fn stopping_asks_the_server_to_shut_down_and_exit() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn closing_the_last_document_stops_the_server_after_the_grace() {
     let bridge = Bridge::with_limits(
         &[],
@@ -55,10 +47,6 @@ fn closing_the_last_document_stops_the_server_after_the_grace() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn a_server_with_an_open_document_is_not_stopped_by_the_job() {
     let bridge = Bridge::with_limits(
         &[],
@@ -83,7 +71,7 @@ fn a_server_with_an_open_document_is_not_stopped_by_the_job() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
 )]
 fn stopping_all_kills_a_server_that_ignores_exit_and_its_helpers() {
     let bridge = Bridge::new(&["--stubborn"]);
@@ -118,7 +106,7 @@ fn stopping_all_kills_a_server_that_ignores_exit_and_its_helpers() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
 )]
 fn a_server_that_exits_by_itself_takes_its_helpers_with_it() {
     let bridge = Bridge::new(&[]);
@@ -136,7 +124,7 @@ fn a_server_that_exits_by_itself_takes_its_helpers_with_it() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
 )]
 fn stopping_kills_a_server_that_ignores_exit_and_its_helpers() {
     let bridge = Bridge::new(&["--stubborn"]);
@@ -163,7 +151,7 @@ fn stopping_kills_a_server_that_ignores_exit_and_its_helpers() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
 )]
 fn stopping_all_kills_a_server_still_inside_its_stop_grace() {
     let bridge = Bridge::new(&["--stubborn"]);

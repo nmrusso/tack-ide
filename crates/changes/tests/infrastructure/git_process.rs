@@ -57,6 +57,10 @@ fn git_runs_without_optional_locks() {
 /// A status is read often: trusted, it costs `rev-parse` and `status`; untrusted, one more call
 /// for the config.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn trust_adds_no_git_call_and_distrust_one() {
     let untrusted: Arc<dyn TrustedRoots> = Arc::new(FakeTrustedRoots::default());
     let trusting: Arc<dyn TrustedRoots> = trusting_everything();

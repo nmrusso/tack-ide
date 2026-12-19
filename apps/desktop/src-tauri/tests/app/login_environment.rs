@@ -7,11 +7,13 @@
 )]
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use test_support::unix::symlink;
 
-use tack_ide_lib::login_environment::{LoginEnvironment, LoginEnvironmentError, UserEnvironment};
+use tack_ide_lib::login_environment::{
+    AppEnvironment, LoginEnvironment, LoginEnvironmentError, UserEnvironment,
+};
 use tack_ide_lib::login_shell_environment::LoginShellEnvironment;
 use test_support::{ScratchDir, eventually, process_is_gone, scratch_dir};
 
@@ -56,7 +58,7 @@ impl LoginEnvironment for Broken {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+    ignore = "Unix only: the login shell's environment (on Windows the app's own is the user's)"
 )]
 fn reads_the_environment_the_login_shell_sets_up_without_its_noise() {
     let shell = FakeShell::new("login_shell.sh");
@@ -78,7 +80,7 @@ fn reads_the_environment_the_login_shell_sets_up_without_its_noise() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+    ignore = "Unix only: the login shell's environment (on Windows the app's own is the user's)"
 )]
 fn drops_what_only_describes_the_probe_shell_itself() {
     let shell = FakeShell::new("login_shell.sh");
@@ -93,7 +95,7 @@ fn drops_what_only_describes_the_probe_shell_itself() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+    ignore = "Unix only: the login shell's environment (on Windows the app's own is the user's)"
 )]
 fn a_shell_that_never_finishes_times_out_and_is_killed() {
     let shell = FakeShell::new("hanging_shell.sh");
@@ -120,7 +122,7 @@ fn a_shell_that_never_finishes_times_out_and_is_killed() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+    ignore = "Unix only: the login shell's environment (on Windows the app's own is the user's)"
 )]
 fn a_process_the_start_up_files_leave_holding_the_output_does_not_lose_the_environment() {
     let shell = FakeShell::new("holding_shell.sh");
@@ -148,7 +150,7 @@ fn a_process_the_start_up_files_leave_holding_the_output_does_not_lose_the_envir
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+    ignore = "Unix only: the login shell's environment (on Windows the app's own is the user's)"
 )]
 fn a_shell_that_wants_the_terminal_the_app_was_started_from_does_not_stop() {
     let shell = FakeShell::new("terminal_shell.sh");
@@ -161,7 +163,7 @@ fn a_shell_that_wants_the_terminal_the_app_was_started_from_does_not_stop() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+    ignore = "Unix only: the login shell's environment (on Windows the app's own is the user's)"
 )]
 fn a_shell_that_goes_on_after_printing_its_environment_is_killed_not_waited_for() {
     let shell = FakeShell::new("lingering_shell.sh");
@@ -183,7 +185,7 @@ fn a_shell_that_goes_on_after_printing_its_environment_is_killed_not_waited_for(
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+    ignore = "Unix only: the login shell's environment (on Windows the app's own is the user's)"
 )]
 fn what_a_shell_prints_around_its_commands_is_not_taken_for_its_environment() {
     let shell = FakeShell::new("echoing_shell.sh");
@@ -202,7 +204,7 @@ fn what_a_shell_prints_around_its_commands_is_not_taken_for_its_environment() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+    ignore = "Unix only: the login shell's environment (on Windows the app's own is the user's)"
 )]
 fn a_slow_shell_is_waited_for_within_the_timeout() {
     let shell = FakeShell::new("slow_shell.sh");
@@ -249,7 +251,7 @@ fn the_user_environment_falls_back_to_the_apps_own() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+    ignore = "Unix only: the login shell's environment (on Windows the app's own is the user's)"
 )]
 fn the_login_shell_starts_without_what_the_tool_that_started_the_app_set() {
     assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some());
@@ -267,7 +269,7 @@ fn the_login_shell_starts_without_what_the_tool_that_started_the_app_set() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+    ignore = "Unix only: the login shell's environment (on Windows the app's own is the user's)"
 )]
 fn the_user_environment_is_the_login_shells_when_it_resolves() {
     let shell = FakeShell::new("login_shell.sh");
@@ -276,4 +278,21 @@ fn the_user_environment_is_the_login_shells_when_it_resolves() {
 
     assert_eq!(environment.get("TACK_FAKE_LOGIN"), Some("yes"));
     assert!(environment.path().starts_with("/opt/fake-login/bin:"));
+}
+
+/// Windows' user environment: no login shell sets it up there.
+#[test]
+fn the_app_environment_is_this_processs_own_with_the_usual_folders_of_programs() {
+    let environment = UserEnvironment::new(AppEnvironment.variables().expect("never fails"));
+
+    let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    assert_eq!(environment.get(home), std::env::var(home).ok().as_deref());
+    let path: Vec<PathBuf> = std::env::split_paths(environment.path()).collect();
+    for folder in process::usual_bin_folders(environment.variables()) {
+        assert!(
+            path.contains(&folder),
+            "{} is not searched",
+            folder.display()
+        );
+    }
 }
