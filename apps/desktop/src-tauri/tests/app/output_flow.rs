@@ -297,6 +297,10 @@ fn assert_numbered(text: &str, first: u32, last: u32) {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the terminal's shell is `/bin/sh`"
+)]
 fn a_page_that_reads_gets_a_flood_whole_and_in_order() {
     let app = App::start();
     app.inbox.kept_whole.lock().expect("lock").insert(7);
@@ -314,6 +318,10 @@ fn a_page_that_reads_gets_a_flood_whole_and_in_order() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the terminal's shell is `/bin/sh`"
+)]
 fn several_floods_nobody_reads_hold_no_more_than_their_limits_while_one_is_read() {
     let app = App::start();
     for channel in 1..=6 {
@@ -333,6 +341,10 @@ fn several_floods_nobody_reads_hold_no_more_than_their_limits_while_one_is_read(
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the terminal's shell is `/bin/sh`"
+)]
 fn killing_a_terminal_the_page_never_read_ends_it() {
     let app = App::start();
     let id = app.terminal(1, "yes flood");
@@ -344,6 +356,10 @@ fn killing_a_terminal_the_page_never_read_ends_it() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the terminal's shell is `/bin/sh`"
+)]
 fn a_page_that_goes_away_holds_no_terminal_back() {
     let app = App::start();
     let reloaded = app.terminal(1, "yes flood | head -c 4194304; exit");
@@ -363,6 +379,10 @@ fn a_page_that_goes_away_holds_no_terminal_back() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the fake Claude is a shell script"
+)]
 fn a_reloaded_page_gets_the_output_of_a_session_that_waited_for_the_one_before() {
     let app = App::start();
     let project = app.invoke(

@@ -114,6 +114,10 @@ fn open(window: &WebviewWindow<MockRuntime>, language: &str) -> Value {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: the trusted folder is not recognized through `\\\\?\\` paths; its fake server is a script (T4)"
+)]
 fn opens_connects_sends_closes_and_stops_a_server() {
     let window = app_window();
 
@@ -154,6 +158,10 @@ fn opens_connects_sends_closes_and_stops_a_server() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: the trusted folder is not recognized through `\\\\?\\` paths; its fake server is a script (T4)"
+)]
 fn a_missing_server_is_reported_with_its_install_command() {
     let window = app_window();
 

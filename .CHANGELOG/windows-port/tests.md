@@ -46,13 +46,17 @@ relabelled T4: their fake Claude is a shell script. `forward::without_a_socket_v
 only (Windows has no default pipe); `forward::without_a_socket_variable_it_sends_nothing` is its
 Windows counterpart.
 
-### T4 (programs and environment: shell-script fakes, PATH lookup, login shell): 145
+### T4 (programs and environment: shell-script fakes, PATH lookup, login shell): 155
 - apps/desktop/src-tauri/tests/app/deferred_environment.rs (3)
+- apps/desktop/src-tauri/tests/app/folder_trust.rs (1)
 - apps/desktop/src-tauri/tests/app/language_shutdown.rs (1)
 - apps/desktop/src-tauri/tests/app/launcher_traces.rs (2)
 - apps/desktop/src-tauri/tests/app/login_environment.rs (10)
+- apps/desktop/src-tauri/tests/app/output_flow.rs (5)
 - apps/desktop/src-tauri/tests/app/relaunch.rs (1)
+- apps/desktop/src-tauri/tests/app/session_commands.rs (3)
 - apps/desktop/src-tauri/tests/app/shutdown.rs (3)
+- apps/desktop/src-tauri/tests/app/terminal_commands.rs (1)
 - crates/assist/tests/infrastructure/claude_headless.rs (13)
 - crates/assist/tests/infrastructure/cli_process.rs (1)
 - crates/assist/tests/infrastructure/codex_exec.rs (5)
@@ -75,9 +79,10 @@ Windows counterpart.
 - crates/terminals/tests/infrastructure/real_pty.rs (8)
 - crates/test-support/tests/process.rs (1)
 
-### T5 (Windows paths: `/…` literals, separators, `\\?\`, file sharing and locks): 674
+### T5 (Windows paths: `/…` literals, separators, `\\?\`, file sharing and locks): 676
 - apps/desktop/src-tauri/tests/app/changes_commands.rs (2)
 - apps/desktop/src-tauri/tests/app/folder_trust.rs (2)
+- apps/desktop/src-tauri/tests/app/language_commands.rs (2)
 - apps/desktop/src-tauri/tests/app/open_work_roots.rs (1)
 - apps/desktop/src-tauri/tests/app/pull_requests.rs (4)
 - apps/desktop/src-tauri/tests/app/updater.rs (3)
@@ -247,7 +252,12 @@ Windows counterpart.
 - crates/workflows/tests/infrastructure/watching.rs (1)
 
 ### T6 (WebView2 IPC origin, resource monitor): done
-Every T6 test runs on Windows (39 app IPC tests, 6 resources tests).
+Every T6 test reaches the app through the IPC on Windows. 33 of the 39 app IPC tests and the 6 resources
+tests run there; 12 then failed on what is not ported yet and are relabelled: T4 (the terminal's shell is
+`/bin/sh`, the fake Claude a shell script, the fake language server a Python script) for
+`output_flow.rs` (5), `session_commands.rs` (3), `terminal_commands.rs` (1), `folder_trust.rs` (1); T5
+(the trusted folder is not recognized through `\\?\` paths, its fake server a script too) for
+`language_commands.rs` (2), listed with those tasks above.
 
 ### Unix only (stay ignored: modes, owners, inodes; a held folder cannot be moved on Windows): 42
 - apps/desktop/src-tauri/tests/app/preview_host.rs (1)

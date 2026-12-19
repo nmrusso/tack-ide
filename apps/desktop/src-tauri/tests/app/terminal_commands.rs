@@ -70,6 +70,10 @@ fn invoke(window: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Re
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the terminal's shell is `/bin/sh`"
+)]
 fn spawns_a_shell_with_an_output_channel_and_kills_it() {
     let window = app_window();
     let cwd = std::env::temp_dir().canonicalize().expect("temp dir");
