@@ -1,5 +1,6 @@
 //! Adapters of the Resources module against real resources: a folder laid out like `/proc`, the
-//! live process table (`/proc` on Linux, `libproc` on macOS), and the sampling job's thread.
+//! live process table (`/proc` on Linux, `libproc` on macOS, `sysinfo` on Windows), and the
+//! sampling job's thread.
 
 #![expect(
     clippy::expect_used,

@@ -3489,6 +3489,7 @@ dependencies = [
  "shared",
  "specta",
  "specta-typescript",
+ "sysinfo",
  "tauri",
  "tauri-specta",
  "terminals",

@@ -58,6 +58,17 @@ fn the_main_window_is_titled_tack_ide() {
 }
 
 #[test]
+fn every_window_of_the_app_s_ui_is_served_over_one_scheme() {
+    // The diff's window, which the UI makes, takes WebView2's default (`http://tauri.localhost`):
+    // the main window keeps it too, so the one origin the navigation guard allows serves both.
+    let windows = config()["app"]["windows"].clone();
+
+    for window in windows.as_array().expect("the windows") {
+        assert!(window.get("useHttpsScheme").is_none(), "{window}");
+    }
+}
+
+#[test]
 fn both_a_deb_and_an_appimage_are_built() {
     assert_eq!(
         config()["bundle"]["targets"],

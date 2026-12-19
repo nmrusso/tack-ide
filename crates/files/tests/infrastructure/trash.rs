@@ -4,9 +4,10 @@
 //!   `XDG_DATA_HOME` (where the home trash lives) is inside the test's temporary directory, so
 //!   the user's trash is never touched. `std::env::set_var` is not an option (`unsafe_code` is
 //!   forbidden), hence the child process.
-//! - macOS, `NSFileManager`'s trash: it cannot be moved, so the `macos_trash_*` tests use the
-//!   account's real trash. They are ignored and refuse to run without `TACK_TEST_REAL_TRASH=1`:
-//!   only CI's macOS job asks for them, on the runner's throwaway account (`ci.yml`).
+//! - macOS, `NSFileManager`'s trash, and Windows, the Recycle Bin: neither can be moved, so the
+//!   `macos_trash_*` and `windows_recycle_bin_*` tests use the account's real one. They are ignored
+//!   and refuse to run without `TACK_TEST_REAL_TRASH=1`: only CI's macOS and Windows jobs ask for
+//!   them, on the runner's throwaway account (`ci.yml`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -205,15 +206,16 @@ fn delete_from_swapped_folders(dir: &Path) {
     delete("notes", OperationStep::FolderOpened).expect("trashed from where it is");
 }
 
-/// Asked for, on macOS, by `TACK_TEST_REAL_TRASH=1`: the test moves files to this account's real
-/// trash. Anything else fails loudly instead of passing without trashing anything.
+/// Asked for, on macOS and Windows, by `TACK_TEST_REAL_TRASH=1`: the test moves files to this
+/// account's real trash. Anything else fails loudly instead of passing without trashing anything.
 const REAL_TRASH: &str = "TACK_TEST_REAL_TRASH";
 
-fn real_trash_asked_for() {
+/// Fails unless this is `os` and the real trash was asked for.
+fn real_trash_asked_for(os: &str) {
     assert_eq!(
         std::env::consts::OS,
-        "macos",
-        "the macOS trash test runs on macOS only"
+        os,
+        "this trash test runs on {os} only"
     );
     assert_eq!(
         std::env::var(REAL_TRASH).as_deref(),
@@ -237,7 +239,7 @@ fn macos_trash_names() -> Option<Vec<String>> {
 #[test]
 #[ignore = "moves files to the account's real trash (macOS): only CI's macOS job runs it, on a throwaway account"]
 fn macos_trash_takes_files_folders_and_links() {
-    real_trash_asked_for();
+    real_trash_asked_for("macos");
     let scratch = Scratch::new();
     // Names of this run only: the trash may hold earlier ones.
     let unique = scratch
@@ -287,7 +289,7 @@ fn macos_trash_takes_files_folders_and_links() {
 #[test]
 #[ignore = "moves a file to the account's real trash (macOS): only CI's macOS job runs it, on a throwaway account"]
 fn macos_trash_never_follows_a_folder_swapped_for_a_link() {
-    real_trash_asked_for();
+    real_trash_asked_for("macos");
     let scratch = with_namesakes();
 
     delete_from_swapped_folders(scratch.path());
@@ -295,4 +297,65 @@ fn macos_trash_never_follows_a_folder_swapped_for_a_link() {
     assert!(scratch.secret_is_intact());
     assert!(scratch.exists("docs-moved/secret.txt"));
     assert!(!scratch.exists("notes-moved/secret.txt"));
+}
+
+/// What this run put in the Recycle Bin: the entries whose folder was `parent`.
+#[cfg(windows)]
+fn recycled_from(parent: &Path) -> Vec<trash::TrashItem> {
+    let parent = parent.canonicalize().expect("canonical parent");
+    trash::os_limited::list()
+        .expect("the Recycle Bin is listed")
+        .into_iter()
+        .filter(|item| item.original_parent.canonicalize().ok().as_ref() == Some(&parent))
+        .collect()
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "moves files to the account's real Recycle Bin (Windows): only CI's Windows job runs it, on a throwaway account"]
+fn windows_recycle_bin_takes_files_folders_and_links() {
+    real_trash_asked_for("windows");
+    let scratch = Scratch::new();
+    scratch.write("a.txt", "a");
+    scratch.write("old/nested/b.txt", "b");
+    // Making a link needs a privilege an ordinary account may lack: then links are not tried.
+    let linked =
+        std::os::windows::fs::symlink_dir(scratch.outside(), scratch.root().join("escape")).is_ok();
+    let files = real().handlers;
+    let delete = |path: &str| {
+        files.delete_entry.handle(DeleteEntryCommand {
+            root: scratch.root_str(),
+            path: path.to_owned(),
+        })
+    };
+
+    delete("a.txt").expect("file recycled");
+    delete("old").expect("folder recycled");
+    if linked {
+        delete("escape").expect("link recycled");
+    } else {
+        eprintln!("no symbolic link can be made here: links not tried");
+    }
+
+    assert!(!scratch.exists("a.txt") && !scratch.exists("old") && !scratch.exists("escape"));
+    // The link was recycled, never what it points to.
+    assert!(scratch.secret_is_intact());
+    let recycled = recycled_from(&scratch.root());
+    let mut names: Vec<String> = recycled
+        .iter()
+        .map(|item| item.name.to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    let expected: &[&str] = if linked {
+        &["a.txt", "escape", "old"]
+    } else {
+        &["a.txt", "old"]
+    };
+    assert_eq!(names, expected);
+    assert!(matches!(delete(""), Err(FilesError::RootNotModifiable(_))));
+    assert!(matches!(
+        delete("../outside/secret.txt"),
+        Err(FilesError::OutsideRoot(_))
+    ));
+    trash::os_limited::purge_all(recycled).expect("emptied of what this test put there");
 }

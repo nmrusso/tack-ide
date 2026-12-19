@@ -208,7 +208,7 @@ fn invoke(window: &WebviewWindow<MockRuntime>, cmd: &str, body: Value) -> Result
             cmd: cmd.into(),
             callback: CallbackFn(0),
             error: CallbackFn(1),
-            url: "tauri://localhost".parse().expect("valid url"),
+            url: crate::APP_URL.parse().expect("valid url"),
             body: InvokeBody::Json(body),
             headers: tauri::http::HeaderMap::default(),
             invoke_key: INVOKE_KEY.to_owned(),
@@ -218,10 +218,6 @@ fn invoke(window: &WebviewWindow<MockRuntime>, cmd: &str, body: Value) -> Result
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn with_updates_off_a_check_finds_nothing() {
     let window = app_window();
 
@@ -231,10 +227,6 @@ fn with_updates_off_a_check_finds_nothing() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn with_updates_off_install_is_rejected_as_disabled() {
     let window = app_window();
 

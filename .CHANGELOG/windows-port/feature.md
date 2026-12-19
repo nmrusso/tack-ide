@@ -104,3 +104,43 @@ Same lines as PLAN.md (S1–S8).
 - T3: the hook tests run on Windows through `test_support::{HookStream, FakeHookApp}` (a Unix socket,
   or a named pipe with reads bounded in time); what only a socket file has (modes, a stale socket, its
   folder) stays Unix only, in a module of its own.
+- T6: the app's own webviews stay on the bundle's origin of the platform's webview (`BundleOrigin`):
+  `tauri://localhost` with WebKit, `http://tauri.localhost` with WebView2 (`https://` for a window with
+  `useHttpsScheme`), the same rule as Tauri's own `protocol::origin`, which it does not export. Each
+  platform allows its own and no other's, no other port and no other host (`evil.tauri.localhost` is
+  not it). The scheme comes from the main window's configuration; the diff's window, which the UI
+  makes, takes the default (`http`), so the bundle's configuration test keeps every window off
+  `useHttpsScheme`. A test checks the guard against the URL Tauri itself loads the UI from, and the
+  IPC tests send this platform's origin: on Windows Tauri took `tauri://localhost` for a remote page
+  ("Plugin not found" in T1).
+- T6: WebView2 is degraded as WKWebView is (its API is COM through `webview2-com`, every call `unsafe`):
+  no response guard after the navigation hooks (which answer `NavigationStarting`, fired for each
+  redirect too), no snapshots (`takes_snapshots` false, Capture off with "not available on this system
+  yet", the text no longer naming macOS), no native keys, navigation from the page-load event. A
+  WebView2 message carries the URL of the document that sent it, so the IPC switch WebKitGTK needs
+  during a navigation is not needed there.
+- T6: resources on Windows: `SysinfoProcessStats` (the `sysinfo` the process kernel already uses there;
+  no new crate), chosen in `wiring`. CPU is `GetProcessTimes` (user + kernel) in milliseconds, start
+  times whole seconds since 1970 (all `sysinfo` gives), so the snapshot's clock is milliseconds since
+  1970. Memory is the private bytes (`PrivateUsage`, Task Manager's "Commit size"), read with the
+  snapshot and kept until the next: like PSS it counts no shared page, so a session's many processes
+  add up. Task Manager's "Memory" column is the private working set, which no safe API reads (only
+  `NtQuerySystemInformation` or `QueryWorkingSetEx`, both `unsafe`); private bytes read at or above
+  it (they count paged-out private pages). Working set (shared pages in full) is the RSS fallback.
+  No process sessions: every process is in session 0, which none leads, so a tree is its parent pid
+  links only; a parent that started after its child is a reused pid and no parent. Pid 0 (idle) is
+  left out. A fresh `System` per snapshot: one kept between samples would hold a handle on every
+  process of the machine.
+- T6: reveal on Windows: `explorer.exe /select,"<path>"` (`ExplorerSystemRevealer`), Explorer of the
+  Windows folder (`SystemRoot`), never one on the search path. Explorer parses its own command line:
+  a comma ends `/select`'s value and a quoted whole argument (`"/select,C:\a b"`, what `Command::arg`
+  writes for a path with a space) is not read as `/select`, so the argument is written as it is
+  (`raw_arg`), the path alone in quotes (a Windows path cannot hold `"`), without `\\?\`. Explorer
+  exits 1 even when it did what was asked: its status is not read, and it is not waited for (where
+  it is not the shell it would stay). The command line is tested on Windows with a batch file in its
+  place that records `%*` (commas and spaces in the name).
+- T6: trash on Windows is the `trash` crate's (Recycle Bin, `RecycleItem`: never a permanent delete
+  when an entry cannot be recycled), with the identity check unchanged. Its test uses the account's
+  real Recycle Bin: ignored, refuses to run without `TACK_TEST_REAL_TRASH=1`, run by CI's Windows job
+  only, and empties from the Recycle Bin what it put there. A held folder cannot be renamed on Windows,
+  so the swapped-folder trash test stays Unix only.

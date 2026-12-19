@@ -45,7 +45,7 @@ fn invoke(command: &str, args: Value) -> Value {
             cmd: command.into(),
             callback: CallbackFn(0),
             error: CallbackFn(1),
-            url: "tauri://localhost".parse().expect("valid url"),
+            url: crate::APP_URL.parse().expect("valid url"),
             body: InvokeBody::Json(args),
             headers: tauri::http::HeaderMap::default(),
             invoke_key: INVOKE_KEY.to_owned(),
@@ -57,10 +57,6 @@ fn invoke(command: &str, args: Value) -> Value {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn lists_every_provider_as_not_installed_on_an_empty_path() {
     let reply = invoke("list_providers", json!({}));
 
@@ -82,10 +78,6 @@ fn lists_every_provider_as_not_installed_on_an_empty_path() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn lists_the_models_of_a_provider_without_its_cli() {
     let claude = invoke(
         "list_provider_models",

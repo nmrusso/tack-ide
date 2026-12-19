@@ -53,7 +53,7 @@ worktree, instantly. Fixing something in an agent's worktree is one click.
 - Keeping processes alive with the app closed (daemon). The MVP **resumes the conversation**, not the process.
 - **Linux first.** macOS is being ported (the workspace builds and passes the gate on macOS; the app is
   not released there yet). Windows is being ported after it: the workspace builds and passes the gate
-  on Windows, with what is not ported yet off there (no resource monitor: §8).
+  on Windows, with what is not ported yet off there (§8).
 - Kanban and canvas.
 - Replacing the terminal with a custom chat (bubbles, like opcode or the Claude desktop app): the
   agent's CLI runs as is in the terminal.
@@ -872,11 +872,17 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
 - **Reveal** (`SystemRevealer`): on Linux the file manager selects the entry over D-Bus
   (`org.freedesktop.FileManager1.ShowItems`), else `xdg-open` opens its folder (`XdgSystemRevealer`); on
   macOS `open -R <path>` selects it in Finder (`FinderSystemRevealer`; what `open` says when it refuses is
-  the error's reason).
+  the error's reason); on Windows `explorer.exe /select,"<path>"` selects it in File Explorer
+  (`ExplorerSystemRevealer`: `explorer.exe` of the Windows folder, the argument written as it is, the path
+  alone in quotes and without `\\?\`, as Explorer reads its own command line; not waited for, as it exits
+  1 even when it did what was asked).
 - **Delete goes to the system trash** (`trash` crate), never a direct `rm`; asks for confirmation if it is a folder.
   Linux: the freedesktop trash. macOS: `NSFileManager`'s (`trashItemAtURL`), not the crate's default
   (Finder through AppleScript: an Automation permission prompt and Finder's sound); Finder's "Put Back"
-  may then be missing (dragging the entry out restores it).
+  may then be missing (dragging the entry out restores it). Windows: the Recycle Bin (the crate's
+  `RecycleItem`, which only recycles: an entry that cannot be recycled, on a share without a Recycle Bin,
+  stays where it is and the delete fails). The macOS and Windows trash tests use the account's real one,
+  so they run only on CI (`TACK_TEST_REAL_TRASH=1`).
   No operation leaves the tree root: the canonical path is validated, then reads and changes go through
   **open folders** (`FolderHandle`: `openat` from `/` one folder at a time, never through a symlink), so
   a folder another process swaps for a symlink after the check makes the operation fail instead of
@@ -1490,10 +1496,13 @@ kind = "doc"
     a request carries: Tauri's own check reads a URL that a page can make change. A new window of the
     app's UI needs its label in that list. There is no app ACL manifest: it would name every command
     twice and refuse nothing more.
-  - **Navigation**: `main` and `diff` stay on `tauri://localhost` (plus `devUrl` in a development
-    build), a preview on its own origins, any other webview nowhere. Refused before the request
-    (Tauri's navigation hooks) and before the page is shown (WebKit's response decision, Linux). Tauri
-    skips its hooks for a URL Rust cannot parse, so such a URL is requested once, never shown.
+  - **Navigation**: `main` and `diff` stay on the bundle's origin of the platform's webview
+    (`BundleOrigin`: `tauri://localhost` with WebKit, `http://tauri.localhost` with WebView2 on Windows,
+    `https://` there for a window with `useHttpsScheme`, which no window of the app sets) and no other
+    platform's (plus `devUrl` in a development build), a preview on its own origins, any other webview
+    nowhere. Refused before the request (Tauri's navigation hooks) and before the page is shown (WebKit's
+    response decision, Linux). Tauri skips its hooks for a URL Rust cannot parse, so such a URL is
+    requested once, never shown (Linux) or shown (macOS, Windows).
   - **CSP** (the bundled UI; the dev server sends none): no form target, `<base>`, plugin content or
     framing, besides scripts from the app only.
 - **Picking** (a script injected before the page's own): `element` (hover outlines, a click marks
@@ -1505,15 +1514,20 @@ kind = "doc"
 - **Snapshots** (`capture_preview`): the visible view, the full page or a region, taken by WebKit
   itself (device pixels), saved as PNG (0600) under `<data>/tack-ide/preview/snapshots/`. Only files
   there are read back (`read_preview_snapshot`) or sent. Linux only (WebKitGTK's): WKWebView's
-  (`takeSnapshot`) is not reached from safe Rust, so on macOS the host says it takes none
-  (`PreviewHost::takes_snapshots`, `PreviewView.canCapture`): Capture and "Capture the whole view" are
-  off with the reason in their tooltip, and a marked element comes without its image.
+  (`takeSnapshot`) and WebView2's (`CapturePreview`) are not reached from safe Rust, so on macOS and
+  Windows the host says it takes none (`PreviewHost::takes_snapshots`, `PreviewView.canCapture`):
+  Capture and "Capture the whole view" are off with the reason in their tooltip ("not available on this
+  system yet"), and a marked element comes without its image.
 - **macOS** (WKWebView), besides snapshots: `preview-navigated` comes from Tauri's page-load event
   (a finished load: no title, no `pushState`, back and forward always offered); app shortcuts pressed
   in a preview stay the page's (no native key events); a response is not checked again before it
   replaces the page (WebKitGTK's response decision, `navigation_guards`), so a URL Rust cannot parse
   may be shown, and the IPC is not switched off during a navigation. Commands stay bound to labels
   and `plugin:preview|pick` to the previews' capability.
+- **Windows** (WebView2): as on macOS, for the same reason (WebView2's own API needs `unsafe`, which the
+  workspace forbids): navigation from the page-load event, no snapshots, no native keys, no response
+  guard (Tauri's hooks answer WebView2's `NavigationStarting`, which also fires for each redirect). A
+  message's URL there is the document that sent it (WebView2's `Source`), not the view's next one.
 - **Send to session** (`send_preview_annotations`): annotations (snapshot path, page, selector, size,
   source, note) composed into one English message (`annotation_composer`, pure) and typed into the
   session's prompt through `SendToSession` **without submitting**, so the user can add to it. A
@@ -1595,7 +1609,8 @@ kind = "doc"
 
 How much CPU and memory each session costs, so a runaway agent (or its MCP servers) is spotted
 and the session to close is obvious. Linux: `/proc` (no extra crates; decided 2026-12-14); macOS:
-`libproc` (`LibprocProcessStats`, chosen in `wiring`; the process kernel's crate).
+`libproc` (`LibprocProcessStats`, chosen in `wiring`; the process kernel's crate); Windows: `sysinfo`
+(`SysinfoProcessStats`, chosen in `wiring`; the process kernel's crate there).
 
 - **Owners** — one row each:
   - each **open session**: its CLI's process (the PTY child: `claude`, `codex`) and its whole tree.
@@ -1610,7 +1625,7 @@ and the session to close is obvious. Linux: `/proc` (no extra crates; decided 20
   child calls `setsid`) that left the tree (a daemonized helper re-parented to init). Trees of
   other roots are cut off, so a pid is counted once; the app's tree is what is left of its own.
 - **Measures** (`ProcessStats` port; adapters `ProcFsProcessStats` on Linux, `LibprocProcessStats` on
-  macOS; the rules are the domain's, `ProcessSnapshot` and `ResourceUsage`):
+  macOS, `SysinfoProcessStats` on Windows; the rules are the domain's, `ProcessSnapshot` and `ResourceUsage`):
   - **CPU** as a share of **the whole machine**, 0–100 % everywhere (the button's total, rows, top
     processes, sparklines; decided 2026-12-14: per-core figures like "150 %" confused): the CPU
     time (`utime + stime` of `/proc/<pid>/stat`, in clock ticks) used between two samples over
@@ -1628,6 +1643,13 @@ and the session to close is obvious. Linux: `/proc` (no extra crates; decided 20
     snapshot's clock is the time since 1970 (start times are wall-clock times). `cpuCount` is the
     online CPUs (no cgroups). Another user's process (a `sudo` the agent ran) cannot be measured: it
     keeps its place in the tree (`sysctl(KERN_PROC_PID)`) with no CPU or memory. Zombies are left out.
+  - **On Windows** (`SysinfoProcessStats`): every running process (Toolhelp's snapshot; an ended one is
+    not listed, even while a handle keeps its pid), each with its parent (only while that one started
+    before it: a reused pid is no parent), executable name, start time (whole seconds), CPU time (user +
+    kernel, `GetProcessTimes`, in milliseconds) and working set. No process sessions: a tree by parent pid
+    is the whole grouping (a process whose parent ended is in no row; on Linux its session keeps it). Times are milliseconds since 1970. `cpuCount` is the CPUs of the app's affinity.
+    A process the user may not open (another user's, a protected one) keeps its place with no CPU or
+    memory.
   - **In the UI**: a whole percent, one decimal under 10 % (one busy core of 16 is 6.3 %); every
     CPU figure's tooltip says how many cores it is ("1.3 of 16 cores", `cpuPercent / 100 ×
     cpuCount`), and so does the button's label. **High** from 25 % of the machine, **critical**
@@ -1637,6 +1659,10 @@ and the session to close is obvious. Linux: `/proc` (no extra crates; decided 20
     processes that map it, so shared libraries are not counted once per process), or RSS (`stat`
     field `rss` × page size) for a process whose PSS cannot be read. macOS: the physical footprint
     (`proc_pid_rusage`'s `ri_phys_footprint`, Activity Monitor's Memory), else the resident size.
+    Windows: the private bytes (`PrivateUsage`, Task Manager's "Commit size" in Details, read with the
+    snapshot): no shared page, so a tree adds up as with PSS. Task Manager's "Memory" column is the
+    private *working set*, which no safe API reads; private bytes also count private pages paged out, so
+    they read at or above it.
   - **Process count**, and each row's **top 3 processes** (more CPU first, then more memory):
     name (`comm`), pid, CPU, memory. Zombies are left out.
 - **Sampling only while someone watches** (`UsageWatch` over the domain's `SamplingSchedule`; a
@@ -2338,7 +2364,7 @@ described.
 
 | Area                         | Limitation                                                                                   |
 | ---------------------------- | -------------------------------------------------------------------------------------------- |
-| Platform                     | **Linux** released; macOS and Windows being ported (§1.2): the previews' snapshots, native keys and response guard are WebKitGTK's (Linux only, §3.5 Preview). On Windows, for now: no resource monitor; Claude Code's hooks need 2.1.139 or later there (they run without a shell). |
+| Platform                     | **Linux** released; macOS and Windows being ported (§1.2): the previews' snapshots, native keys and response guard are WebKitGTK's (Linux only, §3.5 Preview). On Windows, for now: Claude Code's hooks need 2.1.139 or later there (they run without a shell); a process's start time is known to the second, so one started less than a second after a resource sample counts no CPU until the next (§3.5 Resources). |
 | Processes                    | No daemon: closing the app stops every CLI, terminal, run and language server. A session comes back as its **conversation** (`--resume` / `resume <id>`), not as its process; runs are not restored (§1.2, §4.2, Runs). |
 | Codex status                 | Codex reports through `notify` only: no permission decisions (the Inbox lists a waiting Codex session as "open session" only), and terminal output activity is the fallback for Working / Idle. Its hooks rarely name a folder, so its location is polled from its process's folder (§3.5 Provider, Inbox). |
 | Codex resume                 | A Codex session whose id was never bound (no `thread-id` from `notify` and no matching rollout file) cannot be resumed; it can only be restarted fresh (§3.5 Session, Provider). |

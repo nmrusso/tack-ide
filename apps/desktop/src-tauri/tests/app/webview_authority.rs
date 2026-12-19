@@ -32,12 +32,17 @@ use tauri::{App, LogicalPosition, LogicalSize, Webview, WebviewUrl, Window};
 use terminals::wiring::TerminalHandlers;
 use test_support::{ScratchDir, close_database, open_migrated_database, scratch_dir};
 
-/// The app's own origins: what Tauri treats as local (the dev server's, the bundle's).
-const APP_URLS: [&str; 3] = [
-    "http://localhost:1420/",
-    "tauri://localhost",
-    "tauri://localhost/index.html",
-];
+use crate::APP_URL;
+
+/// The app's own origins: what Tauri treats as local (the dev server's, the bundle's on this
+/// platform).
+fn app_urls() -> [String; 3] {
+    [
+        "http://localhost:1420/".to_owned(),
+        APP_URL.to_owned(),
+        format!("{APP_URL}/index.html"),
+    ]
+}
 const PREVIEWED_PAGE: &str = "http://localhost:5173/";
 
 struct NoWebviews;
@@ -200,7 +205,11 @@ fn a_preview_calls_no_app_command_from_any_url() {
     let app = TestApp::start();
     let preview = app.webview(&preview_label(PreviewId::new()));
 
-    for url in APP_URLS.into_iter().chain([PREVIEWED_PAGE]) {
+    for url in app_urls()
+        .iter()
+        .map(String::as_str)
+        .chain([PREVIEWED_PAGE])
+    {
         for command in ["ping", "list_runs", "write_file", "type_into_session"] {
             let refused = invoke(&preview, url, command, json!({})).expect_err(command);
 
@@ -216,22 +225,18 @@ fn a_webview_the_app_does_not_know_calls_no_app_command() {
 
     for label in ["other", "main-created-0", "diff-2"] {
         let webview = app.webview(label);
-        assert!(invoke(&webview, "tauri://localhost", "ping", json!({})).is_err());
+        assert!(invoke(&webview, APP_URL, "ping", json!({})).is_err());
     }
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn the_app_s_own_webviews_call_app_commands() {
     let app = TestApp::start();
 
     for label in ["main", "diff"] {
         let webview = app.webview(label);
-        for url in APP_URLS {
-            assert_eq!(invoke(&webview, url, "ping", json!({})), Ok(json!("pong")));
+        for url in app_urls() {
+            assert_eq!(invoke(&webview, &url, "ping", json!({})), Ok(json!("pong")));
         }
     }
 }
@@ -245,16 +250,32 @@ fn a_main_webview_on_a_foreign_page_calls_no_app_command() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
+fn a_main_webview_on_another_platform_s_app_origin_calls_no_app_command() {
+    let app = TestApp::start();
+    let main = app.webview("main");
+
+    for origin in [
+        "tauri://localhost",
+        "http://tauri.localhost",
+        "https://tauri.localhost",
+    ]
+    .into_iter()
+    .filter(|origin| *origin != APP_URL)
+    {
+        assert!(
+            invoke(&main, origin, "ping", json!({})).is_err(),
+            "{origin}"
+        );
+    }
+}
+
+#[test]
 fn a_preview_s_page_still_picks() {
     let app = TestApp::start();
     let main = app.webview("main");
     let opened = invoke(
         &main,
-        "tauri://localhost",
+        APP_URL,
         "open_preview",
         json!({ "command": {
             "worktree": null,
@@ -268,7 +289,7 @@ fn a_preview_s_page_still_picks() {
     let id = opened["id"].as_str().expect("the preview's id").to_owned();
     invoke(
         &main,
-        "tauri://localhost",
+        APP_URL,
         "start_preview_picking",
         json!({ "command": { "previewId": id, "mode": "element" } }),
     )
@@ -290,7 +311,11 @@ fn a_preview_calls_no_other_plugin() {
     let app = TestApp::start();
     let preview = app.webview(&preview_label(PreviewId::new()));
 
-    for url in APP_URLS.into_iter().chain([PREVIEWED_PAGE]) {
+    for url in app_urls()
+        .iter()
+        .map(String::as_str)
+        .chain([PREVIEWED_PAGE])
+    {
         for command in [
             "plugin:event|listen",
             "plugin:webview|create_webview_window",

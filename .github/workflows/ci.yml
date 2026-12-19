@@ -63,13 +63,20 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # Every failing test of every crate, not only the first crate's.
       - run: cargo test --workspace --no-fail-fast
-      # The macOS trash tests move files to the account's real trash: they are ignored, refuse to
-      # run without TACK_TEST_REAL_TRASH=1, and run only here, on the runner's throwaway account.
+      # The macOS and Windows trash tests move files to the account's real trash: they are ignored,
+      # refuse to run without TACK_TEST_REAL_TRASH=1, and run only here, on the runner's throwaway
+      # account.
       - name: Trash tests on the runner's own trash (macOS)
         if: runner.os == 'macOS'
         env:
           TACK_TEST_REAL_TRASH: "1"
         run: cargo test -p files --test infrastructure -- --ignored trash::macos_trash_
+      # The same for the Recycle Bin (Windows), which cannot be moved either.
+      - name: Trash tests on the runner's own Recycle Bin (Windows)
+        if: runner.os == 'Windows'
+        env:
+          TACK_TEST_REAL_TRASH: "1"
+        run: cargo test -p files --test infrastructure -- --ignored trash::windows_recycle_bin_
       - run: pnpm -C apps/desktop/ui tsc --noEmit
       - run: pnpm -C apps/desktop/ui lint
       - run: pnpm -C apps/desktop/ui test --run

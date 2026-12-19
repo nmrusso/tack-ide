@@ -25,20 +25,16 @@ pub(crate) struct ProcFsProcessStats {
 impl ProcFsProcessStats {
     /// The live `/proc`, this process, the system's page size and clock tick rate, and the CPUs
     /// this process may use (read once: `available_parallelism` honors the CPU affinity and a
-    /// cgroup quota, and the app's processes inherit both). Windows has no `/proc` either: there
-    /// every snapshot fails as unreadable until it has an adapter of its own.
-    #[cfg(not(target_os = "macos"))]
+    /// cgroup quota, and the app's processes inherit both).
+    #[cfg(not(any(target_os = "macos", windows)))]
     pub(crate) fn system() -> Self {
         let allowed_cpus = std::thread::available_parallelism()
             .ok()
             .map(|count| u32::try_from(count.get()).unwrap_or(u32::MAX));
-        #[cfg(unix)]
         let (page_size, ticks_per_second) = (
             system_value(nix::unistd::SysconfVar::PAGE_SIZE).unwrap_or(4096),
             system_value(nix::unistd::SysconfVar::CLK_TCK).unwrap_or(100),
         );
-        #[cfg(not(unix))]
-        let (page_size, ticks_per_second) = (4096, 100);
         Self::at(
             PathBuf::from("/proc"),
             std::process::id(),

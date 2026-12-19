@@ -20,13 +20,18 @@
 - S3 end to end (apps/tack-hook/tests/forward.rs, decisions.rs) — the real `tack-hook.exe` forwards Claude and Codex payloads to a fake app and to the real listener, gives up within its budget, waits for a decision and hands it to Claude; on Windows it sends nothing without `TACK_HOOK_SOCKET`.
 - S3 app (apps/desktop/src-tauri/tests/app/activity.rs) and sessions (crates/sessions/tests/infrastructure/activity_mapping.rs) — `tack-hook.exe` is found next to the app; frames through the real listener become session activity. The six activity_status.rs tests also need a fake Claude that runs on Windows, so they wait for T4.
 
+- S6 app (apps/desktop/src-tauri/tests/app/navigation_guards.rs, webview_authority.rs, bundle_config.rs) — the bundle's origin is `http://tauri.localhost` on Windows and `tauri://localhost` elsewhere; each origin allows its own pages and no other's, no other port or host; the guard of this build allows the URL Tauri loads the UI from; a main webview on another platform's origin calls no app command; no window sets `useHttpsScheme`; every app-IPC test sends this platform's origin.
+- S7 infrastructure (crates/resources/tests/infrastructure/live_process_stats.rs, sampling_job.rs) — on Windows through `sysinfo`: this process with its memory; its CPU time between PowerShell's `TotalProcessorTime` before and after; a busy `cmd.exe` child in its tree with CPU and private bytes; an ended or killed-but-unwaited child is gone; the job samples while watched.
+- S6 infrastructure (crates/files/tests/infrastructure/explorer_reveal.rs, Windows only) — reveal runs Explorer with `/select,"<path>"` as Windows hands it to the program (a batch file records `%*`: a name with a space and commas, the root), never a `\\?\` path; an Explorer that cannot run is a reveal error; nothing outside the root is revealed.
+- S6 infrastructure (crates/files/tests/infrastructure/trash.rs, Windows CI only, `TACK_TEST_REAL_TRASH=1`) — a file, a folder and a link go to the Recycle Bin, the link's target untouched; the root and what is outside it are refused.
+
 ## Ignored on Windows
 Every one is `#[cfg_attr(not(unix), ignore = "Windows port Tn: …")]` (or `"Unix only: …"`), so
 `cargo test` on Windows prints its name and reason; `grep -rn 'Windows port T5'` lists a task's. A task
 un-ignores its own when it lands. Compiled only on Unix (they cannot compile on Windows; reason in a
 comment): `crates/providers/tests/infrastructure/hook_socket_files.rs` (the socket file's modes, a stale
 socket, its folder: a pipe has none), `apps/desktop/src-tauri/tests/signals.rs` (Unix signals, stays).
-Compiled only on Windows: `crates/providers/tests/infrastructure/hook_pipe.rs`.
+Compiled only on Windows: `crates/providers/tests/infrastructure/hook_pipe.rs`, `crates/files/tests/infrastructure/explorer_reveal.rs`.
 
 ### T2 (processes: job objects, signals): done
 Every T2 test runs on Windows. Relabelled: `process_group_child::it_leads_its_own_process_group`
@@ -241,21 +246,8 @@ Windows counterpart.
 - crates/workflows/tests/infrastructure/ticket_detection.rs (2)
 - crates/workflows/tests/infrastructure/watching.rs (1)
 
-### T6 (WebView2 IPC origin, resource monitor): 45
-- apps/desktop/src-tauri/tests/app/agent_commands.rs (3)
-- apps/desktop/src-tauri/tests/app/folder_trust.rs (1)
-- apps/desktop/src-tauri/tests/app/language_commands.rs (4)
-- apps/desktop/src-tauri/tests/app/output_flow.rs (5)
-- apps/desktop/src-tauri/tests/app/persistence_commands.rs (5)
-- apps/desktop/src-tauri/tests/app/ping.rs (1)
-- apps/desktop/src-tauri/tests/app/provider_commands.rs (2)
-- apps/desktop/src-tauri/tests/app/session_commands.rs (8)
-- apps/desktop/src-tauri/tests/app/storage_status.rs (3)
-- apps/desktop/src-tauri/tests/app/terminal_commands.rs (3)
-- apps/desktop/src-tauri/tests/app/updater.rs (2)
-- apps/desktop/src-tauri/tests/app/webview_authority.rs (2)
-- crates/resources/tests/infrastructure/live_process_stats.rs (5)
-- crates/resources/tests/infrastructure/sampling_job.rs (1)
+### T6 (WebView2 IPC origin, resource monitor): done
+Every T6 test runs on Windows (39 app IPC tests, 6 resources tests).
 
 ### Unix only (stay ignored: modes, owners, inodes; a held folder cannot be moved on Windows): 42
 - apps/desktop/src-tauri/tests/app/preview_host.rs (1)
