@@ -1,6 +1,10 @@
 use crate::fakes::{ClientEvent, MAIN_RS, ROOT, fixture};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_server_that_exits_by_itself_is_reported_and_forgotten() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -15,6 +19,10 @@ fn a_server_that_exits_by_itself_is_reported_and_forgotten() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_server_killed_by_a_signal_exits_without_a_code() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");

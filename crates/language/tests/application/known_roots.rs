@@ -16,6 +16,10 @@ impl KnownRoots for Only {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn no_server_starts_in_a_root_that_is_no_open_project_nor_session_folder() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -36,6 +40,10 @@ fn no_server_starts_in_a_root_that_is_no_open_project_nor_session_folder() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_known_root_gets_its_server() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");

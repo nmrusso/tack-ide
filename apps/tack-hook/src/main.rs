@@ -441,7 +441,7 @@ mod tests {
     #[test]
     #[cfg_attr(
         not(unix),
-        ignore = "no /dev/urandom on Windows: the hook transport there brings its own randomness"
+        ignore = "Windows port T3: no /dev/urandom on Windows; the hook transport there brings its own randomness"
     )]
     fn a_request_id_is_random_and_one_the_app_takes() {
         let ids: Vec<String> = (0..2).filter_map(|_| random_request_id()).collect();

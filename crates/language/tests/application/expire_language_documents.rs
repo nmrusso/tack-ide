@@ -16,6 +16,10 @@ fn reload(fixture: &crate::fakes::Fixture) {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn documents_opened_again_after_a_reload_stay_and_the_others_are_dropped() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -36,6 +40,10 @@ fn documents_opened_again_after_a_reload_stay_and_the_others_are_dropped() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_server_whose_documents_are_not_opened_again_stops_after_they_are_dropped() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -52,6 +60,10 @@ fn a_server_whose_documents_are_not_opened_again_stops_after_they_are_dropped() 
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_reload_does_not_stop_anything_by_itself() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");

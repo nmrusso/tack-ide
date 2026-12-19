@@ -3,6 +3,10 @@ use language::ListLanguageServersQuery;
 use crate::fakes::{MAIN_RS, OTHER_ROOT, ROOT, fixture};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn lists_the_live_servers_oldest_first_with_their_documents() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");

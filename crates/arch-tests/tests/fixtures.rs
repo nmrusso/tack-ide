@@ -555,7 +555,7 @@ impl Drop for UnreadableTree {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "locks a folder with Unix modes; a Windows access list needs `unsafe` or a new crate"
+    ignore = "Unix only: locks a folder with Unix modes; a Windows access list needs `unsafe` or a new crate"
 )]
 fn a_folder_that_cannot_be_read_is_reported_not_skipped() {
     let tree = UnreadableTree::new().expect("scratch tree with a locked folder");
