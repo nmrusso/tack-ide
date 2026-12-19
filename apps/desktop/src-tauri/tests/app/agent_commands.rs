@@ -84,7 +84,7 @@ fn invoke(window: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Re
             cmd: command.into(),
             callback: CallbackFn(0),
             error: CallbackFn(1),
-            url: "tauri://localhost".parse().expect("valid url"),
+            url: crate::APP_URL.parse().expect("valid url"),
             body: InvokeBody::Json(args),
             headers: tauri::http::HeaderMap::default(),
             invoke_key: INVOKE_KEY.to_owned(),
@@ -108,10 +108,6 @@ fn hook(session: SessionId, transcript: &Path, hook: ClaudeHook) -> ActivityRepo
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn subagents_are_listed_and_their_transcript_read() {
     let scratch = session_scratch();
     let transcript = session_transcript(&scratch);
@@ -183,10 +179,6 @@ fn subagents_are_listed_and_their_transcript_read() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn an_unknown_subagent_is_rejected_with_its_kind() {
     let window = app_window(Arc::new(BroadcastEventBus::<ActivityReported>::default()));
     let error = invoke(
@@ -207,10 +199,6 @@ fn an_unknown_subagent_is_rejected_with_its_kind() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn a_finished_subagent_is_cleared_and_a_running_one_is_not() {
     let scratch = session_scratch();
     let transcript = session_transcript(&scratch);

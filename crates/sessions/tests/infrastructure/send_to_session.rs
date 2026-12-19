@@ -11,7 +11,7 @@ use crate::support::{App, CollectedOutput};
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: the fake reads its input raw, which takes the console API on Windows"
+    ignore = "Unix only: the fake reads its terminal raw (`stty`), which takes the console API, through `unsafe`, on Windows"
 )]
 fn a_message_reaches_the_cli_in_its_real_pty_as_one_bracketed_paste_then_enter() {
     let app = App::start_with("claude-reading-input", ActivityTimings::default());

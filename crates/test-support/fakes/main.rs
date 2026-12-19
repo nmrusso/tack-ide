@@ -28,6 +28,8 @@
 //! - `lsp`: a stdio language server ([`lsp`]).
 //! - `steps`: runs the steps its arguments name, as a short shell script would ([`steps`]).
 //! - `sleep`: sleeps `TACK_FAKE_SECONDS` (300 by default): what the others start as a child.
+//! - `records-args`: writes its arguments, one per line, to `args.txt` beside the name it was
+//!   started as (the stand-in app of the relaunch tests).
 //!
 //! Its role: `TACK_FAKE_ROLE` (set for the children it starts itself), else `<program>.role`
 //! beside it (Windows), else the name of the folder its real file is in (Unix:
@@ -97,6 +99,11 @@ fn main() -> ExitCode {
         "codex-session" => codex_session::run(),
         "lsp" => lsp::run(),
         "steps" => steps::run(),
+        "records-args" => {
+            let lines: String = arguments().iter().map(|arg| format!("{arg}\n")).collect();
+            fs::write(home().join("args.txt"), lines).expect("arguments recorded");
+            0
+        }
         "sleep" => {
             let seconds = env::var("TACK_FAKE_SECONDS")
                 .ok()

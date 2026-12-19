@@ -17,11 +17,9 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use test_support::unix::symlink;
 
 use projects::wiring::ProjectHandlers;
 use providers::wiring::ProviderHandlers;
@@ -127,11 +125,7 @@ impl App {
         let root = scratch_dir();
         let bin = root.folder("bin");
         root.folder("project");
-        symlink(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/flooding_claude.sh"),
-            bin.join("claude"),
-        )
-        .expect("fake claude");
+        test_support::fake_program(&bin, "claude", "flooding-claude");
         let database = open_migrated_database(root.path());
         let clock = Arc::new(SystemClock);
         let projects = ProjectHandlers::new(database.pool().clone(), clock.clone());
@@ -183,7 +177,7 @@ impl App {
                 cmd: command.into(),
                 callback: CallbackFn(0),
                 error: CallbackFn(1),
-                url: "tauri://localhost".parse().expect("valid url"),
+                url: crate::APP_URL.parse().expect("valid url"),
                 body: InvokeBody::Json(args),
                 headers: tauri::http::HeaderMap::default(),
                 invoke_key: INVOKE_KEY.to_owned(),
@@ -299,7 +293,7 @@ fn assert_numbered(text: &str, first: u32, last: u32) {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+    ignore = "Unix only: it types POSIX shell commands into the PTY (Windows' default shell has a test of its own)"
 )]
 fn a_page_that_reads_gets_a_flood_whole_and_in_order() {
     let app = App::start();
@@ -320,7 +314,7 @@ fn a_page_that_reads_gets_a_flood_whole_and_in_order() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+    ignore = "Unix only: it types POSIX shell commands into the PTY (Windows' default shell has a test of its own)"
 )]
 fn several_floods_nobody_reads_hold_no_more_than_their_limits_while_one_is_read() {
     let app = App::start();
@@ -343,7 +337,7 @@ fn several_floods_nobody_reads_hold_no_more_than_their_limits_while_one_is_read(
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+    ignore = "Unix only: it types POSIX shell commands into the PTY (Windows' default shell has a test of its own)"
 )]
 fn killing_a_terminal_the_page_never_read_ends_it() {
     let app = App::start();
@@ -358,7 +352,7 @@ fn killing_a_terminal_the_page_never_read_ends_it() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+    ignore = "Unix only: it types POSIX shell commands into the PTY (Windows' default shell has a test of its own)"
 )]
 fn a_page_that_goes_away_holds_no_terminal_back() {
     let app = App::start();
@@ -379,10 +373,6 @@ fn a_page_that_goes_away_holds_no_terminal_back() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn a_reloaded_page_gets_the_output_of_a_session_that_waited_for_the_one_before() {
     let app = App::start();
     let project = app.invoke(

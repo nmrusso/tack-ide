@@ -98,6 +98,19 @@ rustix = { version = "1", features = ["fs"] }
 # Windows: the constants of the Win32 API (open flags, file attributes); the version the tree
 # already links. Constants only: calling its functions needs `unsafe`, which is forbidden.
 windows-sys = { version = "0.61", default-features = false }
+# Windows: job objects (every process a session or a command starts ends with it), a safe API on the
+# `windows` crate the tree already links. Windows only.
+win32job = "2.1"
+# Windows: the process table (whether a process runs, its children, its folder, its user), read
+# through Toolhelp and each process's own block; a safe API. Windows only.
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+# Windows: the hook's named pipe (a security descriptor from SDDL, the client's pid), safe and
+# synchronous; overlapped underneath, so one connection is read and written from two threads.
+interprocess = { version = "2.4", default-features = false }
+# Windows: the UTF-16 string a security descriptor is read from (the one `interprocess` takes).
+widestring = "1.0"
+# `tack-hook`: the random id of a permission request, from the system (no `/dev/urandom` on Windows).
+getrandom = "0.4"
 # Workflows module: profile TOML, branch → ticket regex, artifact globs.
 toml = "1"
 regex = "1"

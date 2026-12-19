@@ -1,8 +1,10 @@
 //! Where the hook socket lives and how its directory is made private.
 //!
-//! `tack-hook` resolves the same default when `TACK_HOOK_SOCKET` is not set (keep both in
-//! sync: `apps/tack-hook/src/main.rs`).
+//! Unix: `tack-hook` resolves the same default when `TACK_HOOK_SOCKET` is not set (keep both in
+//! sync: `apps/tack-hook/src/main.rs`). Windows: a named pipe with a name of its own each time
+//! the app starts, which `tack-hook` only learns from `TACK_HOOK_SOCKET`.
 
+#[cfg(unix)]
 use std::ffi::OsStr;
 #[cfg(unix)]
 use std::fs::{self, DirBuilder};
@@ -10,17 +12,31 @@ use std::fs::{self, DirBuilder};
 use std::io::{self, ErrorKind};
 #[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
 
 #[cfg(unix)]
 use nix::unistd::getuid;
 
+#[cfg(unix)]
 const DIR: &str = "tack-ide";
+#[cfg(unix)]
 const FILE: &str = "hooks.sock";
 
+/// `\\.\pipe\tack-ide-hooks-<random>`: a pipe name nobody can guess, so no other process (of
+/// another user above all) can take it first to keep the app from listening.
+#[cfg(windows)]
+pub(crate) fn fresh_pipe() -> PathBuf {
+    PathBuf::from(format!(
+        r"\\.\pipe\tack-ide-hooks-{}",
+        uuid::Uuid::new_v4().simple()
+    ))
+}
+
 /// `$XDG_RUNTIME_DIR/tack-ide/hooks.sock`; without a usable (absolute)
-/// `XDG_RUNTIME_DIR`, `/tmp/tack-ide-<uid>/hooks.sock` (on Windows, the user's own temp folder's
-/// `tack-ide/hooks.sock`, though nothing listens there yet).
+/// `XDG_RUNTIME_DIR`, `/tmp/tack-ide-<uid>/hooks.sock`.
+#[cfg(unix)]
 pub(crate) fn resolve(xdg_runtime_dir: Option<&OsStr>) -> PathBuf {
     match xdg_runtime_dir
         .map(Path::new)
@@ -34,11 +50,6 @@ pub(crate) fn resolve(xdg_runtime_dir: Option<&OsStr>) -> PathBuf {
 #[cfg(unix)]
 fn fallback_dir() -> PathBuf {
     PathBuf::from("/tmp").join(format!("{}-{}", DIR, getuid()))
-}
-
-#[cfg(not(unix))]
-fn fallback_dir() -> PathBuf {
-    std::env::temp_dir().join(DIR)
 }
 
 /// Creates `dir` (mode 0700) if missing; refuses one that is not a directory or belongs to

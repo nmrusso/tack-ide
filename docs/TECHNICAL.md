@@ -53,8 +53,7 @@ worktree, instantly. Fixing something in an agent's worktree is one click.
 - Keeping processes alive with the app closed (daemon). The MVP **resumes the conversation**, not the process.
 - **Linux first.** macOS is being ported (the workspace builds and passes the gate on macOS; the app is
   not released there yet). Windows is being ported after it: the workspace builds and passes the gate
-  on Windows, with what is not ported yet off there (no hook transport, no process tree, no resource
-  monitor: §8).
+  on Windows, with what is not ported yet off there (§8).
 - Kanban and canvas.
 - Replacing the terminal with a custom chat (bubbles, like opcode or the Claude desktop app): the
   agent's CLI runs as is in the terminal.
@@ -86,7 +85,7 @@ worktree, instantly. Fixing something in an agent's worktree is one click.
 | File tree             | Custom virtualized tree with `@tanstack/react-virtual`          | Thousands of nodes without stutter; lazy loading per folder.            |
 | Filesystem (Rust)     | `ignore` (respects `.gitignore`), `notify` (watcher), `trash` (delete to the trash), `rustix` (operations relative to open folders, Unix), `windows-sys` (the Win32 open flags `FolderHandle` uses on Windows; constants only) | Fast listing, live changes.                       |
 | Git and GitHub        | The `git` CLI only (no libgit2), `gh` for pull requests and CI  | The user's own git config and credentials; one adapter per tool.        |
-| Child processes       | `crates/process` (PATH lookup, with `PATHEXT` on Windows, bounded runs with a deadline, process groups via `nix`, a session of its own via the `setsid` program on Linux and `perl`'s `POSIX::setsid` on macOS, the process table via `/proc` on Linux and `libproc` on macOS; on Windows, for now, the child alone and no process table) | A short CLI call ends by its deadline; a long-lived child is stopped with everything it started. |
+| Child processes       | `crates/process` (PATH lookup, with `PATHEXT` on Windows, bounded runs with a deadline, process groups via `nix`, a session of its own via the `setsid` program on Linux and `perl`'s `POSIX::setsid` on macOS, the process table via `/proc` on Linux and `libproc` on macOS; on Windows a job object per child (`win32job`: closing it ends every process in it) started without a console window, and the process table through `sysinfo`) | A short CLI call ends by its deadline; a long-lived child is stopped with everything it started. |
 | Tests                 | `cargo test` (+ `tokio::test`, dev-only helpers in `crates/test-support`; one Rust fake program, `tack-fake`, plays the CLIs, `git`, `gh` and a language server on every OS), Vitest + Testing Library |                                     |
 
 ## 3. Architecture
@@ -384,8 +383,12 @@ own too ("Save for later"): a set of kind `single`.
 - Ending a terminal ends its process session: the shell and every job it started, background
   ones in their own process groups included, found in the process table
   (`process::process_table::session_members`: `/proc` on Linux, `libproc` and `getsid` on macOS)
-  and signalled while the shell is a zombie (its pid still reserved). Windows has no sessions: for
-  now the shell's tree is ended with `taskkill /T /F` (what it started and left behind is not).
+  and signalled while the shell is a zombie (its pid still reserved). Windows has no sessions: the
+  shell is put in a job object of its own as soon as ConPTY started it (what it starts joins it);
+  ending the terminal closes the job, which ends every process in it, and waits up to the grace for
+  them to be gone. Its process exiting by itself closes the job too, so nothing it left behind
+  outlives it. A process it started in the instant before joining the job is not in it (the
+  standard library cannot start a process suspended without `unsafe`).
 - The user's shell (`process::user_shell`): `$SHELL`, else the account's; on Windows PowerShell
   7 (`pwsh` on the `Path`), else Windows PowerShell (`%SystemRoot%\System32\WindowsPowerShell\
   v1.0\powershell.exe`), else `%ComSpec%` (`cmd.exe`). Settings' shell, when set, comes first.
@@ -463,10 +466,14 @@ own too ("Save for later"): a set of kind `single`.
     `SessionStart` → Idle and its `session_id` becomes the session's provider session id (new after
     `/clear`), `PostToolUseFailure` with `is_interrupt` → Idle, `SessionEnd`) injected with `--settings`,
     **without touching `~/.claude/settings.json`**. The hook runs a small binary (`tack-hook`) that
-    sends the event to the app over a Unix socket. Esc interrupts a turn without any hook: a Claude
+    sends the event to the app over a Unix socket (a named pipe on Windows). On Windows the hook
+    runs without a shell (`"command": "<folder>\\tack-hook.exe"`, `"args": ["claude"]`; Claude Code
+    2.1.139 and later): a shell command runs there in Git Bash, or in PowerShell when Git Bash is
+    missing, and no one quoting suits both. Esc interrupts a turn without any hook: a Claude
     session Working whose terminal prints nothing (its spinner stopped) for 10 s is Idle.
   - Codex: `notify` via `-c` (`notify=["<tack-hook>", "codex"]`; Codex appends the JSON as the last
-    argument). Fallback: heuristic based on output activity.
+    argument). Fallback: heuristic based on output activity. On Windows a command line holds at most
+    32 767 characters, so a notification longer than that cannot reach `tack-hook.exe`.
   - A `presentation/event_handlers` translates each signal into `ReportSessionActivity`.
 - **`tack-hook`** (`apps/tack-hook`, a separate binary): built with the app and found **next to the
   app's executable** (in development, the cargo target dir); without it the app runs without hooks.
@@ -489,7 +496,16 @@ own too ("Save for later"): a set of kind `single`.
 - **Wire protocol** (hook → app): one frame per connection on the app's Unix socket —
   `$TACK_HOOK_SOCKET` (set on every session's environment), else
   `$XDG_RUNTIME_DIR/tack-ide/hooks.sock`, else `/tmp/tack-ide-<uid>/hooks.sock` (folder
-  `0700`, socket `0600`). Only connections of the user's own processes are read (`SO_PEERCRED` on Linux, `LOCAL_PEERCRED` on macOS). Windows has no transport yet: `HookListener::start` fails as unsupported and `tack-hook` sends nothing. A frame is a `u32` big-endian length N (1 ..= 8 MiB) and N bytes of JSON:
+  `0700`, socket `0600`). Only connections of the user's own processes are read (`SO_PEERCRED` on Linux, `LOCAL_PEERCRED` on macOS).
+  On Windows it is a named pipe, `\\.\pipe\tack-ide-hooks-<random>`, a new name each time the app
+  starts (nobody can take it first) and only from `$TACK_HOOK_SOCKET`: its security descriptor allows
+  the user's account alone (one entry, the user's SID), remote clients are refused, a pipe of that
+  name that exists already is not joined, and a connection is read only when the process at its other
+  end (`GetNamedPipeClientProcessId`) runs as the user (`interprocess`, `sysinfo`; no `unsafe`).
+  A pipe read cannot be bounded in time nor cut without `unsafe`, so the listener's reads run on
+  threads of their own; a waiting hook's end therefore closes after the reply only once the hook
+  closes its own (`tack-hook` exits on the reply), and stopping the listener sends the waiting hooks
+  the reply without a decision instead of closing on them. A frame is a `u32` big-endian length N (1 ..= 8 MiB) and N bytes of JSON:
   `{"v": 1, "provider": "claude" | "codex", "session_id": "<TACK_SESSION_ID>", "payload": {…}}`.
   The listener (`HookListener`) decodes it and publishes `ActivityReported`.
   **Two-way for decisions**: a `PermissionRequest` frame also carries `"request_id": "<id>"` (ASCII
@@ -775,7 +791,8 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
      `transcript_path` is a subagent's transcript (its `<id>` becomes the hook's subagent) or any file
      other than `<session_id>.jsonl` (`ClaudeHookEvent::is_main_agent`).
   2. The folder of the CLI's own process (Codex / no hooks, while it runs; `/proc/<pid>/cwd` on
-     Linux, `proc_pidinfo` on macOS: `process::process_table::current_directory`) → polling fallback.
+     Linux, `proc_pidinfo` on macOS, the process's own parameters through `sysinfo` on Windows:
+     `process::process_table::current_directory`) → polling fallback.
      The process polled is the leader of the session's terminal (the process the terminal started:
      the CLI, its agent), never a shell or tool the agent spawned.
   The paths a tool call touches (the main agent's or a subagent's) never move the session.
@@ -875,11 +892,17 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
 - **Reveal** (`SystemRevealer`): on Linux the file manager selects the entry over D-Bus
   (`org.freedesktop.FileManager1.ShowItems`), else `xdg-open` opens its folder (`XdgSystemRevealer`); on
   macOS `open -R <path>` selects it in Finder (`FinderSystemRevealer`; what `open` says when it refuses is
-  the error's reason).
+  the error's reason); on Windows `explorer.exe /select,"<path>"` selects it in File Explorer
+  (`ExplorerSystemRevealer`: `explorer.exe` of the Windows folder, the argument written as it is, the path
+  alone in quotes and without `\\?\`, as Explorer reads its own command line; not waited for, as it exits
+  1 even when it did what was asked).
 - **Delete goes to the system trash** (`trash` crate), never a direct `rm`; asks for confirmation if it is a folder.
   Linux: the freedesktop trash. macOS: `NSFileManager`'s (`trashItemAtURL`), not the crate's default
   (Finder through AppleScript: an Automation permission prompt and Finder's sound); Finder's "Put Back"
-  may then be missing (dragging the entry out restores it).
+  may then be missing (dragging the entry out restores it). Windows: the Recycle Bin (the crate's
+  `RecycleItem`, which only recycles: an entry that cannot be recycled, on a share without a Recycle Bin,
+  stays where it is and the delete fails). The macOS and Windows trash tests use the account's real one,
+  so they run only on CI (`TACK_TEST_REAL_TRASH=1`).
   No operation leaves the tree root: the canonical path is validated, then reads and changes go through
   **open folders** (`FolderHandle`: `openat` from `/` one folder at a time, never through a symlink), so
   a folder another process swaps for a symlink after the check makes the operation fail instead of
@@ -1493,10 +1516,13 @@ kind = "doc"
     a request carries: Tauri's own check reads a URL that a page can make change. A new window of the
     app's UI needs its label in that list. There is no app ACL manifest: it would name every command
     twice and refuse nothing more.
-  - **Navigation**: `main` and `diff` stay on `tauri://localhost` (plus `devUrl` in a development
-    build), a preview on its own origins, any other webview nowhere. Refused before the request
-    (Tauri's navigation hooks) and before the page is shown (WebKit's response decision, Linux). Tauri
-    skips its hooks for a URL Rust cannot parse, so such a URL is requested once, never shown.
+  - **Navigation**: `main` and `diff` stay on the bundle's origin of the platform's webview
+    (`BundleOrigin`: `tauri://localhost` with WebKit, `http://tauri.localhost` with WebView2 on Windows,
+    `https://` there for a window with `useHttpsScheme`, which no window of the app sets) and no other
+    platform's (plus `devUrl` in a development build), a preview on its own origins, any other webview
+    nowhere. Refused before the request (Tauri's navigation hooks) and before the page is shown (WebKit's
+    response decision, Linux). Tauri skips its hooks for a URL Rust cannot parse, so such a URL is
+    requested once, never shown (Linux) or shown (macOS, Windows).
   - **CSP** (the bundled UI; the dev server sends none): no form target, `<base>`, plugin content or
     framing, besides scripts from the app only.
 - **Picking** (a script injected before the page's own): `element` (hover outlines, a click marks
@@ -1508,15 +1534,20 @@ kind = "doc"
 - **Snapshots** (`capture_preview`): the visible view, the full page or a region, taken by WebKit
   itself (device pixels), saved as PNG (0600) under `<data>/tack-ide/preview/snapshots/`. Only files
   there are read back (`read_preview_snapshot`) or sent. Linux only (WebKitGTK's): WKWebView's
-  (`takeSnapshot`) is not reached from safe Rust, so on macOS the host says it takes none
-  (`PreviewHost::takes_snapshots`, `PreviewView.canCapture`): Capture and "Capture the whole view" are
-  off with the reason in their tooltip, and a marked element comes without its image.
+  (`takeSnapshot`) and WebView2's (`CapturePreview`) are not reached from safe Rust, so on macOS and
+  Windows the host says it takes none (`PreviewHost::takes_snapshots`, `PreviewView.canCapture`):
+  Capture and "Capture the whole view" are off with the reason in their tooltip ("not available on this
+  system yet"), and a marked element comes without its image.
 - **macOS** (WKWebView), besides snapshots: `preview-navigated` comes from Tauri's page-load event
   (a finished load: no title, no `pushState`, back and forward always offered); app shortcuts pressed
   in a preview stay the page's (no native key events); a response is not checked again before it
   replaces the page (WebKitGTK's response decision, `navigation_guards`), so a URL Rust cannot parse
   may be shown, and the IPC is not switched off during a navigation. Commands stay bound to labels
   and `plugin:preview|pick` to the previews' capability.
+- **Windows** (WebView2): as on macOS, for the same reason (WebView2's own API needs `unsafe`, which the
+  workspace forbids): navigation from the page-load event, no snapshots, no native keys, no response
+  guard (Tauri's hooks answer WebView2's `NavigationStarting`, which also fires for each redirect). A
+  message's URL there is the document that sent it (WebView2's `Source`), not the view's next one.
 - **Send to session** (`send_preview_annotations`): annotations (snapshot path, page, selector, size,
   source, note) composed into one English message (`annotation_composer`, pure) and typed into the
   session's prompt through `SendToSession` **without submitting**, so the user can add to it. A
@@ -1598,7 +1629,8 @@ kind = "doc"
 
 How much CPU and memory each session costs, so a runaway agent (or its MCP servers) is spotted
 and the session to close is obvious. Linux: `/proc` (no extra crates; decided 2026-12-14); macOS:
-`libproc` (`LibprocProcessStats`, chosen in `wiring`; the process kernel's crate).
+`libproc` (`LibprocProcessStats`, chosen in `wiring`; the process kernel's crate); Windows: `sysinfo`
+(`SysinfoProcessStats`, chosen in `wiring`; the process kernel's crate there).
 
 - **Owners** — one row each:
   - each **open session**: its CLI's process (the PTY child: `claude`, `codex`) and its whole tree.
@@ -1613,7 +1645,7 @@ and the session to close is obvious. Linux: `/proc` (no extra crates; decided 20
   child calls `setsid`) that left the tree (a daemonized helper re-parented to init). Trees of
   other roots are cut off, so a pid is counted once; the app's tree is what is left of its own.
 - **Measures** (`ProcessStats` port; adapters `ProcFsProcessStats` on Linux, `LibprocProcessStats` on
-  macOS; the rules are the domain's, `ProcessSnapshot` and `ResourceUsage`):
+  macOS, `SysinfoProcessStats` on Windows; the rules are the domain's, `ProcessSnapshot` and `ResourceUsage`):
   - **CPU** as a share of **the whole machine**, 0–100 % everywhere (the button's total, rows, top
     processes, sparklines; decided 2026-12-14: per-core figures like "150 %" confused): the CPU
     time (`utime + stime` of `/proc/<pid>/stat`, in clock ticks) used between two samples over
@@ -1631,6 +1663,13 @@ and the session to close is obvious. Linux: `/proc` (no extra crates; decided 20
     snapshot's clock is the time since 1970 (start times are wall-clock times). `cpuCount` is the
     online CPUs (no cgroups). Another user's process (a `sudo` the agent ran) cannot be measured: it
     keeps its place in the tree (`sysctl(KERN_PROC_PID)`) with no CPU or memory. Zombies are left out.
+  - **On Windows** (`SysinfoProcessStats`): every running process (Toolhelp's snapshot; an ended one is
+    not listed, even while a handle keeps its pid), each with its parent (only while that one started
+    before it: a reused pid is no parent), executable name, start time (whole seconds), CPU time (user +
+    kernel, `GetProcessTimes`, in milliseconds) and working set. No process sessions: a tree by parent pid
+    is the whole grouping (a process whose parent ended is in no row; on Linux its session keeps it). Times are milliseconds since 1970. `cpuCount` is the CPUs of the app's affinity.
+    A process the user may not open (another user's, a protected one) keeps its place with no CPU or
+    memory.
   - **In the UI**: a whole percent, one decimal under 10 % (one busy core of 16 is 6.3 %); every
     CPU figure's tooltip says how many cores it is ("1.3 of 16 cores", `cpuPercent / 100 ×
     cpuCount`), and so does the button's label. **High** from 25 % of the machine, **critical**
@@ -1640,6 +1679,10 @@ and the session to close is obvious. Linux: `/proc` (no extra crates; decided 20
     processes that map it, so shared libraries are not counted once per process), or RSS (`stat`
     field `rss` × page size) for a process whose PSS cannot be read. macOS: the physical footprint
     (`proc_pid_rusage`'s `ri_phys_footprint`, Activity Monitor's Memory), else the resident size.
+    Windows: the private bytes (`PrivateUsage`, Task Manager's "Commit size" in Details, read with the
+    snapshot): no shared page, so a tree adds up as with PSS. Task Manager's "Memory" column is the
+    private *working set*, which no safe API reads; private bytes also count private pages paged out, so
+    they read at or above it.
   - **Process count**, and each row's **top 3 processes** (more CPU first, then more memory):
     name (`comm`), pid, CPU, memory. Zombies are left out.
 - **Sampling only while someone watches** (`UsageWatch` over the domain's `SamplingSchedule`; a
@@ -2280,12 +2323,23 @@ module touches it.
 
 **App updates**
 
-- Distribution: AppImage and the macOS `.app` in a universal `.dmg` (with Tauri's updater: signed
-  releases, check on startup, user confirms; on macOS the update is the `.app.tar.gz`), and `.deb`
-  (updated through the package, no in-app updater). Every bundle carries `tack-hook` beside the app's
-  executable, as the bundler's sidecar (`tauri.bundle.conf.json`, added for a bundle build only). The
-  macOS app is signed ad hoc, or with a Developer ID and notarized when the release has Apple's
-  secrets.
+- Distribution: AppImage, the macOS `.app` in a universal `.dmg` and the Windows NSIS installer
+  (with Tauri's updater: signed releases, check on startup, user confirms; on macOS the update is the
+  `.app.tar.gz`, on Windows the next installer), and `.deb` (updated through the package, no in-app
+  updater). Every bundle carries `tack-hook` beside the app's executable, as the bundler's sidecar
+  (`tauri.bundle.conf.json`, added for a bundle build only; `tack-hook.exe` on Windows). The macOS
+  app is signed ad hoc, or with a Developer ID and notarized when the release has Apple's secrets.
+- Windows: the installer installs for the user only (`%LOCALAPPDATA%\Tack IDE`, `HKCU`, no
+  administrator rights) and fetches Microsoft's WebView2 bootstrapper only where WebView2 is missing
+  (`downloadBootstrapper`). It is signed (Authenticode, the installer only) when the release has a
+  certificate, unsigned otherwise (SmartScreen warns once). The app updates itself when the bundler
+  marked its executable as the installer's (`Installation::WindowsInstaller`, from
+  `tauri::utils::platform::bundle_type`). The updater plugin's install on Windows runs the installer
+  and ends the process at once, so the app keeps the verified installer instead
+  (`AppUpdates::take_installer`) and runs it after the normal shutdown and once its log is closed
+  (`shutdown::AfterShutdown`, `AppExit`): passive, starting the new version itself when the user
+  chose "Restart to update" (a relaunch of the old executable would race it), or just installing when
+  the app is closed.
 - The signature must name the version announced (`requireSignedVersion`): `latest.json` is not signed, so
   without it an older signed release could be offered as a newer one. How releases are signed:
   `docs/RELEASING.md`.
@@ -2341,7 +2395,7 @@ described.
 
 | Area                         | Limitation                                                                                   |
 | ---------------------------- | -------------------------------------------------------------------------------------------- |
-| Platform                     | **Linux** released; macOS and Windows being ported (§1.2): Unix sockets for the hooks; the previews' snapshots, native keys and response guard are WebKitGTK's (Linux only, §3.5 Preview). On Windows, for now: no hook transport (the listener does not start; sessions report through their terminal output only), a stopped process ends without what it started (no job objects yet), no resource monitor, no process folder for a session's location. |
+| Platform                     | **Linux** released; macOS and Windows being ported (§1.2): the previews' snapshots, native keys and response guard are WebKitGTK's (Linux only, §3.5 Preview). On Windows, for now: Claude Code's hooks need 2.1.139 or later there (they run without a shell); a process's start time is known to the second, so one started less than a second after a resource sample counts no CPU until the next (§3.5 Resources). |
 | Processes                    | No daemon: closing the app stops every CLI, terminal, run and language server. A session comes back as its **conversation** (`--resume` / `resume <id>`), not as its process; runs are not restored (§1.2, §4.2, Runs). |
 | Codex status                 | Codex reports through `notify` only: no permission decisions (the Inbox lists a waiting Codex session as "open session" only), and terminal output activity is the fallback for Working / Idle. Its hooks rarely name a folder, so its location is polled from its process's folder (§3.5 Provider, Inbox). |
 | Codex resume                 | A Codex session whose id was never bound (no `thread-id` from `notify` and no matching rollout file) cannot be resumed; it can only be restarted fresh (§3.5 Session, Provider). |

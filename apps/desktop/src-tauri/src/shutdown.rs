@@ -12,7 +12,9 @@
 //!   groups killed). Then the hook listener stops (its socket is removed), `Exiting` is
 //!   published and the database is closed.
 //! - Last, when `restart_app` asked for it, the new process is started (`Relaunch`); it waits
-//!   for this one to be gone before taking over.
+//!   for this one to be gone before taking over. On Windows, when the user installed an update,
+//!   its installer is handed back to `run` instead, which runs it once the log is closed; it
+//!   starts the new version itself when a restart was asked (`AfterShutdown`).
 //! - SIGTERM, SIGINT, SIGHUP do not go through `RunEvent::Exit`: `exit_on_termination_signals`
 //!   catches them and only requests the exit, which then goes through the path above.
 //!
@@ -26,12 +28,41 @@ use crate::activity::Activity;
 use crate::app_modules::AppModules;
 use crate::app_state::AppState;
 use crate::relaunch::Relaunch;
+use crate::updater::{AppUpdates, UpdateInstaller};
+
+/// What follows the shutdown: nothing, the app started again (`restart_app`), or an update's
+/// installer (Windows), which also restarts the app when that was asked: a relaunch of the old
+/// executable would race the installer replacing it.
+#[derive(Debug, PartialEq, Eq)]
+pub enum AfterShutdown<I> {
+    Nothing,
+    Relaunch,
+    Install { installer: I, restart: bool },
+}
+
+impl<I> AfterShutdown<I> {
+    /// From the installer an update left (if any) and whether a restart was asked.
+    pub fn of(installer: Option<I>, restart_requested: bool) -> Self {
+        match installer {
+            Some(installer) => Self::Install {
+                installer,
+                restart: restart_requested,
+            },
+            None if restart_requested => Self::Relaunch,
+            None => Self::Nothing,
+        }
+    }
+}
 
 /// The app's run-event handler (`App::run`): on `Exit`, shuts every module down (sessions
 /// interrupted, terminals killed, language servers, watchers and jobs stopped), stops the hook
 /// listener, publishes that the app is exiting and closes the database. Each part is optional:
-/// an app that quit before building its modules (another instance ran) has none to stop.
-pub fn on_run_event<R: Runtime>(handle: &AppHandle<R>, event: &RunEvent) {
+/// an app that quit before building its modules (another instance ran) has none to stop. Returns
+/// the installer of an update to run once the log is closed (Windows), if there is one.
+pub fn on_run_event<R: Runtime>(
+    handle: &AppHandle<R>,
+    event: &RunEvent,
+) -> Option<UpdateInstaller> {
     if matches!(event, RunEvent::Exit) {
         AppModules::of_this_app().shutdown(handle);
         if let Some(activity) = handle.try_state::<Activity>() {
@@ -45,11 +76,33 @@ pub fn on_run_event<R: Runtime>(handle: &AppHandle<R>, event: &RunEvent) {
             tauri::async_runtime::block_on(database.close());
         }
         tracing::info!("exiting");
-        // After everything is saved and stopped: the new process may start.
-        if let Some(relaunch) = handle.try_state::<Relaunch>() {
-            relaunch.start_if_requested();
+        // After everything is saved and stopped: the new process, or the update's installer, may
+        // start.
+        let relaunch = handle.try_state::<Relaunch>();
+        let installer = handle
+            .try_state::<AppUpdates>()
+            .and_then(|updates| updates.take_installer());
+        let restart = relaunch
+            .as_ref()
+            .is_some_and(|relaunch| relaunch.is_requested());
+        match AfterShutdown::of(installer, restart) {
+            AfterShutdown::Nothing => {}
+            AfterShutdown::Relaunch => {
+                if let Some(relaunch) = relaunch {
+                    relaunch.start_if_requested();
+                }
+            }
+            AfterShutdown::Install { installer, restart } => {
+                tracing::info!(
+                    version = installer.version(),
+                    restart,
+                    "the update's installer runs next"
+                );
+                return Some(installer.restarting(restart));
+            }
         }
     }
+    None
 }
 
 /// Installs the SIGTERM/SIGINT/SIGHUP handlers now and calls `request_exit` with the name of

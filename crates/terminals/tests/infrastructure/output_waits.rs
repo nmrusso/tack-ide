@@ -184,10 +184,6 @@ fn a_process_that_exits_while_its_output_waits_leaves_all_of_it_before_its_exit(
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn killing_a_terminal_that_waits_ends_it_and_its_reader() {
     let output = FlowedOutput::new();
     let mut shell = Shell::spawn_into(output.clone());
@@ -207,10 +203,6 @@ fn killing_a_terminal_that_waits_ends_it_and_its_reader() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn quitting_the_app_ends_the_terminals_that_wait() {
     let output = FlowedOutput::new();
     let mut shell = Shell::spawn_into(output.clone());

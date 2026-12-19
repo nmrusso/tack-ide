@@ -1,5 +1,5 @@
-//! In-app updates: on only for an AppImage or a macOS `.app` of a build that carries the updater
-//! key and endpoint; off, the commands answer without touching the network. The download progress
+//! In-app updates: on only for an AppImage, a macOS `.app` or an app the Windows installer
+//! installed, of a build that carries the updater key and endpoint; off, the commands answer without touching the network. The download progress
 //! is throttled. The release's manifest (`scripts/updater-manifest.sh`) names an update for every
 //! platform the updater asks for.
 
@@ -22,6 +22,7 @@ use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{
     INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets,
 };
+use tauri::utils::config::BundleType;
 use tauri::webview::InvokeRequest;
 use tauri::{WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_updater::RemoteRelease;
@@ -108,6 +109,40 @@ fn a_mac_app_bundle_is_an_installation_the_app_updates() {
             ))
         ),
         Installation::MacApp
+    );
+}
+
+#[test]
+fn an_app_the_windows_installer_installed_is_an_installation_the_app_updates() {
+    // The bundler writes the bundle into the executable it puts in the NSIS installer.
+    assert_eq!(
+        Installation::of_windows_bundle(Some(BundleType::Nsis)),
+        Installation::WindowsInstaller
+    );
+    assert!(Installation::WindowsInstaller.updates_in_app());
+}
+
+#[test]
+fn a_windows_executable_the_installer_did_not_install_is_not() {
+    // A development build carries no bundle; no `.msi` is released.
+    for bundle in [None, Some(BundleType::Msi)] {
+        assert_eq!(
+            Installation::of_windows_bundle(bundle.clone()),
+            Installation::Unmanaged,
+            "{bundle:?}"
+        );
+    }
+}
+
+#[test]
+fn a_windows_install_of_a_build_with_settings_has_the_updater_on() {
+    assert_eq!(
+        UpdaterSettings::for_this_run(built(), Installation::WindowsInstaller),
+        built()
+    );
+    assert_eq!(
+        UpdaterSettings::for_this_run(None, Installation::WindowsInstaller),
+        None
     );
 }
 
@@ -208,7 +243,7 @@ fn invoke(window: &WebviewWindow<MockRuntime>, cmd: &str, body: Value) -> Result
             cmd: cmd.into(),
             callback: CallbackFn(0),
             error: CallbackFn(1),
-            url: "tauri://localhost".parse().expect("valid url"),
+            url: crate::APP_URL.parse().expect("valid url"),
             body: InvokeBody::Json(body),
             headers: tauri::http::HeaderMap::default(),
             invoke_key: INVOKE_KEY.to_owned(),
@@ -218,10 +253,6 @@ fn invoke(window: &WebviewWindow<MockRuntime>, cmd: &str, body: Value) -> Result
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn with_updates_off_a_check_finds_nothing() {
     let window = app_window();
 
@@ -231,10 +262,6 @@ fn with_updates_off_a_check_finds_nothing() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn with_updates_off_install_is_rejected_as_disabled() {
     let window = app_window();
 
@@ -353,6 +380,10 @@ fn release_manifest(version: &str) -> Value {
         &format!("tack-ide_{version}_universal.app.tar.gz.sig"),
         "app signature",
     );
+    signatures.write(
+        &format!("tack-ide_{version}_x64-setup.exe.sig"),
+        "setup signature",
+    );
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/updater-manifest.sh");
     let output = Command::new("sh")
         .arg(script)
@@ -421,6 +452,24 @@ fn the_release_manifest_offers_linux_the_appimage() {
     not(unix),
     ignore = "Windows port T5: Unix paths in the test or in what it checks"
 )]
+fn the_release_manifest_offers_windows_the_installer() {
+    let manifest = release_manifest("1.2.0");
+    let setup = (
+        "https://releases.example.org/v1.2.0/tack-ide_1.2.0_x64-setup.exe".to_owned(),
+        "setup signature".to_owned(),
+    );
+
+    // An app installed by the NSIS installer asks for `windows-x86_64-nsis` first.
+    for target in ["windows-x86_64-nsis", "windows-x86_64"] {
+        assert_eq!(update_for(&manifest, target), setup, "{target}");
+    }
+}
+
+#[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_release_manifest_names_the_version_notes_and_date() {
     let manifest = release_manifest("1.2.0");
 
@@ -439,6 +488,8 @@ fn the_release_manifest_names_the_version_notes_and_date() {
             "darwin-x86_64-app",
             "linux-x86_64",
             "linux-x86_64-appimage",
+            "windows-x86_64",
+            "windows-x86_64-nsis",
         ]
     );
 }

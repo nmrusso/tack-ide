@@ -1,13 +1,11 @@
 use std::collections::HashMap;
-use std::io::{self, Write};
-use std::net::Shutdown;
-use std::os::unix::net::UnixStream;
+use std::io;
 use std::sync::Mutex;
-use std::time::Duration;
 
 use shared::MutexExt;
 
 use crate::domain::types::hook_request_id::HookRequestId;
+use crate::infrastructure::services::hook_connection::HookConnection;
 
 /// Why a hook is not kept waiting (it falls back to the CLI's prompt).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -24,19 +22,16 @@ pub(crate) enum NotRegistered {
 #[derive(Default)]
 pub(crate) struct HookReplyRegistry {
     /// Every update is a single call, so the map stays consistent even after a panic.
-    waiting: Mutex<HashMap<HookRequestId, UnixStream>>,
+    waiting: Mutex<HashMap<HookRequestId, HookConnection>>,
 }
 
 impl HookReplyRegistry {
-    /// How long writing a reply may take (the hook reads it at once).
-    const WRITE_BUDGET: Duration = Duration::from_secs(1);
-
     /// Keeps `stream` until `request` is answered or closed. Refused (and the stream is not kept)
     /// when that id already waits, whatever session each one named, or `max` hooks do.
     pub(crate) fn register(
         &self,
         request: HookRequestId,
-        stream: UnixStream,
+        stream: HookConnection,
         max: usize,
     ) -> Result<(), NotRegistered> {
         let mut waiting = self.waiting.lock_unpoisoned();
@@ -50,33 +45,21 @@ impl HookReplyRegistry {
         Ok(())
     }
 
-    pub(crate) fn take(&self, request: &HookRequestId) -> Option<UnixStream> {
+    pub(crate) fn take(&self, request: &HookRequestId) -> Option<HookConnection> {
         self.waiting.lock_unpoisoned().remove(request)
     }
 
-    /// Ends every waiting connection without a reply (the hooks fall back to the CLI's prompt).
+    /// Ends every waiting connection without a decision (the hooks fall back to the CLI's prompt).
     pub(crate) fn close_all(&self) {
-        let waiting: Vec<UnixStream> = self
-            .waiting
-            .lock_unpoisoned()
-            .drain()
-            .map(|(_, stream)| stream)
-            .collect();
-        for stream in waiting {
-            stream.shutdown(Shutdown::Both).ok();
+        let waiting: Vec<(HookRequestId, HookConnection)> =
+            self.waiting.lock_unpoisoned().drain().collect();
+        for (request, stream) in waiting {
+            stream.release(&request);
         }
     }
 
     /// Writes one frame (`u32` big-endian length + `body`) and closes the connection.
-    pub(crate) fn reply(mut stream: UnixStream, body: &[u8]) -> io::Result<()> {
-        let length = u32::try_from(body.len())
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "reply too long"))?;
-        stream.set_write_timeout(Some(Self::WRITE_BUDGET))?;
-        let written = stream
-            .write_all(&length.to_be_bytes())
-            .and_then(|()| stream.write_all(body))
-            .and_then(|()| stream.flush());
-        stream.shutdown(Shutdown::Both).ok();
-        written
+    pub(crate) fn reply(stream: HookConnection, body: &[u8]) -> io::Result<()> {
+        stream.reply(body)
     }
 }

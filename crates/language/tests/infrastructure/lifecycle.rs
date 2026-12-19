@@ -69,10 +69,6 @@ fn a_server_with_an_open_document_is_not_stopped_by_the_job() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn stopping_all_kills_a_server_that_ignores_exit_and_its_helpers() {
     let bridge = Bridge::new(&["--stubborn"]);
     let (id, client) = bridge.start();
@@ -104,10 +100,6 @@ fn stopping_all_kills_a_server_that_ignores_exit_and_its_helpers() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn a_server_that_exits_by_itself_takes_its_helpers_with_it() {
     let bridge = Bridge::new(&[]);
     let (id, client) = bridge.start();
@@ -122,10 +114,6 @@ fn a_server_that_exits_by_itself_takes_its_helpers_with_it() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn stopping_kills_a_server_that_ignores_exit_and_its_helpers() {
     let bridge = Bridge::new(&["--stubborn"]);
     let (id, client) = bridge.start();
@@ -149,10 +137,6 @@ fn stopping_kills_a_server_that_ignores_exit_and_its_helpers() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn stopping_all_kills_a_server_still_inside_its_stop_grace() {
     let bridge = Bridge::new(&["--stubborn"]);
     let (id, client) = bridge.start();

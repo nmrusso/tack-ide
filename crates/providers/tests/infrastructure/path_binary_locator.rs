@@ -92,10 +92,6 @@ fn the_first_match_on_path_wins() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn a_hanging_version_times_out_as_unresponsive_and_its_processes_are_killed() {
     let bin = BinDir::new();
     let claude = bin.install("claude", "hangs");

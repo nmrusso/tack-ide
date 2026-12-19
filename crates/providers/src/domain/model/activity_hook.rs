@@ -12,6 +12,29 @@ use crate::domain::types::provider_kind::ProviderKind;
 pub struct ActivityHook {
     program: PathBuf,
     socket: PathBuf,
+    run: HookRun,
+}
+
+/// How Claude runs a hook's command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HookRun {
+    /// Through a shell, one command line (`command`): `sh` on Unix.
+    Shell,
+    /// Without a shell: `command` names the program and `args` its arguments (Claude Code
+    /// 2.1.139 and later). Windows' default: there a shell command runs in Git Bash, or in
+    /// PowerShell when Git Bash is missing, and no one quoting suits both.
+    Exec,
+}
+
+impl HookRun {
+    /// This platform's: `Exec` on Windows, `Shell` elsewhere.
+    pub const fn native() -> Self {
+        if cfg!(windows) {
+            Self::Exec
+        } else {
+            Self::Shell
+        }
+    }
 }
 
 impl ActivityHook {
@@ -29,7 +52,22 @@ impl ActivityHook {
                 return Err(ProviderError::InvalidHookPath(path.display().to_string()));
             }
         }
-        Ok(Self { program, socket })
+        Ok(Self {
+            program,
+            socket,
+            run: HookRun::native(),
+        })
+    }
+
+    /// The same hook, run by Claude as `run` says rather than as this platform's default.
+    #[must_use]
+    pub fn run_as(self, run: HookRun) -> Self {
+        Self { run, ..self }
+    }
+
+    /// How Claude runs it.
+    pub fn run(&self) -> HookRun {
+        self.run
     }
 
     pub fn program(&self) -> &Path {
@@ -40,8 +78,9 @@ impl ActivityHook {
         &self.socket
     }
 
-    /// The shell command a hook runs: the program, single-quoted so any path survives the
-    /// shell, followed by the provider (`'/opt/app/tack-hook' claude`).
+    /// The shell command a hook runs (`HookRun::Shell`): the program, single-quoted so any path
+    /// survives a POSIX shell (`sh`, Git Bash: backslashes stay as they are), followed by the
+    /// provider (`'/opt/app/tack-hook' claude`).
     pub fn command(&self, provider: ProviderKind) -> String {
         format!(
             "{} {}",
@@ -51,7 +90,7 @@ impl ActivityHook {
     }
 
     /// The program and its arguments, unquoted, for CLIs that run it without a shell (Codex's
-    /// `notify`): `["/opt/app/tack-hook", "codex"]`.
+    /// `notify`, Claude's `HookRun::Exec`): `["/opt/app/tack-hook", "codex"]`.
     pub fn argv(&self, provider: ProviderKind) -> [String; 2] {
         [
             self.program.to_string_lossy().into_owned(),
@@ -133,6 +172,26 @@ mod tests {
                 "TACK_HOOK_SOCKET".to_owned(),
                 "/run/user/1000/tack-ide/hooks.sock".to_owned()
             )
+        );
+    }
+
+    #[test]
+    fn backslashes_survive_single_quoting() {
+        assert_eq!(
+            single_quoted(r"C:\Program Files\Tack IDE\tack-hook.exe"),
+            r"'C:\Program Files\Tack IDE\tack-hook.exe'"
+        );
+    }
+
+    #[test]
+    fn claude_runs_it_without_a_shell_on_windows_only() {
+        assert_eq!(
+            HookRun::native(),
+            if cfg!(windows) {
+                HookRun::Exec
+            } else {
+                HookRun::Shell
+            }
         );
     }
 

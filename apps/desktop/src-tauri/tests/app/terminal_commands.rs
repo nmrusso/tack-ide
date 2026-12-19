@@ -19,14 +19,15 @@ use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use terminals::wiring::TerminalHandlers;
 
 /// Terminals as the app builds them (`TerminalHandlers::new`), in this process's environment,
-/// plain terminals running `/bin/sh` (the shell chosen in Settings → General).
+/// plain terminals running `/bin/sh` (PowerShell on Windows), the shell chosen in Settings →
+/// General.
 pub fn terminal_handlers() -> TerminalHandlers {
     let settings = settings::wiring::SettingsHandlers::in_memory();
     settings
         .update_settings
         .handle(settings::UpdateSettingsCommand {
             general: Some(settings::GeneralSettingsPatch {
-                shell: Some("/bin/sh".to_owned()),
+                shell: Some(SHELL.to_owned()),
                 ..settings::GeneralSettingsPatch::default()
             }),
             ..settings::UpdateSettingsCommand::default()
@@ -39,6 +40,13 @@ pub fn terminal_handlers() -> TerminalHandlers {
         &settings,
     )
 }
+
+/// The shell the terminals run.
+const SHELL: &str = if cfg!(windows) {
+    "powershell.exe"
+} else {
+    "/bin/sh"
+};
 
 fn app_window() -> WebviewWindow<MockRuntime> {
     let handlers = specta_builder::<MockRuntime>();
@@ -60,7 +68,7 @@ fn invoke(window: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Re
             cmd: command.into(),
             callback: CallbackFn(0),
             error: CallbackFn(1),
-            url: "tauri://localhost".parse().expect("valid url"),
+            url: crate::APP_URL.parse().expect("valid url"),
             body: InvokeBody::Json(args),
             headers: tauri::http::HeaderMap::default(),
             invoke_key: INVOKE_KEY.to_owned(),
@@ -70,10 +78,6 @@ fn invoke(window: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Re
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn spawns_a_shell_with_an_output_channel_and_kills_it() {
     let window = app_window();
     let cwd = std::env::temp_dir().canonicalize().expect("temp dir");
@@ -118,10 +122,6 @@ fn spawns_a_shell_with_an_output_channel_and_kills_it() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn an_unknown_terminal_is_rejected_as_not_found() {
     let window = app_window();
 
@@ -136,10 +136,6 @@ fn an_unknown_terminal_is_rejected_as_not_found() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn an_invalid_size_is_rejected_as_invalid_input() {
     let window = app_window();
 

@@ -39,9 +39,10 @@
 //! - `activity`: the hook pipeline — listener on the app's socket, the activity bus and the
 //!   `tack-hook` program Claude sessions report through, and the decisions the inbox sends to
 //!   the hooks that wait for one; stopped on exit.
-//! - `updater`: in-app updates — AppImage and macOS `.app` builds that carry the updater key and
-//!   endpoint only; checked on startup (`update-available`), installed when the user confirms
-//!   (`install_update`), applied on the next start.
+//! - `updater`: in-app updates — AppImage, macOS `.app` and Windows installer builds that carry
+//!   the updater key and endpoint only; checked on startup (`update-available`), installed when
+//!   the user confirms (`install_update`; on Windows the installer runs on exit), applied on the
+//!   next start.
 //! - `relaunch`: `restart_app` restarts after the shutdown; a relaunched process waits for the
 //!   old one to be gone before the single-instance check.
 //! - `app_module` / `app_modules` / `module_lifecycles`: every module's lifecycle (start,
@@ -115,12 +116,13 @@ use crate::login_shell_environment::LoginShellEnvironment;
 use crate::open_work_roots::OpenWorkRoots;
 use crate::preview_host::ChildWebviewPreviewHost;
 use crate::relaunch::Relaunch;
-use crate::updater::{AppUpdates, UpdaterSettings};
+use crate::updater::{AppUpdates, UpdateInstaller, UpdaterSettings};
 
 /// Builds and runs the desktop app until it exits; returns the process exit code.
 ///
 /// Every way out returns here (no `process::exit`), so the log guard drops last and the final
-/// lines, the failure's included, are on disk before the process exits.
+/// lines, the failure's included, are on disk before the process exits. The one exception comes
+/// after it: on Windows an update's installer, which ends the process once it started.
 pub fn run() -> ExitCode {
     // First, before the log file, the instance lock, the database and the webview open them: the
     // old build's folders move to the new names (once).
@@ -150,8 +152,16 @@ pub fn run() -> ExitCode {
     let exit = AppExit::default();
     let code = exit.code(run_app(&exit, legacy.into_error()));
     tracing::info!(?code, "exiting");
+    let installer = exit.take_installer();
     drop(log_guard);
-    code
+    match installer.map(UpdateInstaller::run) {
+        // On Windows the process has ended once the installer started.
+        Some(Err(error)) => {
+            eprintln!("tack-ide: the update's installer did not start: {error}");
+            ExitCode::FAILURE
+        }
+        Some(Ok(())) | None => code,
+    }
 }
 
 /// The app's data folder (`~/.local/share/tack-ide`) and its files, made private to the user.
@@ -184,7 +194,8 @@ fn run_app(exit: &AppExit, legacy: Option<LegacyDataError>) -> Result<i32, tauri
     #[cfg(debug_assertions)]
     export_bindings(&commands);
     let invoke_handler = commands.invoke_handler();
-    // In-app updates: AppImage and macOS `.app` builds that carry the updater key and endpoint.
+    // In-app updates: AppImage, macOS `.app` and Windows installer builds that carry the updater
+    // key and endpoint.
     let update_settings = UpdaterSettings::of_this_run();
     let mut context = tauri::generate_context!();
     if legacy.is_some() {
@@ -245,7 +256,12 @@ fn run_app(exit: &AppExit, legacy: Option<LegacyDataError>) -> Result<i32, tauri
         })
         .build(context)?;
 
-    Ok(app.run_return(|handle, event| shutdown::on_run_event(handle, &event)))
+    let exit = exit.clone();
+    Ok(app.run_return(move |handle, event| {
+        if let Some(installer) = shutdown::on_run_event(handle, &event) {
+            exit.install_after_run(installer);
+        }
+    }))
 }
 
 /// The app's setup: the instance lock (the backstop of the single-instance plugin, before the

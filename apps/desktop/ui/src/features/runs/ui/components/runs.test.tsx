@@ -902,7 +902,7 @@ describe("the preview pane", () => {
   it("a webview that takes no snapshots (macOS) turns Capture off and says why; marking stays", async () => {
     fakePreviewHost().capturing = false;
     const { user } = await withPreview();
-    const unavailable = "Capturing the page is not available on macOS yet";
+    const unavailable = "Capturing the page is not available on this system yet";
 
     const region = within(main()).getByRole("button", { name: "Capture a region" });
     expect(region).toBeDisabled();

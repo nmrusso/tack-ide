@@ -7,24 +7,23 @@
 //! The whole frame must arrive within `budget`, so a client that stalls cannot hold the
 //! listener.
 
-#[cfg(unix)]
-use std::io::{self, ErrorKind, Read};
+use std::io::{self, ErrorKind};
 #[cfg(unix)]
 use std::os::unix::net::UnixStream;
-#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 #[cfg(unix)]
 use nix::errno::Errno;
 
+use crate::infrastructure::services::hook_connection::HookConnection;
+
 /// Largest envelope accepted (`tack-hook` drops a tool's output to stay under it).
 pub(crate) const MAX_FRAME_BYTES: usize = 8 * 1024 * 1024;
 
-#[cfg(unix)]
-pub(crate) fn read(stream: &mut UnixStream, budget: Duration) -> io::Result<Vec<u8>> {
+pub(crate) fn read(connection: &mut HookConnection, budget: Duration) -> io::Result<Vec<u8>> {
     let deadline = Instant::now() + budget;
     let mut length = [0_u8; 4];
-    read_exact_until(stream, &mut length, deadline)?;
+    read_exact_until(connection, &mut length, deadline)?;
     let length = usize::try_from(u32::from_be_bytes(length)).unwrap_or(usize::MAX);
     if length == 0 || length > MAX_FRAME_BYTES {
         return Err(io::Error::new(
@@ -33,13 +32,12 @@ pub(crate) fn read(stream: &mut UnixStream, budget: Duration) -> io::Result<Vec<
         ));
     }
     let mut body = vec![0_u8; length];
-    read_exact_until(stream, &mut body, deadline)?;
+    read_exact_until(connection, &mut body, deadline)?;
     Ok(body)
 }
 
-#[cfg(unix)]
 fn read_exact_until(
-    stream: &mut UnixStream,
+    connection: &mut HookConnection,
     buffer: &mut [u8],
     deadline: Instant,
 ) -> io::Result<()> {
@@ -52,8 +50,7 @@ fn read_exact_until(
                 "frame not received in time",
             ));
         }
-        set_read_timeout(stream, Some(left))?;
-        match stream.read(&mut buffer[filled..]) {
+        match connection.read_within(&mut buffer[filled..], left) {
             Ok(0) => return Err(io::Error::from(ErrorKind::UnexpectedEof)),
             Ok(read) => filled += read,
             Err(error) if error.kind() == ErrorKind::Interrupted => {}

@@ -84,7 +84,7 @@ fn invoke(window: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Va
             cmd: command.into(),
             callback: CallbackFn(0),
             error: CallbackFn(1),
-            url: "tauri://localhost".parse().expect("valid url"),
+            url: crate::APP_URL.parse().expect("valid url"),
             body: InvokeBody::Json(args),
             headers: tauri::http::HeaderMap::default(),
             invoke_key: INVOKE_KEY.to_owned(),
@@ -203,10 +203,6 @@ fn a_folders_server_waits_for_its_project_to_be_trusted_and_stops_when_it_no_lon
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn opening_an_untrusted_project_inside_a_trusted_one_stops_the_server_running_there() {
     let scratch = scratch_dir();
     let app = scratch.folder("app");

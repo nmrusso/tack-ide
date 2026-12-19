@@ -1,6 +1,6 @@
 [package]
 name = "resources"
-description = "Resources module: the CPU and memory each session, terminal and the app itself use (their process trees, read from /proc on Linux and libproc on macOS), sampled only while someone watches."
+description = "Resources module: the CPU and memory each session, terminal and the app itself use (their process trees, read from /proc on Linux, libproc on macOS and sysinfo on Windows), sampled only while someone watches."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -29,6 +29,11 @@ nix = { workspace = true, features = ["feature", "process"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 # The process table on macOS (`LibprocProcessStats`): `/proc` is Linux only.
 libproc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# The process table on Windows (`SysinfoProcessStats`): Toolhelp's snapshot and each process's
+# times and memory counters, through a safe API (the process kernel's crate).
+sysinfo.workspace = true
 
 [features]
 # Test seams for this module's tests: `ProcessStats` on a `/proc` fixture

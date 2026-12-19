@@ -158,10 +158,6 @@ fn a_failed_turn_and_a_missing_login_say_what_to_do() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn cancelling_kills_codex_and_what_it_started() {
     let fake = FakeRun::new();
     let run = fake.run("x", MINUTE);

@@ -15,29 +15,94 @@
 //! though, and those come after the request and before the page replaces the previous one: there
 //! the app refuses the URL again, unparseable ones included (`native::refuse_responses`). What
 //! remains is that such a URL is requested once; its page is never shown.
+//!
+//! That second step is WebKitGTK's (Linux). WKWebView (macOS) and WebView2 (Windows) give their
+//! response decisions only through calls Rust cannot make without `unsafe`, which the workspace
+//! forbids: there only the navigation hooks guard (WebView2's `NavigationStarting`, which fires for
+//! each redirect too), so a URL Rust cannot parse may be shown.
 
 use tauri::plugin::TauriPlugin;
 use tauri::{Config, Runtime, Url, Webview};
 
+use crate::preview_host::MAIN;
 use crate::webview_authority::is_app_webview;
+
+/// Where the webview serves the bundled UI (Tauri's `tauri` protocol), which depends on the
+/// platform's webview: WebKit (Linux, macOS) takes a custom scheme, `tauri://localhost`; WebView2
+/// (Windows) does not, and Tauri serves it from `http://tauri.localhost` there, or
+/// `https://tauri.localhost` for a webview that sets `useHttpsScheme`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BundleOrigin {
+    /// `tauri://localhost`.
+    CustomScheme,
+    /// `http://tauri.localhost`.
+    Http,
+    /// `https://tauri.localhost`.
+    Https,
+}
+
+impl BundleOrigin {
+    /// This platform's, for a webview with `useHttpsScheme` set or not (it only matters on
+    /// Windows). The same rule as Tauri's own (`tauri::protocol::origin`, which it does not export).
+    pub const fn of_this_platform(use_https_scheme: bool) -> Self {
+        if !cfg!(windows) {
+            Self::CustomScheme
+        } else if use_https_scheme {
+            Self::Https
+        } else {
+            Self::Http
+        }
+    }
+
+    /// The origin as a URL, without a path.
+    pub const fn url(self) -> &'static str {
+        match self {
+            Self::CustomScheme => "tauri://localhost",
+            Self::Http => "http://tauri.localhost",
+            Self::Https => "https://tauri.localhost",
+        }
+    }
+
+    /// Whether `url` is on this origin: its scheme and host, and no port but the scheme's own.
+    fn serves(self, url: &Url) -> bool {
+        let (scheme, host) = match self {
+            Self::CustomScheme => ("tauri", "localhost"),
+            Self::Http => ("http", "tauri.localhost"),
+            Self::Https => ("https", "tauri.localhost"),
+        };
+        url.scheme() == scheme && url.host_str() == Some(host) && url.port().is_none()
+    }
+}
 
 /// The origins the app's own UI is served from.
 #[derive(Debug, Clone)]
 pub struct AppOrigins {
+    bundle: BundleOrigin,
     dev_server: Option<Url>,
 }
 
 impl AppOrigins {
-    /// The bundled UI's origin (`tauri://localhost`) and, in a development build, the dev
-    /// server's.
-    pub fn new(dev_server: Option<Url>) -> Self {
-        Self { dev_server }
+    /// The bundled UI's origin and, in a development build, the dev server's.
+    pub fn new(bundle: BundleOrigin, dev_server: Option<Url>) -> Self {
+        Self { bundle, dev_server }
     }
 
-    /// Those of this build: only one that loads its UI from the dev server (Tauri's own test,
-    /// so it never disagrees with the URL Tauri opens) may go there.
+    /// Those of this build: the bundle's origin on this platform, for the scheme the main window
+    /// is configured with (the diff's window, which the UI makes, uses the default, `http`: the
+    /// bundle's configuration test keeps the main window on it too); only a build that loads its
+    /// UI from the dev server (Tauri's own test, so it never disagrees with the URL Tauri opens)
+    /// may go there.
     pub fn of_this_build(config: &Config) -> Self {
-        Self::new(config.build.dev_url.clone().filter(|_| tauri::is_dev()))
+        let use_https_scheme = config
+            .app
+            .windows
+            .iter()
+            .find(|window| window.label == MAIN)
+            .is_some_and(|window| window.use_https_scheme);
+        Self::new(
+            BundleOrigin::of_this_platform(use_https_scheme),
+            config.build.dev_url.clone().filter(|_| tauri::is_dev()),
+        )
     }
 
     /// Whether `url` is a page of the app's own. A URL that cannot be parsed is not.
@@ -45,7 +110,7 @@ impl AppOrigins {
         let Ok(url) = url.parse::<Url>() else {
             return false;
         };
-        (url.scheme() == "tauri" && url.host_str() == Some("localhost") && url.port().is_none())
+        self.bundle.serves(&url)
             || self
                 .dev_server
                 .as_ref()

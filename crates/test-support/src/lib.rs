@@ -2,8 +2,9 @@
 //! dependency): the fake program tests start instead of real CLIs (`fake_program`, built from
 //! `fakes/` for every platform), scratch directories, waiting without fixed sleeps, git isolated from the user's
 //! config, migrated temporary databases, event subscriptions, clocks, trusted folders, process
-//! liveness, inotify watches (Linux), captured logs and Unix file semantics that compile everywhere
-//! (`unix`).
+//! liveness, inotify watches (Linux), captured logs, Unix file semantics that compile everywhere
+//! (`unix`) and the app's hook transport (`HookStream`, `FakeHookApp`: a Unix socket, a named pipe on
+//! Windows).
 //!
 //! Not a layered module: `crates/arch-tests` classifies it as test support and does not scan it.
 //! Helpers fail loudly (panic) on broken setup, as test code does.
@@ -22,6 +23,7 @@ mod database;
 mod events;
 mod fake_program;
 mod git;
+mod hook_transport;
 mod inotify;
 mod logs;
 mod process;
@@ -38,6 +40,7 @@ pub use fake_program::{
     fake_program, fake_program_playing, program_file_name, search_path_with, system_search_path,
 };
 pub use git::{git, isolated_git};
+pub use hook_transport::{FakeHookApp, HookStream, hook_socket_dir, hook_socket_in};
 pub use inotify::{inotify_watches_in, inotify_watches_on};
 pub use logs::logged;
 pub use process::{kill_process, process_exists, process_is_gone};

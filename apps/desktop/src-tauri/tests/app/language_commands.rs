@@ -95,7 +95,7 @@ fn invoke(window: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Re
             cmd: command.into(),
             callback: CallbackFn(0),
             error: CallbackFn(1),
-            url: "tauri://localhost".parse().expect("valid url"),
+            url: crate::APP_URL.parse().expect("valid url"),
             body: InvokeBody::Json(args),
             headers: tauri::http::HeaderMap::default(),
             invoke_key: INVOKE_KEY.to_owned(),
@@ -123,7 +123,7 @@ fn open(window: &WebviewWindow<MockRuntime>, language: &str) -> Value {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+    ignore = "Windows port T5: the trusted folder is not recognized through `\\\\?\\` paths"
 )]
 fn opens_connects_sends_closes_and_stops_a_server() {
     let window = app_window();
@@ -167,7 +167,7 @@ fn opens_connects_sends_closes_and_stops_a_server() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
+    ignore = "Windows port T5: the trusted folder is not recognized through `\\\\?\\` paths"
 )]
 fn a_missing_server_is_reported_with_its_install_command() {
     let window = app_window();
@@ -186,10 +186,6 @@ fn a_missing_server_is_reported_with_its_install_command() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn an_untrusted_folder_is_reported_and_starts_nothing() {
     let window = app_window_trusting(Arc::new(FakeTrustedRoots::default()));
 
@@ -204,10 +200,6 @@ fn an_untrusted_folder_is_reported_and_starts_nothing() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn errors_reach_the_ui_typed() {
     let window = app_window();
 

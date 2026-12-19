@@ -51,6 +51,8 @@ use crate::domain::model::watched_roots::WatchedRoots;
 pub use crate::domain::types::watch_limits::WatchLimits;
 #[cfg(not(any(test, feature = "test-support")))]
 use crate::domain::types::watch_limits::WatchLimits;
+#[cfg(windows)]
+use crate::infrastructure::services::explorer_system_revealer::ExplorerSystemRevealer;
 #[cfg(any(test, feature = "test-support"))]
 pub use crate::infrastructure::services::file_ownership::FileOwnership;
 #[cfg(any(target_os = "macos", test, feature = "test-support"))]
@@ -68,7 +70,7 @@ pub use crate::infrastructure::services::save_strategy::SaveStrategy;
 use crate::infrastructure::services::std_file_operations::StdFileOperations;
 #[cfg(any(test, feature = "test-support"))]
 use crate::infrastructure::services::step_hook::StepHook;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 use crate::infrastructure::services::xdg_system_revealer::XdgSystemRevealer;
 use crate::presentation::gateways::files_changed_event::FilesChangedEvent;
 use crate::presentation::gateways::files_changed_gateway;
@@ -243,11 +245,14 @@ impl FileHandlers {
     }
 }
 
-/// The desktop's file manager: Finder (`open -R`) on macOS, the freedesktop one elsewhere.
+/// The desktop's file manager: Finder (`open -R`) on macOS, File Explorer
+/// (`explorer.exe /select,"<path>"`) on Windows, the freedesktop one elsewhere.
 fn system_revealer() -> Arc<dyn SystemRevealer> {
     #[cfg(target_os = "macos")]
     let revealer = FinderSystemRevealer::new();
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    let revealer = ExplorerSystemRevealer::new();
+    #[cfg(not(any(target_os = "macos", windows)))]
     let revealer = XdgSystemRevealer;
     Arc::new(revealer)
 }
@@ -257,6 +262,13 @@ fn system_revealer() -> Arc<dyn SystemRevealer> {
 #[cfg(any(test, feature = "test-support"))]
 pub fn finder_system_revealer(open: PathBuf) -> Arc<dyn SystemRevealer> {
     Arc::new(FinderSystemRevealer::with_program(open))
+}
+
+/// The Windows `SystemRevealer` (`explorer.exe /select,"<path>"`) with `explorer` as its program
+/// (tests pass a script that records its command line: Explorer never opens).
+#[cfg(all(windows, any(test, feature = "test-support")))]
+pub fn explorer_system_revealer(explorer: PathBuf) -> Arc<dyn SystemRevealer> {
+    Arc::new(ExplorerSystemRevealer::with_program(explorer))
 }
 
 /// The production `FileSystem` (the local disk, ignore rules from the `ignore` crate, the

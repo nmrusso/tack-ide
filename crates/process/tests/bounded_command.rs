@@ -88,10 +88,6 @@ fn a_finished_command_reports_its_output_and_exit_status() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn a_command_past_its_deadline_is_killed_with_its_grandchild() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("sleep.pid");
@@ -116,10 +112,6 @@ fn a_command_past_its_deadline_is_killed_with_its_grandchild() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn a_helper_that_keeps_the_output_open_after_the_command_exited_is_bounded_and_killed() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("helper.pid");
@@ -138,10 +130,6 @@ fn a_helper_that_keeps_the_output_open_after_the_command_exited_is_bounded_and_k
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn output_complete_at_its_marker_does_not_wait_for_a_helper_holding_it_open() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("helper.pid");
@@ -171,10 +159,6 @@ fn output_complete_at_its_marker_does_not_wait_for_a_helper_holding_it_open() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn output_complete_at_its_marker_leaves_a_helper_that_let_the_output_go_running() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("helper.pid");
@@ -198,10 +182,6 @@ fn output_complete_at_its_marker_leaves_a_helper_that_let_the_output_go_running(
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn a_command_that_goes_on_after_its_marker_is_killed_not_waited_for() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("child.pid");
@@ -319,10 +299,6 @@ fn output_that_never_shows_its_marker_ends_when_it_closes() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn a_marker_split_across_reads_is_found() {
     let scratch = scratch_dir();
     // The helper starts after the marker and holds the output open.

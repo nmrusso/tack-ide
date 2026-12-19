@@ -935,7 +935,7 @@
   "runs.preview.back": "Atrás",
   "runs.preview.capture": "Capturar",
   "runs.preview.captureLabel": "Capturar una región",
-  "runs.preview.captureUnavailable": "Capturar la página todavía no está disponible en macOS",
+  "runs.preview.captureUnavailable": "Capturar la página todavía no está disponible en este sistema",
   "runs.preview.chooseRun": "Elegir qué ejecutar…",
   "runs.preview.element": "Elemento",
   "runs.preview.elementLabel": "Marcar un elemento",

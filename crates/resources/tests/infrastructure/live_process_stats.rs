@@ -1,11 +1,12 @@
-//! The live process table (`system_process_stats`: `/proc` on Linux, `libproc` on macOS), on
-//! this test process and a busy child of it.
+//! The live process table (`system_process_stats`: `/proc` on Linux, `libproc` on macOS,
+//! `sysinfo` on Windows), on this test process and a busy child of it.
 
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use resources::ProcessSnapshot;
 use resources::wiring::system_process_stats;
+#[cfg(unix)]
 use test_support::unix::own_cpu_secs;
 use test_support::{TIMEOUT, eventually_some};
 
@@ -15,13 +16,55 @@ fn cpu_secs(snapshot: &ProcessSnapshot, pid: u32) -> Option<f64> {
     Some(process.cpu_ticks as f64 / snapshot.ticks_per_second() as f64)
 }
 
+/// This process's CPU time so far, in seconds, as Windows counts it (PowerShell reads
+/// `GetProcessTimes` for it, apart from the adapter under test).
+#[cfg(windows)]
+fn own_cpu_secs() -> f64 {
+    let output = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command"])
+        .arg(format!(
+            "(Get-Process -Id {}).TotalProcessorTime.Ticks",
+            std::process::id()
+        ))
+        .stdin(Stdio::null())
+        .output()
+        .expect("powershell");
+    let ticks: u64 = String::from_utf8_lossy(&output.stdout)
+        .trim()
+        .parse()
+        .expect("100 ns ticks");
+    ticks as f64 / 10_000_000.0
+}
+
+/// A shell that runs `script`: `/bin/sh -c`, or `cmd.exe /c` on Windows.
+fn shell(script: &str) -> Command {
+    #[cfg(unix)]
+    {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", script]);
+        command
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+
+        let mut command = Command::new("cmd.exe");
+        command.raw_arg(format!("/d /c \"{script}\""));
+        command
+    }
+}
+
 /// A shell that keeps one core busy until it is killed.
 struct BusyChild(Child);
 
 impl BusyChild {
     fn start() -> Self {
-        let child = Command::new("/bin/sh")
-            .args(["-c", "while :; do :; done"])
+        let busy = if cfg!(windows) {
+            "for /l %i in (0,0,1) do rem"
+        } else {
+            "while :; do :; done"
+        };
+        let child = shell(busy)
             .stdin(Stdio::null())
             .spawn()
             .expect("busy child");
@@ -41,10 +84,6 @@ impl Drop for BusyChild {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: no resource monitor on Windows yet"
-)]
 fn the_live_table_shows_this_process_and_its_memory() {
     let stats = system_process_stats();
     let me = std::process::id();
@@ -69,10 +108,6 @@ fn the_live_table_shows_this_process_and_its_memory() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: no resource monitor on Windows yet"
-)]
 fn cpu_time_is_counted_as_the_kernel_counts_it() {
     let stats = system_process_stats();
     let me = std::process::id();
@@ -89,7 +124,8 @@ fn cpu_time_is_counted_as_the_kernel_counts_it() {
     let after = own_cpu_secs();
 
     let measured = cpu_secs(&snapshot, me).expect("this test process");
-    // Clock ticks on Linux are 10 ms.
+    // Clock ticks on Linux are 10 ms; Windows counts CPU time at its clock interrupt (15.6 ms)
+    // and the adapter in whole milliseconds.
     assert!(
         measured >= before - 0.02 && measured <= after + 0.02,
         "{measured} s measured, the kernel counted {before}–{after} s"
@@ -97,10 +133,6 @@ fn cpu_time_is_counted_as_the_kernel_counts_it() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: no resource monitor on Windows yet"
-)]
 fn a_busy_child_is_measured_in_its_parent_s_tree_and_session() {
     let stats = system_process_stats();
     let me = std::process::id();
@@ -130,16 +162,9 @@ fn a_busy_child_is_measured_in_its_parent_s_tree_and_session() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: no resource monitor on Windows yet"
-)]
 fn a_process_that_ended_is_not_in_the_table() {
     let stats = system_process_stats();
-    let mut child = Command::new("/bin/sh")
-        .args(["-c", "exit 0"])
-        .spawn()
-        .expect("child");
+    let mut child = shell("exit 0").spawn().expect("child");
     let pid = child.id();
     child.wait().expect("reaped");
 
@@ -150,10 +175,6 @@ fn a_process_that_ended_is_not_in_the_table() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: no resource monitor on Windows yet"
-)]
 fn a_zombie_is_left_out() {
     let stats = system_process_stats();
     let mut child = BusyChild::start();
@@ -162,7 +183,8 @@ fn a_zombie_is_left_out() {
         eventually_some(TIMEOUT, || stats.snapshot().ok()?.process(pid).map(|_| ())).is_some(),
         "the child is in the table"
     );
-    // Killed and not reaped yet: a zombie until `wait`.
+    // Killed and not reaped yet: a zombie until `wait` (on Windows, an ended process whose
+    // handle `child` still holds).
     child.0.kill().expect("killed");
 
     let left_out = eventually_some(TIMEOUT, || {

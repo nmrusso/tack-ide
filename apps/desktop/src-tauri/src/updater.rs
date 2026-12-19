@@ -1,13 +1,19 @@
-//! In-app updates (TECHNICAL.md §6.1, App updates): the AppImage and the macOS `.app`, signed
-//! releases, checked on startup, installed only after the user confirms, applied on the next start
-//! (open sessions come back through the normal restore flow).
+//! In-app updates (TECHNICAL.md §6.1, App updates): the AppImage, the macOS `.app` and the app the
+//! Windows installer installed, signed releases, checked on startup, installed only after the user
+//! confirms, applied on the next start (open sessions come back through the normal restore flow).
 //!
 //! The updater is off unless **both** hold:
 //! - the build carries the updater's public key and endpoint (`TACK_UPDATER_PUBKEY`,
 //!   `TACK_UPDATER_ENDPOINT`, read at compile time; CI sets them, a local build does not);
-//! - the app runs as an AppImage (`APPIMAGE` set by the AppImage runtime) or from a macOS `.app`
-//!   bundle, which the update replaces (`Installation`). A `.deb` updates through its package,
+//! - the app runs as an AppImage (`APPIMAGE` set by the AppImage runtime), from a macOS `.app`
+//!   bundle, which the update replaces, or as installed by the Windows (NSIS) installer, which
+//!   the next release's installer updates (`Installation`). A `.deb` updates through its package,
 //!   never in-app.
+//!
+//! On Windows the plugin's install runs the new installer and ends the process at once, without
+//! the app's shutdown. So there the verified download is kept (`UpdateInstaller`) and run once the
+//! app has shut down and closed its log (`AppExit::install_after_run`): the installer then runs in
+//! its passive mode and, when the user asked to restart, starts the new version.
 //!
 //! When it is on, `tauri-plugin-updater` is registered (configured here, not in
 //! `tauri.conf.json`); when it is off it is not, and `check_for_update` answers "no update"
@@ -18,6 +24,7 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
+use tauri::utils::config::BundleType;
 use tauri::{AppHandle, Url};
 use tauri_plugin_updater::{Update, Updater, UpdaterBuilder, UpdaterExt};
 use tauri_specta::Event;
@@ -96,6 +103,9 @@ pub enum Installation {
     /// A macOS application bundle (`<name>.app/Contents/MacOS/<executable>`): the update
     /// replaces the `.app` folder.
     MacApp,
+    /// The app as the Windows (NSIS) installer installed it: the update is the next release's
+    /// installer, run over it.
+    WindowsInstaller,
     /// Anything else (a `.deb`, a development build): updated by other means.
     Unmanaged,
 }
@@ -113,8 +123,23 @@ impl Installation {
         Self::Unmanaged
     }
 
-    /// This process's: `APPIMAGE` from its environment, and its executable on macOS only.
+    /// On Windows, from the bundle the running executable came in (`bundle`: what the bundler
+    /// wrote into it, `tauri::utils::platform::bundle_type`): only the NSIS installer's updates
+    /// in-app; a development build has none.
+    pub fn of_windows_bundle(bundle: Option<BundleType>) -> Self {
+        if bundle == Some(BundleType::Nsis) {
+            Self::WindowsInstaller
+        } else {
+            Self::Unmanaged
+        }
+    }
+
+    /// This process's: `APPIMAGE` from its environment, and its executable on macOS only; on
+    /// Windows, its bundle.
     pub fn of_this_process() -> Self {
+        if cfg!(windows) {
+            return Self::of_windows_bundle(tauri::utils::platform::bundle_type());
+        }
         let executable = if cfg!(target_os = "macos") {
             std::env::current_exe().ok()
         } else {
@@ -128,7 +153,7 @@ impl Installation {
 
     /// Whether the in-app updater can replace this installation.
     pub fn updates_in_app(self) -> bool {
-        matches!(self, Self::AppImage | Self::MacApp)
+        matches!(self, Self::AppImage | Self::MacApp | Self::WindowsInstaller)
     }
 }
 
@@ -324,11 +349,58 @@ impl<U: Clone> Drop for InstallInFlight<'_, U> {
     }
 }
 
-/// Tauri managed state: the updater of this run (absent when updates are off) and the release
-/// the last check found, which `install_update` installs.
+/// An update downloaded and verified, to run once the app has shut down (Windows): the release's
+/// installer, which replaces the installed app, then starts it again when asked.
+pub struct UpdateInstaller {
+    update: Update,
+    bytes: Vec<u8>,
+    restart: bool,
+}
+
+impl UpdateInstaller {
+    /// The version it installs.
+    pub fn version(&self) -> &str {
+        &self.update.version
+    }
+
+    /// The installer starts the new version once it is done (the user asked to restart).
+    #[must_use]
+    pub fn restarting(mut self, restart: bool) -> Self {
+        self.restart = restart;
+        self
+    }
+
+    pub fn restarts(&self) -> bool {
+        self.restart
+    }
+
+    /// Checks the signature again and runs the installer (passive, `/UPDATE`, and `/R` when it
+    /// restarts the app). On Windows the process ends here once the installer started.
+    pub fn run(self) -> Result<(), tauri_plugin_updater::Error> {
+        self.update
+            .restart_after_install(self.restart)
+            .install(&self.bytes)
+    }
+}
+
+impl std::fmt::Debug for UpdateInstaller {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("UpdateInstaller")
+            .field("version", &self.update.version)
+            .field("bytes", &self.bytes.len())
+            .field("restart", &self.restart)
+            .finish()
+    }
+}
+
+/// Tauri managed state: the updater of this run (absent when updates are off), the release
+/// the last check found, which `install_update` installs, and on Windows the installer it
+/// downloaded, which runs on exit.
 pub struct AppUpdates {
     updater: Option<Updater>,
     pending: PendingUpdate<Update>,
+    on_exit: Mutex<Option<UpdateInstaller>>,
 }
 
 impl AppUpdates {
@@ -337,6 +409,7 @@ impl AppUpdates {
         Self {
             updater: None,
             pending: PendingUpdate::default(),
+            on_exit: Mutex::new(None),
         }
     }
 
@@ -354,6 +427,7 @@ impl AppUpdates {
             Ok(updater) => Self {
                 updater: Some(updater),
                 pending: PendingUpdate::default(),
+                on_exit: Mutex::new(None),
             },
             Err(error) => {
                 tracing::warn!(%error, "updater not built: in-app updates are off");
@@ -380,8 +454,9 @@ impl AppUpdates {
     }
 
     /// Downloads the release found by the last check (checking again if there was none),
-    /// verifies its signature and replaces the AppImage or the `.app`; the new version runs on
-    /// the next start. Reports the download on `on_progress`. One at a time: `Busy` while another runs.
+    /// verifies its signature and replaces the AppImage or the `.app`, or on Windows keeps the
+    /// installer to run on exit (`take_installer`); the new version runs on the next start.
+    /// Reports the download on `on_progress`. One at a time: `Busy` while another runs.
     pub async fn install(
         &self,
         mut on_progress: impl FnMut(UpdateDownloadProgress),
@@ -409,10 +484,30 @@ impl AppUpdates {
                 || {},
             )
             .await?;
-        update.install(bytes)?;
-        tracing::info!(version = %update.version, "update installed: applies on the next start");
+        if cfg!(windows) {
+            // The plugin's install would run the installer and end the process now. The download
+            // was verified; the installer is verified again before it runs.
+            tracing::info!(version = %update.version, "update downloaded: its installer runs on exit");
+            *self.on_exit.lock().unwrap_or_else(PoisonError::into_inner) = Some(UpdateInstaller {
+                update,
+                bytes,
+                restart: false,
+            });
+        } else {
+            update.install(bytes)?;
+            tracing::info!(version = %update.version, "update installed: applies on the next start");
+        }
         installing.installed();
         Ok(())
+    }
+
+    /// The installer `install` downloaded on Windows, to run once the app has shut down. Taken
+    /// once.
+    pub fn take_installer(&self) -> Option<UpdateInstaller> {
+        self.on_exit
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
     }
 }
 
@@ -425,7 +520,8 @@ pub fn register_plugins(
 ) -> tauri::Builder<tauri::Wry> {
     let Some(settings) = settings else {
         tracing::info!(
-            "in-app updates are off (no updater key/endpoint, or not an AppImage or a macOS app)"
+            "in-app updates are off (no updater key/endpoint, or not an AppImage, a macOS app or \
+             the Windows installer's)"
         );
         return builder;
     };

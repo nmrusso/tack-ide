@@ -26,7 +26,7 @@ use std::path::PathBuf;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
-use crate::domain::model::activity_hook::ActivityHook;
+use crate::domain::model::activity_hook::{ActivityHook, HookRun};
 use crate::domain::model::launch_options::LaunchOptions;
 use crate::domain::types::claude_hook::ClaudeHook;
 use crate::domain::types::claude_permission_request::ClaudePermissionRequest;
@@ -207,23 +207,29 @@ fn ensure_absolute(cwd: &std::path::Path) -> Result<(), ProviderError> {
 /// `{"hooks": {"<Event>": [{"hooks": [{"type": "command", "command": …, "timeout": …}]}]}}`
 /// for every subscribed event. No `matcher`: every tool and notification matches; except
 /// `PermissionRequest`, which takes one (`*`, every tool) and waits for the app's decision
-/// (`DECISION_HOOK_TIMEOUT_SECS`).
+/// (`DECISION_HOOK_TIMEOUT_SECS`). `command` is a shell command line (`HookRun::Shell`), or the
+/// program alone with `"args": ["claude"]` (`HookRun::Exec`, no shell).
 fn claude_hook_settings(hook: &ActivityHook) -> String {
-    let command = hook.command(ProviderKind::Claude);
-    let handler = json!([{
-        "hooks": [{
+    let command = |timeout: u64| match hook.run() {
+        HookRun::Shell => json!({
             "type": "command",
-            "command": command,
-            "timeout": HOOK_TIMEOUT_SECS,
-        }]
-    }]);
+            "command": hook.command(ProviderKind::Claude),
+            "timeout": timeout,
+        }),
+        HookRun::Exec => {
+            let [program, provider] = hook.argv(ProviderKind::Claude);
+            json!({
+                "type": "command",
+                "command": program,
+                "args": [provider],
+                "timeout": timeout,
+            })
+        }
+    };
+    let handler = json!([{ "hooks": [command(HOOK_TIMEOUT_SECS)] }]);
     let decision_handler = json!([{
         "matcher": "*",
-        "hooks": [{
-            "type": "command",
-            "command": command,
-            "timeout": DECISION_HOOK_TIMEOUT_SECS,
-        }]
+        "hooks": [command(DECISION_HOOK_TIMEOUT_SECS)],
     }]);
     let hooks: Map<String, Value> = ClaudeHook::SUBSCRIBED_EVENTS
         .iter()

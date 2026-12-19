@@ -12,6 +12,7 @@ use shared::{MutexExt, ProcessEnvironment};
 use crate::application::ports::pty_exit_listener::PtyExitListener;
 use crate::application::ports::pty_host::PtyHost;
 use crate::application::ports::terminal_output::TerminalOutput;
+use crate::domain::model::startup_cursor_query::StartupCursorQuery;
 use crate::domain::model::terminal::{Terminal, TerminalId};
 use crate::domain::model::terminal_size::TerminalSize;
 use crate::domain::types::terminal_error::TerminalError;
@@ -32,14 +33,17 @@ type SessionSlot = Arc<Mutex<Option<ProcessSession>>>;
 /// - **reader**: reads the PTY into a fixed buffer and hands each chunk to the `TerminalOutput`
 ///   synchronously, so at most one buffer is in flight here; while the output waits for its
 ///   reader the PTY is not read and the child blocks on its writes (kernel PTY buffer = the
-///   bound);
+///   bound). On Windows it answers the pseudo console's first cursor query itself
+///   (`StartupCursorQuery`): the program runs only once it is answered;
 /// - **writer**: drains the input queue into the PTY, in order (a child that does not read
 ///   cannot block the caller);
 /// - **waiter**: waits for the shell to exit (without reaping it), ends whatever is left of its
 ///   session (background jobs), reaps it, tells the output (a reader that waits goes on), lets
 ///   the reader drain, drops the PTY and reports the exit. On macOS a shell's exit waits until
 ///   its output is read (its terminal is drained, then revoked): seen exiting, the reader goes
-///   on as when it has exited.
+///   on as when it has exited. On Windows the output reaches its end only once the pseudo
+///   console is closed (its host keeps the pipe open meanwhile), so the waiter closes it first,
+///   then lets the reader drain to that end, so the exit still comes after the last output.
 pub(crate) struct PortablePtyHost {
     default_shell: String,
     /// The environment every process starts from, instead of the app's own (`None`: the app's).
@@ -58,7 +62,12 @@ impl PortablePtyHost {
     /// Hang-up to forced kill.
     const GRACE: Duration = Duration::from_millis(500);
     /// How long the waiter lets the reader drain the last output after the session ended.
+    #[cfg(unix)]
     const DRAIN: Duration = Duration::from_millis(250);
+    /// On Windows the reader drains to the end the closed pseudo console gives, which comes once
+    /// its host painted the last frame and exited.
+    #[cfg(windows)]
+    const DRAIN: Duration = Duration::from_secs(2);
     const READ_BUFFER: usize = 16 * 1024;
     #[cfg(unix)]
     const FALLBACK_SHELL: &'static str = "/bin/sh";
@@ -211,8 +220,8 @@ impl PtyHost for PortablePtyHost {
             .map_err(|error| PtyError::Spawn(error.into()))?;
         // Only the child keeps the slave open: EOF on the master then means it is gone.
         drop(pair.slave);
-        let leader = child.process_id().and_then(ProcessSession::led_by);
-        let session: SessionSlot = Arc::new(Mutex::new(leader));
+        let leader = leader_of(child.as_ref());
+        let session: SessionSlot = Arc::new(Mutex::new(leader.clone()));
 
         let io = pair
             .master
@@ -248,16 +257,29 @@ impl PtyHost for PortablePtyHost {
                     end_session(&session);
                 }
                 let exit_code = wait_exit_code(child.as_mut());
-                // Reaped: its pid may be reused, so nobody may signal the session any more.
-                session.lock_unpoisoned().take();
+                if cfg!(windows) {
+                    // Windows has no reaping: the child's handle (held until `child` drops) keeps
+                    // its pid, and its exit could only be seen by waiting for it. End what it left.
+                    end_session(&session);
+                } else {
+                    // Reaped: its pid may be reused, so nobody may signal the session any more.
+                    session.lock_unpoisoned().take();
+                }
                 // A reader waiting for the page goes on: only what the PTY still holds is left.
                 ending.process_ended();
-                drained_rx.recv_timeout(Self::DRAIN).ok();
                 // Dropping the master hangs the PTY up; dropping the input queue ends the writer.
                 // Taken out in its own statement: the map's lock (which every terminal's calls
-                // take) is released before the PTY is closed.
-                let ended = ptys.lock_unpoisoned().remove(&id);
-                drop(ended);
+                // take) is released before the PTY is closed. On Windows the output ends only
+                // once the pseudo console is closed: closed before the drain, after it elsewhere.
+                if cfg!(windows) {
+                    let ended = ptys.lock_unpoisoned().remove(&id);
+                    drop(ended);
+                    drained_rx.recv_timeout(Self::DRAIN).ok();
+                } else {
+                    drained_rx.recv_timeout(Self::DRAIN).ok();
+                    let ended = ptys.lock_unpoisoned().remove(&id);
+                    drop(ended);
+                }
                 exits.exited(id, exit_code);
             }
         };
@@ -271,7 +293,7 @@ impl PtyHost for PortablePtyHost {
             id,
             RunningPty {
                 master: pair.master,
-                input,
+                input: input.clone(),
                 session,
             },
         );
@@ -284,8 +306,9 @@ impl PtyHost for PortablePtyHost {
             }
             return Err(error);
         }
+        let answers = cfg!(windows).then(|| input.clone());
         spawn_thread(format!("pty-reader-{id}"), move || {
-            read_output(reader, output.as_ref());
+            read_output(reader, output.as_ref(), answers);
             drop(drained_tx);
         })
         .map_err(|error| self.abort_started(id, error))?;
@@ -322,7 +345,7 @@ impl PtyHost for PortablePtyHost {
         spawn_thread(format!("pty-killer-{terminal_id}"), move || {
             // Holding the slot keeps the waiter from reaping the leader meanwhile.
             let slot = session.lock_unpoisoned();
-            if let Some(session) = *slot {
+            if let Some(session) = slot.as_ref() {
                 session.terminate(Self::GRACE);
             }
         })
@@ -371,6 +394,18 @@ impl PtyHost for PortablePtyHost {
     }
 }
 
+/// The process session `child` leads (Unix: it called `setsid`, so its pid is the session id).
+#[cfg(unix)]
+fn leader_of(child: &(dyn Child + Send + Sync)) -> Option<ProcessSession> {
+    child.process_id().and_then(ProcessSession::led_by)
+}
+
+/// The job `child` is put in (Windows has no process sessions).
+#[cfg(windows)]
+fn leader_of(child: &(dyn Child + Send + Sync)) -> Option<ProcessSession> {
+    ProcessSession::of_child(child)
+}
+
 /// Takes the session out of its slot and ends it (no-op when someone already took it). The
 /// slot stays locked meanwhile, so the waiter cannot reap the leader in the middle.
 fn end_session(slot: &SessionSlot) {
@@ -389,16 +424,42 @@ fn abandon(slot: &SessionSlot, mut child: PtyChild) {
     child.wait().ok();
 }
 
-fn read_output(mut reader: Box<dyn Read + Send>, output: &dyn TerminalOutput) {
+/// Reads the PTY to its end into `output`. With `answers` (Windows), the pseudo console's first
+/// cursor query is answered there and left out of the output (`StartupCursorQuery`); the
+/// sender is let go once it answered, so it does not keep the writer alive.
+fn read_output(
+    mut reader: Box<dyn Read + Send>,
+    output: &dyn TerminalOutput,
+    mut answers: Option<mpsc::Sender<Vec<u8>>>,
+) {
+    let mut query = StartupCursorQuery::default();
     let mut buffer = vec![0_u8; PortablePtyHost::READ_BUFFER];
     loop {
         match reader.read(&mut buffer) {
             Ok(0) => break,
-            Ok(read) => output.send(buffer[..read].to_vec()),
+            Ok(read) => {
+                let chunk = &buffer[..read];
+                if answers.is_none() {
+                    output.send(chunk.to_vec());
+                    continue;
+                }
+                let (shown, asked) = query.take(chunk);
+                if asked && let Some(input) = answers.take() {
+                    input.send(StartupCursorQuery::ANSWER.to_vec()).ok();
+                }
+                if !shown.is_empty() {
+                    output.send(shown);
+                }
+            }
             Err(error) if error.kind() == ErrorKind::Interrupted => {}
-            // Linux reports EIO once every slave fd is closed.
+            // Linux reports EIO once every slave fd is closed; Windows a broken pipe once the
+            // pseudo console is closed.
             Err(_) => break,
         }
+    }
+    let held_back = query.finish();
+    if !held_back.is_empty() {
+        output.send(held_back);
     }
 }
 

@@ -1,0 +1,135 @@
+# The Windows app (x86_64): an NSIS installer that installs it for the current user, with no
+# administrator rights, `tack-hook.exe` beside `tack-ide.exe`. Called by the release (`release.yml`)
+# and by the preview (`windows-preview.yml`); it runs dependencies' build scripts and plugins, and gets
+# no secret. Signing (Authenticode, the updater's key) is the release's: `windows-sign` and `sign`.
+#
+# It installs the installer on the runner, silently, checks what it put where, and uninstalls it.
+#
+# Artifact `windows-bundles`:
+# - tack-ide_<version>_x64-setup.exe  (also the in-app updater's update)
+name: Windows bundle
+
+on:
+  workflow_call:
+    inputs:
+      updater:
+        description: Compile the in-app updater in (TACK_UPDATER_PUBKEY and the endpoint).
+        type: boolean
+        default: false
+      retention-days:
+        description: How long the artifact is kept.
+        type: number
+        default: 5
+
+permissions: {}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: 1.95.0
+  NODE_VERSION: 22.24.0
+  PNPM_VERSION: 10.34.5
+
+jobs:
+  bundle:
+    name: Build the Windows installer (x86_64)
+    runs-on: windows-2022
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    # Git's bash, as in CI; PowerShell where Windows is asked something.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Version
+        run: echo "VERSION=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)" >> "$GITHUB_ENV"
+
+      # `beforeBuildCommand` stages `tack-hook-x86_64-pc-windows-msvc.exe` (Git's `sh` on the PATH);
+      # the bundler downloads NSIS on first use.
+      - name: Build the installer
+        env:
+          UPDATER: ${{ inputs.updater }}
+          UPDATER_PUBKEY: ${{ vars.TACK_UPDATER_PUBKEY }}
+          UPDATER_ENDPOINT: ${{ vars.TACK_UPDATER_ENDPOINT || format('https://github.com/{0}/releases/latest/download/latest.json', github.repository) }}
+        run: |
+          if [ "$UPDATER" = true ]; then
+            # The release's `sign` job signs the installer for the updater.
+            export TACK_UPDATER_PUBKEY="$UPDATER_PUBKEY"
+            export TACK_UPDATER_ENDPOINT="$UPDATER_ENDPOINT"
+          fi
+          pnpm -C apps/desktop build --bundles nsis
+
+      - name: Collect the artifacts
+        run: |
+          mkdir -p dist
+          # Release asset names without spaces (GitHub would rewrite them).
+          cp target/release/bundle/nsis/*-setup.exe "dist/tack-ide_${VERSION}_x64-setup.exe"
+          ls -l dist
+
+      # What the installer puts on a user's machine: the app and the hook in the user's own
+      # `%LOCALAPPDATA%\Tack IDE`, an app the updater knows as the installer's, an uninstaller that
+      # removes them.
+      - name: The installer installs the app and tack-hook for the user, and uninstalls them
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Resolve-Path "dist/tack-ide_$($env:VERSION)_x64-setup.exe"
+          $folder = Join-Path $env:LOCALAPPDATA 'Tack IDE'
+          if (Test-Path $folder) { throw "$folder exists before the install" }
+
+          $install = Start-Process -FilePath $setup -ArgumentList '/S' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "the installer exited with $($install.ExitCode)" }
+          Get-ChildItem $folder | Format-Table Name, Length
+          foreach ($program in 'tack-ide.exe', 'tack-hook.exe', 'uninstall.exe') {
+            if (-not (Test-Path (Join-Path $folder $program))) { throw "the install has no $program" }
+          }
+          # The bundler marks the executable it installs; the updater then asks for
+          # `windows-x86_64-nsis` and the app knows it updates itself (`Installation`).
+          $app = [System.IO.File]::ReadAllBytes((Join-Path $folder 'tack-ide.exe'))
+          if (-not [System.Text.Encoding]::ASCII.GetString($app).Contains('__TAURI_BUNDLE_TYPE_VAR_NSS')) {
+            throw 'tack-ide.exe is not marked as installed by the NSIS installer'
+          }
+          # Installed for the user: registered under HKCU, nothing under Program Files.
+          $registered = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
+            Get-ItemProperty | Where-Object { $_.DisplayName -eq 'Tack IDE' }
+          if (-not $registered) { throw 'Tack IDE is not registered for the user' }
+          $registered | Format-List DisplayName, DisplayVersion, InstallLocation
+          if ($registered.DisplayVersion -ne $env:VERSION) { throw "registered as version $($registered.DisplayVersion)" }
+          if (Test-Path (Join-Path $env:ProgramFiles 'Tack IDE')) { throw 'installed under Program Files' }
+
+          # The uninstaller copies itself elsewhere and returns at once: wait for the files to go.
+          $uninstall = Start-Process -FilePath (Join-Path $folder 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { throw "the uninstaller exited with $($uninstall.ExitCode)" }
+          $deadline = (Get-Date).AddSeconds(120)
+          while ((Test-Path (Join-Path $folder 'tack-ide.exe')) -or (Test-Path (Join-Path $folder 'tack-hook.exe'))) {
+            if ((Get-Date) -gt $deadline) { throw 'the uninstaller left the app in place' }
+            Start-Sleep -Seconds 1
+          }
+          $left = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
+            Get-ItemProperty | Where-Object { $_.DisplayName -eq 'Tack IDE' }
+          if ($left) { throw 'the uninstaller left Tack IDE registered' }
+          Write-Output 'installed, checked and uninstalled'
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: windows-bundles
+          path: dist
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: ${{ inputs.retention-days }}

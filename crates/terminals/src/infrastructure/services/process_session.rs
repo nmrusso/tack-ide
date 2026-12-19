@@ -25,7 +25,7 @@ use rustix::process::{Pid as WaitPid, WaitId, WaitIdOptions, waitid};
 /// guarantees it by waiting for the leader without reaping (`wait_for_leader_exit`), ending
 /// the session, and only then reaping.
 #[cfg(unix)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ProcessSession {
     leader: i32,
 }
@@ -113,7 +113,7 @@ impl ProcessSession {
     /// Hang-up to every member (shells forward it to their jobs and exit); after `grace`, a
     /// `SIGKILL` to the members still alive. Blocks until all are gone or the grace ran out.
     pub(crate) fn terminate(&self, grace: Duration) {
-        Self::terminate_all(&[*self], grace);
+        Self::terminate_all(std::slice::from_ref(self), grace);
     }
 
     /// `terminate` for several sessions at once, sharing one grace period.
@@ -177,22 +177,36 @@ fn log_failure(result: nix::Result<()>, pid: i32, signal: Signal) {
     }
 }
 
-/// The process a PTY child is on Windows, which has no process sessions: the child, and what
-/// `taskkill` finds it started (its tree, by parent pid). Windows does not reuse a pid while the
-/// child's handle is open, which its owner holds until it waited for it.
+/// The processes of a PTY child on Windows, which has no process sessions: the child and what it
+/// starts, in a job object of its own (`process::ProcessJob`), put there right after it started.
+/// Ending it ends the job, at once (Windows has no hang-up to send). Windows does not reuse a pid
+/// while the child's handle is open, which its owner holds until it waited for it.
 #[cfg(windows)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub(crate) struct ProcessSession {
     leader: u32,
+    job: std::sync::Arc<process::ProcessJob>,
 }
 
 #[cfg(windows)]
 impl ProcessSession {
-    /// How long `taskkill` may take.
-    const KILL_TIMEOUT: Duration = Duration::from_secs(5);
+    const POLL: Duration = Duration::from_millis(20);
 
-    pub(crate) fn led_by(pid: u32) -> Option<Self> {
-        (pid > 0).then_some(Self { leader: pid })
+    /// The session of `child`, put in a job of its own; `None` without a pid or a job (then only
+    /// the child is ended, by whoever owns it).
+    pub(crate) fn of_child(child: &(dyn portable_pty::Child + Send + Sync)) -> Option<Self> {
+        let leader = child.process_id().filter(|pid| *pid > 0)?;
+        let handle = child.as_raw_handle()?;
+        let job = process::ProcessJob::new()
+            .and_then(|job| job.assign(handle).map(|()| job))
+            .inspect_err(|error| {
+                tracing::warn!(%error, leader, "a pty child is not in a job: what it starts may outlive it");
+            })
+            .ok()?;
+        Some(Self {
+            leader,
+            job: std::sync::Arc::new(job),
+        })
     }
 
     /// The child's pid.
@@ -200,32 +214,37 @@ impl ProcessSession {
         self.leader
     }
 
-    /// The folder the child works in now: `None` (the process table is not read on Windows).
+    /// The folder the child works in now (the process table's); `None` when it cannot be read.
     pub(crate) fn current_directory(&self) -> Option<std::path::PathBuf> {
         process_table::current_directory(self.leader)
     }
 
-    /// Whether the child exited, waited for without reaping it: Windows cannot tell that apart
-    /// from waiting for it, so `false` (whoever owns the child waits for it).
+    /// Whether the child exited, waited for without reaping it: Windows has no reaping (the
+    /// child's handle keeps its pid), so `false`, and whoever owns the child waits for it and
+    /// ends the session afterwards.
     #[expect(clippy::unused_self, reason = "the same signature as on Unix")]
     pub(crate) fn wait_for_leader_exit(&self, _exiting: impl FnMut()) -> bool {
         false
     }
 
-    /// Ends the child and the processes it started, at once (Windows has no hang-up to send).
+    /// Ends the child and the processes it started, at once (Windows has no hang-up to send),
+    /// and waits (at most `grace`) until they are gone.
     pub(crate) fn terminate(&self, grace: Duration) {
-        Self::terminate_all(&[*self], grace);
+        Self::terminate_all(std::slice::from_ref(self), grace);
     }
 
-    /// `terminate` for several children.
-    pub(crate) fn terminate_all(sessions: &[Self], _grace: Duration) {
+    /// `terminate` for several sessions at once, sharing one grace period.
+    pub(crate) fn terminate_all(sessions: &[Self], grace: Duration) {
+        let mut members = Vec::new();
         for session in sessions {
-            let ended = process::BoundedCommand::new("taskkill", Self::KILL_TIMEOUT)
-                .args(["/T", "/F", "/PID", &session.leader.to_string()])
-                .run();
-            if let Err(error) = ended {
-                tracing::warn!(%error, pid = session.leader, "cannot end a pty process");
-            }
+            members.extend(session.job.members());
+            session.job.terminate();
+        }
+        let deadline = std::time::Instant::now() + grace;
+        while members.iter().any(|pid| process_table::is_running(*pid))
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(Self::POLL);
         }
     }
 }

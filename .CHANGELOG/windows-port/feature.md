@@ -95,3 +95,128 @@ Same lines as PLAN.md (S1–S8).
   end, the terminals' session end): T2's, labelled so. `trusting_everything` (test-support)
   trusts `/` as every folder, also on Windows, where no path starts with it.
 
+- T2: a process the app starts on Windows goes in a job object of its own that ends everything in it
+  when closed (`win32job`, a safe API over the `windows` crate the tree already links; `process-wrap`
+  was set aside: it brings another `windows` version, and its job-aware wait waits for the whole job,
+  which changes when a child counts as ended). Started with `CREATE_NO_WINDOW`, so no console window
+  flashes. Killing the group kills the child first (its exit status stays "killed") then closes the
+  job; reaping it lifts the kill-on-close limit and lets the job go, so a child that ended by itself
+  leaves what it started alone, as a Unix process group does.
+- T2: the standard library cannot start a process suspended without `unsafe`, so a child joins its job
+  just after it started: a process it starts in that instant is not in the job. Accepted (the forbid on
+  `unsafe` stays); documented where the job is made.
+- T2: a terminal's shell (ConPTY) gets its job the same way; ending the terminal closes the job and
+  waits up to the grace for its processes to be gone; the shell exiting by itself closes it too
+  (`taskkill /T /F` is gone).
+- T2: the process table on Windows is read through `sysinfo` (Toolhelp snapshots, a safe API):
+  a session's members are the leader's descendants (a parent recorded before its child started, so a
+  reused pid is not taken for a parent), whether a process runs, its folder, and its user's SID.
+- T2: `BoundedCommand::in_new_session` needs no starter program on Windows: the job object is the group.
+- T2: the terminal tests answer ConPTY's cursor query (`ESC[6n`), which it sends before the shell
+  runs and which the app's terminal (xterm.js) answers.
+- T3: the hook transport on Windows is a named pipe (`interprocess`: safe, synchronous, overlapped
+  underneath, so a pipe is read and written from two threads; `widestring` for the descriptor text it
+  takes). Its name is random per start (`\\.\pipe\tack-ide-hooks-<uuid>`), so no other process can
+  take it first; `tack-hook` learns it from `TACK_HOOK_SOCKET` only. Its security descriptor
+  (`D:P(A;;GA;;;<user SID>)`) lets only the user's account open it, remote clients are refused, and
+  the first instance is created exclusively (a pipe of that name that exists is not joined). On top,
+  a connection is read only when its client process (`GetNamedPipeClientProcessId`) runs as the
+  user's SID (`sysinfo`), as `SO_PEERCRED` does on Linux.
+- T3: a pipe read cannot be bounded in time nor cut from another thread without `unsafe`, so the
+  listener's reads run on short-lived threads and are waited for; a waiting hook's pipe is read until
+  the hook closes it. Hence on Windows the app's end of a waiting hook stays open after the reply until
+  the hook (which exits on it) closes, and stopping the listener answers waiting hooks with no
+  decision instead of closing on them; `tack-hook` takes both the same way.
+- T3: `tack-hook` on Windows writes to the pipe and waits until the app read the frame (the pipe holds
+  little, and the hook's process ends right after); the whole run stays within its budget. Its request
+  id comes from `getrandom` on every platform (no `/dev/urandom` on Windows).
+- T3: how Claude Code runs hooks on Windows, checked in its documentation and changelog: a shell
+  command runs in Git Bash, or in PowerShell when Git Bash is not installed (optional since 2.1.120);
+  since 2.1.139 a hook can give `args`, and then `command` is the program, run without a shell. No one
+  quoting is right for both shells, so on Windows the app's hooks use that form
+  (`"command": "<folder>\\tack-hook.exe", "args": ["claude"]`): Claude Code 2.1.139 or later is
+  needed on Windows (the tested series, 2.1.x, includes it; older 2.1 releases are not refused).
+  Elsewhere the shell form stays (POSIX single quoting, which also keeps a path's backslashes).
+- T3: Codex's `notify` is an argv array (`["<folder>\\tack-hook.exe", "codex"]`) to which Codex
+  appends the JSON; no shell is involved, so no quoting either. Windows caps a command line at
+  32 767 characters: a longer notification is lost (Codex's documentation says nothing of it).
+- T3: the hook program is `tack-hook.exe` on Windows (`Activity::HOOK_PROGRAM`); bundling it next to the
+  app is T7's.
+- T3: the hook tests run on Windows through `test_support::{HookStream, FakeHookApp}` (a Unix socket,
+  or a named pipe with reads bounded in time); what only a socket file has (modes, a stale socket, its
+  folder) stays Unix only, in a module of its own.
+- T6: the app's own webviews stay on the bundle's origin of the platform's webview (`BundleOrigin`):
+  `tauri://localhost` with WebKit, `http://tauri.localhost` with WebView2 (`https://` for a window with
+  `useHttpsScheme`), the same rule as Tauri's own `protocol::origin`, which it does not export. Each
+  platform allows its own and no other's, no other port and no other host (`evil.tauri.localhost` is
+  not it). The scheme comes from the main window's configuration; the diff's window, which the UI
+  makes, takes the default (`http`), so the bundle's configuration test keeps every window off
+  `useHttpsScheme`. A test checks the guard against the URL Tauri itself loads the UI from, and the
+  IPC tests send this platform's origin: on Windows Tauri took `tauri://localhost` for a remote page
+  ("Plugin not found" in T1).
+- T6: WebView2 is degraded as WKWebView is (its API is COM through `webview2-com`, every call `unsafe`):
+  no response guard after the navigation hooks (which answer `NavigationStarting`, fired for each
+  redirect too), no snapshots (`takes_snapshots` false, Capture off with "not available on this system
+  yet", the text no longer naming macOS), no native keys, navigation from the page-load event. A
+  WebView2 message carries the URL of the document that sent it, so the IPC switch WebKitGTK needs
+  during a navigation is not needed there.
+- T6: resources on Windows: `SysinfoProcessStats` (the `sysinfo` the process kernel already uses there;
+  no new crate), chosen in `wiring`. CPU is `GetProcessTimes` (user + kernel) in milliseconds, start
+  times whole seconds since 1970 (all `sysinfo` gives), so the snapshot's clock is milliseconds since
+  1970. Memory is the private bytes (`PrivateUsage`, Task Manager's "Commit size"), read with the
+  snapshot and kept until the next: like PSS it counts no shared page, so a session's many processes
+  add up. Task Manager's "Memory" column is the private working set, which no safe API reads (only
+  `NtQuerySystemInformation` or `QueryWorkingSetEx`, both `unsafe`); private bytes read at or above
+  it (they count paged-out private pages). Working set (shared pages in full) is the RSS fallback.
+  No process sessions: every process is in session 0, which none leads, so a tree is its parent pid
+  links only; a parent that started after its child is a reused pid and no parent. Pid 0 (idle) is
+  left out. A fresh `System` per snapshot: one kept between samples would hold a handle on every
+  process of the machine.
+- T6: reveal on Windows: `explorer.exe /select,"<path>"` (`ExplorerSystemRevealer`), Explorer of the
+  Windows folder (`SystemRoot`), never one on the search path. Explorer parses its own command line:
+  a comma ends `/select`'s value and a quoted whole argument (`"/select,C:\a b"`, what `Command::arg`
+  writes for a path with a space) is not read as `/select`, so the argument is written as it is
+  (`raw_arg`), the path alone in quotes (a Windows path cannot hold `"`), without `\\?\`. Explorer
+  exits 1 even when it did what was asked: its status is not read, and it is not waited for (where
+  it is not the shell it would stay). The command line is tested on Windows with a batch file in its
+  place that records `%*` (commas and spaces in the name).
+- T6: trash on Windows is the `trash` crate's (Recycle Bin, `RecycleItem`: never a permanent delete
+  when an entry cannot be recycled), with the identity check unchanged. Its test uses the account's
+  real Recycle Bin: ignored, refuses to run without `TACK_TEST_REAL_TRASH=1`, run by CI's Windows job
+  only, and empties from the Recycle Bin what it put there. A held folder cannot be renamed on Windows,
+  so the swapped-folder trash test stays Unix only.
+- T7: the Windows bundle is an NSIS installer for x86_64 (`--bundles nsis`; `bundle.targets` stays
+  Linux's), installing for the current user (`installMode` `currentUser`: `%LOCALAPPDATA%\Tack IDE`,
+  `HKCU`, no UAC), so the in-app updater runs the next installer as the same user. No `.msi`: Tauri's
+  installs per machine, which needs administrator rights.
+- T7: WebView2 through `downloadBootstrapper` (silent), Tauri's default and recommendation for a
+  small installer: Windows 11 and an up-to-date Windows 10 have WebView2, and the installer fetches
+  Microsoft's bootstrapper only where it is missing (the network is needed then). `embedBootstrapper`
+  (+1.8 MB) only helps Windows 7, which WebView2 no longer supports; the offline installer adds 127 MB.
+- T7: `tack-hook.exe` is the sidecar: the stage script builds `tack-hook.exe` for a `*-windows-*`
+  triple and stages it as `tack-hook-<triple>.exe`, which the bundler installs beside `tack-ide.exe`.
+  It runs in Git's `sh` (on the PATH on GitHub's runners and with Git for Windows).
+- T7: the app updates itself when the bundler marked its executable as the NSIS installer's
+  (`tauri::utils::platform::bundle_type`, the same mark the updater reads to ask for
+  `windows-x86_64-nsis`): `Installation::WindowsInstaller`. `latest.json` names `windows-x86_64-nsis`
+  and `windows-x86_64`, both the `-setup.exe` (Tauri 2's updater takes the installer itself, no zip).
+- T7: the updater plugin's install on Windows starts the installer and calls `process::exit` at once,
+  skipping the app's shutdown (sessions saved for restore, terminals and jobs ended, the database
+  closed, the log flushed). So on Windows `install_update` keeps the verified installer
+  (`AppUpdates::take_installer`); the shutdown hands it to `run` (`AfterShutdown`, `AppExit`), which
+  runs it after the log is closed: passive, with `/R` when the user chose "Restart to update" (a
+  relaunch of the old executable would race the installer replacing it), without it when the app is
+  just closed (the next start is the new version). The UI is unchanged: its copy ("restart to use it;
+  if you wait, it applies the next time you open the app") holds. `on_before_exit` was set aside: it
+  runs inside the install, on an async worker, where the shutdown (which blocks on the runtime) cannot.
+- T7: Authenticode is optional, on the installer only, in a job of its own (`windows-sign`: signtool,
+  the `.pfx` imported into the runner account's store in one step and removed at the end), as
+  `apple-sign` keeps Apple's secrets from the build. The programs inside stay unsigned: signing them
+  would happen while bundling, with the certificate in the build job, and a file an installer writes
+  has no download mark for SmartScreen. The updater's minisign signature is made after, over the
+  signed installer. Certificates issued since June 2023 cannot be exported as a `.pfx` (hardware or
+  cloud keys): with one, that step calls the signing service's tool instead.
+- T7: the build is one reusable workflow (`windows-bundle.yml`) called by the release and by
+  `windows-preview.yml` (a push to `windows-port` or `desktop-ports`), which installs the installer
+  silently on the runner, checks the install folder, the bundle mark and the `HKCU` registration, and
+  uninstalls it. The release's gate runs on Windows too.

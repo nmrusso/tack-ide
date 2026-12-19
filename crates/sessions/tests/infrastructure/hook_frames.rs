@@ -1,18 +1,17 @@
-//! The app's hook socket for these tests: a real `HookListener` on a scratch socket, a client
-//! that writes frames like `tack-hook`, and the recorded provider payloads.
+//! The app's hook socket for these tests: a real `HookListener` on a scratch socket (a pipe of
+//! its own on Windows), a client that writes frames like `tack-hook`, and the recorded provider
+//! payloads.
 
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use test_support::unix::UnixStream;
 
 use providers::ActivityReported;
 use providers::wiring::{HookListener, activity_source};
 use serde_json::{Value, json};
 use sessions::SessionActivityFeed;
 use shared::{BroadcastEventBus, EventBus, SystemClock};
-use test_support::{ScratchDir, scratch_dir};
+use test_support::{HookStream, ScratchDir, hook_socket_dir, hook_socket_in};
 
 /// A listening hook socket and the sessions' feed over it.
 pub struct HookSocket {
@@ -24,11 +23,11 @@ pub struct HookSocket {
 
 impl HookSocket {
     pub fn start() -> Self {
-        let dir = scratch_dir();
+        let dir = hook_socket_dir();
         let bus: Arc<dyn EventBus<ActivityReported>> =
             Arc::new(BroadcastEventBus::<ActivityReported>::default());
         let listener = HookListener::start(
-            dir.path().join("tack-ide").join("hooks.sock"),
+            hook_socket_in(dir.path()),
             Arc::new(SystemClock),
             bus.clone(),
         )
@@ -55,7 +54,7 @@ impl HookSocket {
             .to_be_bytes()
             .to_vec();
         frame.extend_from_slice(body.as_bytes());
-        let mut stream = UnixStream::connect(self.socket()).expect("connect");
+        let mut stream = HookStream::connect(self.socket()).expect("connect");
         stream.write_all(&frame).expect("write");
     }
 }

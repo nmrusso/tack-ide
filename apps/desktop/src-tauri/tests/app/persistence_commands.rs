@@ -48,7 +48,7 @@ fn invoke(window: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Re
             cmd: command.into(),
             callback: CallbackFn(0),
             error: CallbackFn(1),
-            url: "tauri://localhost".parse().expect("valid url"),
+            url: crate::APP_URL.parse().expect("valid url"),
             body: InvokeBody::Json(args),
             headers: tauri::http::HeaderMap::default(),
             invoke_key: INVOKE_KEY.to_owned(),
@@ -66,10 +66,6 @@ fn open_project(window: &WebviewWindow<MockRuntime>, folder: &Path) -> Result<Va
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn recent_projects_list_the_closed_and_the_open_ones_flagged_most_recent_first() {
     let scratch = scratch_dir();
     let database = open_migrated_database(scratch.path());
@@ -101,10 +97,6 @@ fn recent_projects_list_the_closed_and_the_open_ones_flagged_most_recent_first()
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn the_ui_language_is_system_until_set_and_then_persisted() {
     let scratch = scratch_dir();
     let database = open_migrated_database(scratch.path());
@@ -129,10 +121,6 @@ fn the_ui_language_is_system_until_set_and_then_persisted() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn a_read_only_database_rejects_changes_with_the_storage_read_only_kind() {
     let scratch = scratch_dir();
     let database = reopen_newer_than_app(scratch.path());
@@ -155,10 +143,6 @@ fn a_read_only_database_rejects_changes_with_the_storage_read_only_kind() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn settings_are_read_changed_reset_and_persisted_through_the_commands() {
     let scratch = scratch_dir();
     let database = open_migrated_database(scratch.path());
@@ -194,10 +178,6 @@ fn settings_are_read_changed_reset_and_persisted_through_the_commands() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T6: the app's IPC refuses the test webview's origin on Windows"
-)]
 fn an_invalid_setting_is_rejected_with_the_invalid_input_kind() {
     let scratch = scratch_dir();
     let database = open_migrated_database(scratch.path());

@@ -29,5 +29,9 @@ tracing-subscriber.workspace = true
 # Process groups and sessions, signals and the CPU time of the test process (`unix`).
 nix = { workspace = true, features = ["process", "signal", "resource"] }
 
+[target.'cfg(windows)'.dependencies]
+# `HookStream`: the app's hook transport is a named pipe on Windows.
+interprocess.workspace = true
+
 [lints]
 workspace = true

@@ -1,7 +1,9 @@
-# Release: on a `v*` tag, run the gate (Linux and macOS), build the `.deb` and the AppImage, and the
-# universal macOS `.dmg` and `.app.tar.gz`; sign and notarize the macOS app with an Apple Developer
-# ID (when the Apple secrets exist), sign the AppImage and the `.app.tar.gz` for the in-app updater
-# (when the updater's key exists) and draft a GitHub release with `latest.json`.
+# Release: on a `v*` tag, run the gate (Linux, macOS and Windows), build the `.deb` and the AppImage,
+# the universal macOS `.dmg` and `.app.tar.gz`, and the Windows installer; sign and notarize the
+# macOS app with an Apple Developer ID (when the Apple secrets exist), sign the Windows installer
+# with an Authenticode certificate (when its secrets exist), sign the AppImage, the `.app.tar.gz`
+# and the installer for the in-app updater (when the updater's key exists) and draft a GitHub
+# release with `latest.json`.
 # Nothing is published: a maintainer reviews the draft and publishes it (docs/RELEASING.md).
 #
 # Each job gets only what it needs:
@@ -12,7 +14,9 @@
 # | gate         | dependencies' build scripts, plugins and tests    | read           | no                   |
 # | build        | dependencies' build scripts and plugins           | read           | no                   |
 # | build-macos  | the same (`macos-bundle.yml`)                     | read           | no                   |
+# | build-windows| the same (`windows-bundle.yml`)                   | read           | no                   |
 # | apple-sign   | codesign, hdiutil, notarytool (Xcode's tools)     | read           | Apple's, two steps   |
+# | windows-sign | signtool (the Windows SDK's)                      | read           | certificate, 1 step  |
 # | sign         | the Tauri CLI of the lockfile (no install script) | read           | updater key, 1 step  |
 # | release      | git, jq, gh and `updater-manifest.sh`             | contents:write | no                   |
 #
@@ -25,9 +29,14 @@
 # - secrets  APPLE_CERTIFICATE (the Developer ID Application certificate and key, .p12 in base64),
 #            APPLE_CERTIFICATE_PASSWORD, APPLE_ID, APPLE_PASSWORD (an app-specific password),
 #            APPLE_TEAM_ID: optional, all five or none
+# - secrets  WINDOWS_CERTIFICATE (an Authenticode code signing certificate and key, .pfx in base64),
+#            WINDOWS_CERTIFICATE_PASSWORD: optional, both or none
+# - variable WINDOWS_TIMESTAMP_URL             optional; the RFC 3161 timestamp server
+#                                                (default: DigiCert's)
 # Without the updater's private key the artifacts are unsigned for the updater, the app is built
 # without it and no `latest.json` is produced. Without the Apple secrets the macOS app is signed
-# ad hoc only: users allow it once in System Settings.
+# ad hoc only: users allow it once in System Settings. Without the Windows certificate the
+# installer is unsigned: SmartScreen warns once ("More info", then "Run anyway").
 name: Release
 
 on:
@@ -62,6 +71,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       signed: ${{ steps.signing.outputs.signed }}
       apple_signed: ${{ steps.apple.outputs.signed }}
+      windows_signed: ${{ steps.windows.outputs.signed }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -108,17 +118,38 @@ jobs:
             echo "::error::only $present of the 5 APPLE_* secrets are set: set all of them or none"
             exit 1
           fi
+      - name: Whether the Windows installer is signed with a certificate
+        id: windows
+        env:
+          # Only whether each is there.
+          HAS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+          HAS_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD != '' }}
+        run: |
+          if [ "$HAS_CERTIFICATE" = true ] && [ "$HAS_PASSWORD" = true ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          elif [ "$HAS_CERTIFICATE" = false ] && [ "$HAS_PASSWORD" = false ]; then
+            echo "::warning::no Windows certificate: the installer is unsigned, SmartScreen warns"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::set both WINDOWS_CERTIFICATE and WINDOWS_CERTIFICATE_PASSWORD, or neither"
+            exit 1
+          fi
 
   gate:
     name: Gate (${{ matrix.os }})
     needs: plan
     strategy:
       matrix:
-        os: [ubuntu-22.04, macos-15]
+        os: [ubuntu-22.04, macos-15, windows-2022]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    # Windows builds slower.
+    timeout-minutes: ${{ matrix.os == 'windows-2022' && 120 || 90 }}
     permissions:
       contents: read
+    # The same steps everywhere: Git's bash on Windows.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -245,6 +276,15 @@ jobs:
     with:
       updater: ${{ needs.plan.outputs.signed == 'true' }}
 
+  build-windows:
+    name: Build the Windows installer
+    needs: [plan, gate]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows-bundle.yml
+    with:
+      updater: ${{ needs.plan.outputs.signed == 'true' }}
+
   # Signs the app built ad hoc with the Developer ID, notarizes and staples it, and makes the `.dmg`
   # again around it. Only Xcode's tools run here; the certificate is in one step, the Apple ID in
   # another. It replaces the `macos-bundles` artifact.
@@ -341,14 +381,77 @@ jobs:
           compression-level: 0
           retention-days: 5
 
+  # Signs the installer with the Authenticode certificate (the installer only: the programs in it
+  # are signed while bundling, which would put the certificate in the build job). Only the Windows
+  # SDK's signtool runs here, and the certificate is in one step, in the runner account's store,
+  # removed at the end. It replaces the `windows-bundles` artifact.
+  windows-sign:
+    name: Sign the Windows installer
+    needs: [plan, build-windows]
+    if: needs.plan.outputs.windows_signed == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: windows-bundles
+          path: dist
+
+      - name: Sign with the certificate
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL || 'http://timestamp.digicert.com' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw 'no signtool.exe in the Windows SDK' }
+          $pfx = Join-Path $env:RUNNER_TEMP 'certificate.pfx'
+          [System.IO.File]::WriteAllBytes($pfx, [System.Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $certificate = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          Remove-Item $pfx
+          "THUMBPRINT=$($certificate.Thumbprint)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          if (-not $certificate.HasPrivateKey) { throw 'WINDOWS_CERTIFICATE holds no private key' }
+          $setup = "dist/tack-ide_$($env:VERSION)_x64-setup.exe"
+          & $signtool.FullName sign /sha1 $certificate.Thumbprint /s My /fd sha256 /tr $env:TIMESTAMP_URL /td sha256 /d 'Tack IDE' $setup
+          if ($LASTEXITCODE -ne 0) { throw "signtool sign exited with $LASTEXITCODE" }
+          & $signtool.FullName verify /pa /v $setup
+          if ($LASTEXITCODE -ne 0) { throw "the installer's signature does not verify" }
+
+      - name: Remove the certificate
+        if: always()
+        run: |
+          if ($env:THUMBPRINT) { Remove-Item "Cert:\CurrentUser\My\$($env:THUMBPRINT)" -DeleteKey -ErrorAction SilentlyContinue }
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: windows-bundles
+          path: dist
+          overwrite: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
+
   sign:
     name: Sign the updates
-    needs: [plan, build, build-macos, apple-sign]
-    # After the Developer ID signature, when there is one: the update is the app users get.
+    needs: [plan, build, build-macos, apple-sign, build-windows, windows-sign]
+    # After the Developer ID and Authenticode signatures, when there are: the update is what users
+    # get.
     if: >-
       !cancelled() && needs.plan.outputs.signed == 'true' &&
       needs.build.result == 'success' && needs.build-macos.result == 'success' &&
-      (needs.apple-sign.result == 'success' || needs.plan.outputs.apple_signed == 'false')
+      needs.build-windows.result == 'success' &&
+      (needs.apple-sign.result == 'success' || needs.plan.outputs.apple_signed == 'false') &&
+      (needs.windows-sign.result == 'success' || needs.plan.outputs.windows_signed == 'false')
     runs-on: ubuntu-22.04
     permissions:
       contents: read
@@ -357,6 +460,7 @@ jobs:
       UPDATES: >-
         tack-ide_${{ needs.plan.outputs.version }}_amd64.AppImage
         tack-ide_${{ needs.plan.outputs.version }}_universal.app.tar.gz
+        tack-ide_${{ needs.plan.outputs.version }}_x64-setup.exe
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -376,6 +480,10 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: macos-bundles
+          path: dist
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: windows-bundles
           path: dist
 
       # The only step that gets the key. It runs the Tauri CLI and nothing that was built here.
@@ -417,11 +525,13 @@ jobs:
 
   release:
     name: Draft the release
-    needs: [plan, build, build-macos, apple-sign, sign]
-    # An unsigned release skips `apple-sign` or `sign`; a failed job drafts nothing.
+    needs: [plan, build, build-macos, apple-sign, build-windows, windows-sign, sign]
+    # An unsigned release skips `apple-sign`, `windows-sign` or `sign`; a failed job drafts nothing.
     if: >-
       !cancelled() && needs.build.result == 'success' && needs.build-macos.result == 'success' &&
+      needs.build-windows.result == 'success' &&
       (needs.apple-sign.result == 'success' || needs.plan.outputs.apple_signed == 'false') &&
+      (needs.windows-sign.result == 'success' || needs.plan.outputs.windows_signed == 'false') &&
       (needs.sign.result == 'success' || needs.plan.outputs.signed == 'false')
     runs-on: ubuntu-22.04
     # It may write to the repository, so it runs nothing that comes from a dependency.
@@ -445,6 +555,10 @@ jobs:
           name: macos-bundles
           path: dist
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: windows-bundles
+          path: dist
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         if: env.SIGNED == 'true'
         with:
           name: signature
@@ -458,7 +572,7 @@ jobs:
             "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" dist \
             > "$RUNNER_TEMP/latest.json"
           cat "$RUNNER_TEMP/latest.json"
-          for platform in linux-x86_64 darwin-aarch64 darwin-x86_64; do
+          for platform in linux-x86_64 darwin-aarch64 darwin-x86_64 windows-x86_64 windows-x86_64-nsis; do
             jq -e --arg platform "$platform" '.platforms[$platform].url' "$RUNNER_TEMP/latest.json" >/dev/null \
               || { echo "::error::latest.json has no $platform"; exit 1; }
           done

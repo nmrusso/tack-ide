@@ -14,12 +14,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
-use test_support::unix::symlink;
 
 use tack_ide_lib::relaunch::{
     Relaunch, relaunch_args, relaunch_program, relaunched_from, wait_for_exit,
 };
-use tack_ide_lib::shutdown::on_run_event;
+use tack_ide_lib::shutdown::{AfterShutdown, on_run_event};
 use tauri::test::{mock_builder, mock_context, noop_assets};
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use test_support::{ScratchDir, TIMEOUT, eventually, scratch_dir};
@@ -32,17 +31,10 @@ impl Scratch {
         Self(scratch_dir())
     }
 
-    /// A stand-in app: records the arguments it was started with in `args.txt`. A link to a
-    /// fixture, not a script written here: an executable written by this process can be "busy"
-    /// (`ETXTBSY`) when a child forked meanwhile by another test still holds its write handle.
+    /// A stand-in app (`test_support`'s fake program): records the arguments it was started with
+    /// in `args.txt`, beside it.
     fn fake_app(&self) -> PathBuf {
-        let program = self.0.path().join("tack-ide");
-        symlink(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/recording_app.sh"),
-            &program,
-        )
-        .expect("fake app");
-        program
+        test_support::fake_program(self.0.path(), "tack-ide", "records-args")
     }
 
     fn recorded(&self) -> PathBuf {
@@ -95,10 +87,6 @@ fn an_appimage_relaunches_the_appimage_file_not_its_mounted_executable() {
 // --- waiting for the previous process (a fake one) ---
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn waits_until_the_previous_process_exits() {
     let mut old = Command::new("sleep").arg("0.4").spawn().expect("sleep");
     let pid = old.id();
@@ -122,10 +110,6 @@ fn waits_until_the_previous_process_exits() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn gives_up_after_the_timeout_when_the_previous_process_lingers() {
     let mut old = Command::new("sleep").arg("30").spawn().expect("sleep");
     let started = Instant::now();
@@ -203,10 +187,6 @@ fn close_with(relaunch: Relaunch, request: bool) {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn a_requested_relaunch_starts_the_new_process_marked_with_this_pid_on_exit() {
     let scratch = Scratch::new();
     let program = scratch.fake_app();
@@ -242,4 +222,30 @@ fn a_request_is_remembered() {
     relaunch.request();
 
     assert!(relaunch.is_requested());
+}
+
+#[test]
+fn after_a_shutdown_without_an_update_to_install_a_restart_relaunches_the_app() {
+    assert_eq!(AfterShutdown::<()>::of(None, true), AfterShutdown::Relaunch);
+    assert_eq!(AfterShutdown::<()>::of(None, false), AfterShutdown::Nothing);
+}
+
+#[test]
+fn an_update_s_installer_runs_after_the_shutdown_and_restarts_the_app_when_asked() {
+    // Windows: the installer replaces the executable a relaunch would start, so it starts the new
+    // version itself; closing the app installs it for the next start.
+    assert_eq!(
+        AfterShutdown::of(Some("installer"), true),
+        AfterShutdown::Install {
+            installer: "installer",
+            restart: true
+        }
+    );
+    assert_eq!(
+        AfterShutdown::of(Some("installer"), false),
+        AfterShutdown::Install {
+            installer: "installer",
+            restart: false
+        }
+    );
 }

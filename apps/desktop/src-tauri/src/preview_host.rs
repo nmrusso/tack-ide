@@ -13,6 +13,8 @@
 //!   for `pushState` too) → `PreviewNavigated`; app shortcuts pressed in a preview are taken from
 //!   the native key events (the page cannot synthesize them) → `PreviewKeyPressed`; snapshots
 //!   are WebKit's own, in device pixels.
+//! - On macOS (WKWebView) and Windows (WebView2): the URL of each finished load, no snapshots
+//!   (`takes_snapshots`), no native keys; their webviews' own APIs need `unsafe`.
 //!
 //! Every call blocks until the window took it; none runs on the UI thread (the commands run
 //! their handlers off it).
@@ -219,8 +221,9 @@ impl PreviewHost for ChildWebviewPreviewHost {
             .map_err(failed)
     }
 
-    /// WebKitGTK's own snapshots (Linux). WKWebView's (`takeSnapshot`) is not reached from the
-    /// app's safe Rust: macOS takes none yet, and the UI turns Capture off there.
+    /// WebKitGTK's own snapshots (Linux). WKWebView's (`takeSnapshot`) and WebView2's
+    /// (`CapturePreview`) are not reached from the app's safe Rust: macOS and Windows take none
+    /// yet, and the UI turns Capture off there.
     fn takes_snapshots(&self) -> bool {
         cfg!(target_os = "linux")
     }

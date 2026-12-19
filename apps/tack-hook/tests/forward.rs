@@ -1,10 +1,10 @@
 //! `tack-hook` end to end: the real binary, fed a hook payload on stdin (Claude) or as its last
-//! argument (Codex `notify`), against a fake listener (a plain Unix socket in the test) and
-//! against the app's real `HookListener`.
+//! argument (Codex `notify`), against a fake listener (a plain Unix socket in the test, a named
+//! pipe on Windows) and against the app's real `HookListener`.
+//!
+//! On Windows the hook's write ends once the app read it (a pipe holds little), so the fake app
+//! reads while the hook runs, as the app does.
 
-// The hook speaks over a Unix socket, which does not compile on Windows: Unix only until
-// Windows has a hook transport of its own.
-#![cfg(unix)]
 #![expect(
     clippy::expect_used,
     reason = "test helpers outside `#[test]` fns fail loudly on broken setup"
@@ -13,48 +13,22 @@
 mod support;
 
 use std::fs;
-use std::io::{Read, Write};
-use std::os::unix::net::UnixListener;
-use std::path::{Path, PathBuf};
+use std::io::Write;
+use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use providers::wiring::HookListener;
 use providers::{ActivityReported, ClaudeHook, CodexNotification, ProviderActivity};
 use serde_json::{Value, json};
 use shared::{BroadcastEventBus, EventBus, FixedClock, Timestamp};
-use test_support::{TIMEOUT, next_event};
+use test_support::{FakeHookApp, TIMEOUT, next_event};
 
-use crate::support::accept_hook;
+use crate::support::{accept_hook, fake_app, read_frame, scratch, socket_in};
 
 const SESSION_ID: &str = "0190aaaa-0000-7000-8000-000000000001";
-
-struct ScratchDir(PathBuf);
-
-impl ScratchDir {
-    fn new() -> Self {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock")
-            .subsec_nanos();
-        let path = PathBuf::from("/tmp").join(format!(
-            "tack-hk-{}-{nanos}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&path).expect("scratch");
-        Self(path)
-    }
-}
-
-impl Drop for ScratchDir {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
-    }
-}
 
 fn stop_payload() -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -90,23 +64,26 @@ fn assert_silent_success(output: &Output) {
     assert!(output.stderr.is_empty(), "stderr: {:?}", output.stderr);
 }
 
-/// Reads one frame (u32 BE length + body) from the next connection.
-fn receive_frame(listener: &UnixListener) -> Value {
-    let mut stream = accept_hook(listener);
-    // macOS refuses the option once the hook closed its end: then a read never blocks.
-    stream.set_read_timeout(Some(TIMEOUT)).ok();
-    let mut length = [0_u8; 4];
-    stream.read_exact(&mut length).expect("length");
-    let mut body = vec![0_u8; u32::from_be_bytes(length) as usize];
-    stream.read_exact(&mut body).expect("body");
-    serde_json::from_slice(&body).expect("JSON envelope")
+/// Whether nothing connects to `app` for a while.
+pub fn nothing_connects(app: &FakeHookApp) -> bool {
+    app.accept_within(Duration::from_millis(300)).is_none()
+}
+
+/// Reads one frame from the next connection.
+pub fn receive_frame(app: &FakeHookApp) -> Value {
+    read_frame(&mut accept_hook(app))
+}
+
+/// The frame of the next connection, read on a thread of its own while the hook runs.
+fn receiving(app: FakeHookApp) -> JoinHandle<Value> {
+    thread::spawn(move || receive_frame(&app))
 }
 
 #[test]
 fn forwards_the_payload_tagged_with_its_session_to_the_given_socket() {
-    let dir = ScratchDir::new();
-    let socket = dir.0.join("hooks.sock");
-    let listener = UnixListener::bind(&socket).expect("fake listener");
+    let dir = scratch();
+    let socket = socket_in(&dir);
+    let frame = receiving(fake_app(&socket));
     let payload = stop_payload();
 
     let (output, _) = run_hook(
@@ -118,7 +95,7 @@ fn forwards_the_payload_tagged_with_its_session_to_the_given_socket() {
     );
 
     assert_silent_success(&output);
-    let mut frame = receive_frame(&listener);
+    let mut frame = frame.join().expect("frame");
     let fired = frame
         .as_object_mut()
         .and_then(|envelope| envelope.remove("fired"))
@@ -143,35 +120,53 @@ fn forwards_the_payload_tagged_with_its_session_to_the_given_socket() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: Windows has no default pipe (the app names a new one each start)"
+)]
 fn without_a_socket_variable_it_uses_the_runtime_dir() {
-    let dir = ScratchDir::new();
-    let app_dir = dir.0.join("tack-ide");
-    fs::create_dir_all(&app_dir).expect("dir");
-    let listener = UnixListener::bind(app_dir.join("hooks.sock")).expect("fake listener");
+    let dir = scratch();
+    let frame = receiving(fake_app(&dir.path().join("tack-ide").join("hooks.sock")));
 
     let (output, _) = run_hook(
         stop_payload().to_string().as_bytes(),
         &[
             ("TACK_SESSION_ID", SESSION_ID),
-            ("XDG_RUNTIME_DIR", dir.0.to_str().expect("utf-8")),
+            ("XDG_RUNTIME_DIR", dir.path().to_str().expect("utf-8")),
         ],
     );
 
     assert_silent_success(&output);
-    assert_eq!(receive_frame(&listener)["session_id"], SESSION_ID);
+    assert_eq!(frame.join().expect("frame")["session_id"], SESSION_ID);
+}
+
+#[test]
+#[cfg_attr(unix, ignore = "Windows only: a Unix socket has a default path")]
+fn without_a_socket_variable_it_sends_nothing() {
+    let dir = scratch();
+    let socket = socket_in(&dir);
+    let app = fake_app(&socket);
+
+    let (output, elapsed) = run_hook(
+        stop_payload().to_string().as_bytes(),
+        &[("TACK_SESSION_ID", SESSION_ID)],
+    );
+
+    assert_silent_success(&output);
+    assert!(elapsed < TIMEOUT, "took {elapsed:?}");
+    assert!(nothing_connects(&app));
 }
 
 #[test]
 fn an_oversized_payload_loses_the_tool_output_but_still_arrives() {
-    let dir = ScratchDir::new();
-    let socket = dir.0.join("hooks.sock");
-    let listener = UnixListener::bind(&socket).expect("fake listener");
+    let dir = scratch();
+    let socket = socket_in(&dir);
+    let reader = receiving(fake_app(&socket));
     let payload = json!({
         "hook_event_name": "PostToolUse",
         "tool_name": "Read",
         "tool_response": { "content": "x".repeat(9 * 1024 * 1024) },
     });
-    let reader = std::thread::spawn(move || receive_frame(&listener));
 
     let (output, _) = run_hook(
         payload.to_string().as_bytes(),
@@ -192,8 +187,8 @@ fn an_oversized_payload_loses_the_tool_output_but_still_arrives() {
 
 #[test]
 fn with_no_listener_it_exits_at_once() {
-    let dir = ScratchDir::new();
-    let socket = dir.0.join("nobody-here.sock");
+    let dir = scratch();
+    let socket = socket_in(&dir);
 
     let (output, elapsed) = run_hook(
         stop_payload().to_string().as_bytes(),
@@ -210,10 +205,10 @@ fn with_no_listener_it_exits_at_once() {
 
 #[test]
 fn a_listener_that_never_reads_cannot_hold_it_past_its_budget() {
-    let dir = ScratchDir::new();
-    let socket = dir.0.join("hooks.sock");
+    let dir = scratch();
+    let socket = socket_in(&dir);
     // Bound but never accepted nor read: the write blocks once the socket buffer is full.
-    let _listener = UnixListener::bind(&socket).expect("deaf listener");
+    let _listener = fake_app(&socket);
     let payload = json!({ "hook_event_name": "Stop", "padding": "x".repeat(4 * 1024 * 1024) });
 
     let (output, elapsed) = run_hook(
@@ -230,9 +225,9 @@ fn a_listener_that_never_reads_cannot_hold_it_past_its_budget() {
 
 #[test]
 fn stdin_that_never_ends_cannot_hold_it_past_its_budget() {
-    let dir = ScratchDir::new();
-    let socket = dir.0.join("hooks.sock");
-    let _listener = UnixListener::bind(&socket).expect("listener");
+    let dir = scratch();
+    let socket = socket_in(&dir);
+    let _listener = fake_app(&socket);
     let mut child = Command::new(env!("CARGO_BIN_EXE_tack-hook"))
         .arg("claude")
         .env_clear()
@@ -254,10 +249,9 @@ fn stdin_that_never_ends_cannot_hold_it_past_its_budget() {
 
 #[test]
 fn without_a_session_or_with_bad_json_it_sends_nothing() {
-    let dir = ScratchDir::new();
-    let socket = dir.0.join("hooks.sock");
-    let listener = UnixListener::bind(&socket).expect("fake listener");
-    listener.set_nonblocking(true).expect("nonblocking");
+    let dir = scratch();
+    let socket = socket_in(&dir);
+    let listener = fake_app(&socket);
     let socket_var = ("TACK_HOOK_SOCKET", socket.to_str().expect("utf-8"));
 
     let (no_session, _) = run_hook(stop_payload().to_string().as_bytes(), &[socket_var]);
@@ -265,13 +259,13 @@ fn without_a_session_or_with_bad_json_it_sends_nothing() {
 
     assert_silent_success(&no_session);
     assert_silent_success(&bad_json);
-    assert!(listener.accept().is_err(), "nothing connected");
+    assert!(nothing_connects(&listener), "nothing connected");
 }
 
 #[test]
 fn reaches_the_apps_listener_as_typed_activity() {
-    let dir = ScratchDir::new();
-    let socket = dir.0.join("tack-ide").join("hooks.sock");
+    let dir = scratch();
+    let socket = socket_in(&dir);
     let bus: Arc<dyn EventBus<ActivityReported>> =
         Arc::new(BroadcastEventBus::<ActivityReported>::default());
     let mut events = bus.subscribe();
@@ -328,9 +322,9 @@ fn run_codex_hook(args: &[&str], env: &[(&str, &str)]) -> (Output, Duration) {
 
 #[test]
 fn for_codex_it_forwards_the_json_of_its_last_argument_without_reading_stdin() {
-    let dir = ScratchDir::new();
-    let socket = dir.0.join("hooks.sock");
-    let listener = UnixListener::bind(&socket).expect("fake listener");
+    let dir = scratch();
+    let socket = socket_in(&dir);
+    let frame = receiving(fake_app(&socket));
     let payload = turn_complete_payload();
 
     let (output, elapsed) = run_codex_hook(
@@ -344,7 +338,7 @@ fn for_codex_it_forwards_the_json_of_its_last_argument_without_reading_stdin() {
 
     assert_silent_success(&output);
     assert!(elapsed < TIMEOUT, "took {elapsed:?}");
-    let mut frame = receive_frame(&listener);
+    let mut frame = frame.join().expect("frame");
     assert!(
         frame
             .as_object_mut()
@@ -359,10 +353,9 @@ fn for_codex_it_forwards_the_json_of_its_last_argument_without_reading_stdin() {
 
 #[test]
 fn for_codex_without_json_it_sends_nothing() {
-    let dir = ScratchDir::new();
-    let socket = dir.0.join("hooks.sock");
-    let listener = UnixListener::bind(&socket).expect("fake listener");
-    listener.set_nonblocking(true).expect("nonblocking");
+    let dir = scratch();
+    let socket = socket_in(&dir);
+    let listener = fake_app(&socket);
     let env = [
         ("TACK_SESSION_ID", SESSION_ID),
         ("TACK_HOOK_SOCKET", socket.to_str().expect("utf-8")),
@@ -373,13 +366,13 @@ fn for_codex_without_json_it_sends_nothing() {
         assert_silent_success(&output);
     }
 
-    assert!(listener.accept().is_err(), "nothing connected");
+    assert!(nothing_connects(&listener), "nothing connected");
 }
 
 #[test]
 fn a_codex_notification_reaches_the_apps_listener_as_typed_activity() {
-    let dir = ScratchDir::new();
-    let socket = dir.0.join("tack-ide").join("hooks.sock");
+    let dir = scratch();
+    let socket = socket_in(&dir);
     let bus: Arc<dyn EventBus<ActivityReported>> =
         Arc::new(BroadcastEventBus::<ActivityReported>::default());
     let mut events = bus.subscribe();

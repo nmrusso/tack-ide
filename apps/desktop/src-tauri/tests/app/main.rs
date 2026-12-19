@@ -8,6 +8,10 @@
 //! process's threads by name), `instance_lock.rs` and `legacy_data.rs` (a child forked by another
 //! test inherits a held lock until it execs).
 
+/// Where the app's own UI is served from on this platform (`tauri://localhost`, or
+/// `http://tauri.localhost` on Windows): the URL the IPC requests of its webviews carry.
+const APP_URL: &str = tack_ide_lib::navigation_guards::BundleOrigin::of_this_platform(false).url();
+
 mod activity;
 mod agent_commands;
 mod app_menu;

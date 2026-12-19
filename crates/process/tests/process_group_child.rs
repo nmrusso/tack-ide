@@ -1,4 +1,4 @@
-//! `ProcessGroupChild` against real process groups.
+//! `ProcessGroupChild` against real process groups (a job object on Windows).
 
 #![expect(
     clippy::expect_used,
@@ -12,12 +12,52 @@ use std::thread;
 use process::ProcessGroupChild;
 use test_support::{TIMEOUT, eventually, process_exists, process_is_gone};
 
+/// What the leader does once it started its grandchild.
+#[derive(Clone, Copy)]
+enum Then {
+    /// Waits for the grandchild.
+    Wait,
+    /// Exits at once (status 0), leaving the grandchild running.
+    Exit,
+}
+
 /// A shell that starts a long `sleep` (its grandchild, in its group), prints the sleep's pid,
-/// then runs `then`.
-fn spawn_with_grandchild(then: &str) -> (ProcessGroupChild, u32) {
+/// then does `then`.
+#[cfg(unix)]
+fn grandchild_command(then: Then) -> Command {
+    let then = match then {
+        Then::Wait => "wait",
+        Then::Exit => "exit 0",
+    };
     let mut command = Command::new("/bin/sh");
+    command.args(["-c", &format!("/bin/sleep 30 & echo $!; {then}")]);
     command
-        .args(["-c", &format!("/bin/sleep 30 & echo $!; {then}")])
+}
+
+/// PowerShell starting a long `ping` through `cmd` (its grandchild), printing cmd's pid, then
+/// doing `then`.
+#[cfg(windows)]
+fn grandchild_command(then: Then) -> Command {
+    let then = match then {
+        Then::Wait => "$p.WaitForExit()",
+        Then::Exit => "exit 0",
+    };
+    let mut command = Command::new("powershell.exe");
+    command.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        &format!(
+            "$p = Start-Process -FilePath $env:ComSpec -ArgumentList '/d','/c','ping -n 30 127.0.0.1 >NUL' -NoNewWindow -PassThru; [Console]::Out.WriteLine($p.Id); [Console]::Out.Flush(); {then}"
+        ),
+    ]);
+    command
+}
+
+/// The leader of a group with a grandchild, and the grandchild's pid.
+fn spawn_with_grandchild(then: Then) -> (ProcessGroupChild, u32) {
+    let mut command = grandchild_command(then);
+    command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -31,10 +71,10 @@ fn spawn_with_grandchild(then: &str) -> (ProcessGroupChild, u32) {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+    ignore = "Unix only: process groups (a job object holds the group on Windows, as the tests below show)"
 )]
 fn it_leads_its_own_process_group() {
-    let (child, _) = spawn_with_grandchild("wait");
+    let (child, _) = spawn_with_grandchild(Then::Wait);
 
     let leader = child.id();
 
@@ -42,12 +82,8 @@ fn it_leads_its_own_process_group() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn ending_it_kills_the_whole_group_and_reaps_the_leader() {
-    let (mut child, grandchild) = spawn_with_grandchild("wait");
+    let (mut child, grandchild) = spawn_with_grandchild(Then::Wait);
     let leader = child.id();
     assert!(!child.leader_exited());
 
@@ -62,17 +98,16 @@ fn ending_it_kills_the_whole_group_and_reaps_the_leader() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn the_leader_exit_is_seen_without_reaping_it_so_the_group_can_still_be_ended() {
-    let (mut child, grandchild) = spawn_with_grandchild("exit 0");
+    let (mut child, grandchild) = spawn_with_grandchild(Then::Exit);
 
     assert!(child.wait_for_leader_exit());
     assert!(child.leader_exited());
-    // Not reaped: still a zombie, so its pid (the group id) cannot be reused yet.
-    assert!(process_exists(child.id()));
+    // Not reaped: still a zombie, so its pid (the group id) cannot be reused yet. Windows has no
+    // zombies (the child's handle keeps its pid).
+    if cfg!(unix) {
+        assert!(process_exists(child.id()));
+    }
 
     let status = child.end().expect("reaped");
 
@@ -84,12 +119,8 @@ fn the_leader_exit_is_seen_without_reaping_it_so_the_group_can_still_be_ended() 
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn reaping_a_leader_that_exited_does_not_signal_its_group() {
-    let (mut child, grandchild) = spawn_with_grandchild("exit 0");
+    let (mut child, grandchild) = spawn_with_grandchild(Then::Exit);
     assert!(child.wait_for_leader_exit());
 
     let status = child.reap().expect("reaped");
@@ -101,12 +132,8 @@ fn reaping_a_leader_that_exited_does_not_signal_its_group() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn dropping_it_unreaped_kills_the_group_and_reaps_the_leader() {
-    let (child, grandchild) = spawn_with_grandchild("wait");
+    let (child, grandchild) = spawn_with_grandchild(Then::Wait);
     let leader = child.id();
 
     drop(child);
@@ -119,12 +146,8 @@ fn dropping_it_unreaped_kills_the_group_and_reaps_the_leader() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn its_group_can_be_killed_while_another_thread_waits_for_the_leader() {
-    let (mut child, grandchild) = spawn_with_grandchild("wait");
+    let (mut child, grandchild) = spawn_with_grandchild(Then::Wait);
 
     // A waiter blocked on the leader shares it with whoever ends the group.
     let leader_exited = thread::scope(|scope| {
@@ -139,4 +162,22 @@ fn its_group_can_be_killed_while_another_thread_waits_for_the_leader() {
         eventually(TIMEOUT, || process_is_gone(grandchild)),
         "the grandchild {grandchild} is still running"
     );
+}
+
+/// What a program the app starts sees as its console window (Windows' `GetConsoleWindow`,
+/// through PowerShell): `0` when it has none.
+fn console_window_of_a_command() -> String {
+    let probe = "Add-Type -Namespace Probe -Name Console -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern System.IntPtr GetConsoleWindow();'; [Probe.Console]::GetConsoleWindow()";
+    let output = process::BoundedCommand::new("powershell.exe", std::time::Duration::from_secs(60))
+        .args(["-NoProfile", "-NonInteractive", "-Command", probe])
+        .run()
+        .expect("powershell ran");
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+#[test]
+#[cfg_attr(not(windows), ignore = "Windows only: console windows")]
+fn a_command_runs_without_a_console_window() {
+    assert_eq!(console_window_of_a_command(), "0");
 }

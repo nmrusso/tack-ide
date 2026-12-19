@@ -73,7 +73,7 @@ pub use application::queries::list_providers_query::ListProvidersQuery;
 pub use application::queries::locate_provider_session_query::LocateProviderSessionQuery;
 pub use application::queries::plan_launch_query::PlanLaunchQuery;
 pub use domain::events::activity_reported::ActivityReported;
-pub use domain::model::activity_hook::ActivityHook;
+pub use domain::model::activity_hook::{ActivityHook, HookRun};
 pub use domain::model::launch_options::{
     ClaudeEffort, ClaudeLaunchOptions, ClaudePermissionMode, CodexApproval, CodexLaunchOptions,
     CodexSandbox, LaunchOptions,

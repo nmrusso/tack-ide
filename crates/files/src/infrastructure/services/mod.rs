@@ -1,5 +1,7 @@
 pub(crate) mod bounded_file;
 pub(crate) mod entry_watches;
+#[cfg(windows)]
+pub(crate) mod explorer_system_revealer;
 pub(crate) mod file_ownership;
 #[cfg(any(target_os = "macos", test, feature = "test-support"))]
 pub(crate) mod finder_system_revealer;
@@ -19,5 +21,5 @@ pub(crate) mod save_fault;
 pub(crate) mod save_strategy;
 pub(crate) mod std_file_operations;
 pub(crate) mod step_hook;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub(crate) mod xdg_system_revealer;

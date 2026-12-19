@@ -1,5 +1,5 @@
 //! Builds the Resources module: the system's process table as the `ProcessStats` (`/proc` on
-//! Linux, `libproc` on macOS), the Session and Terminal modules
+//! Linux, `libproc` on macOS, `sysinfo` on Windows), the Session and Terminal modules
 //! as the `ResourceOwners`, the sampler, the watch and every handler. The composition root
 //! manages `ResourceHandlers` as Tauri state, registers `ui_events()`, then (once the app is set
 //! up) calls `forward_events_to_ui` and `start_sampling` (keeping the returned job until exit).
@@ -34,8 +34,10 @@ use crate::infrastructure::jobs::resource_sampling_job::ResourceSamplingJob;
 #[cfg(target_os = "macos")]
 use crate::infrastructure::services::libproc_process_stats::LibprocProcessStats;
 use crate::infrastructure::services::module_resource_owners::ModuleResourceOwners;
-#[cfg(any(not(target_os = "macos"), test, feature = "test-support"))]
+#[cfg(any(not(any(target_os = "macos", windows)), test, feature = "test-support"))]
 use crate::infrastructure::services::proc_fs_process_stats::ProcFsProcessStats;
+#[cfg(windows)]
+use crate::infrastructure::services::sysinfo_process_stats::SysinfoProcessStats;
 use crate::presentation::gateways::resource_usage_changed_event::ResourceUsageChangedEvent;
 use crate::presentation::gateways::resource_usage_changed_gateway;
 
@@ -162,11 +164,13 @@ pub fn proc_fs_process_stats(
 }
 
 /// `ProcessStats` on the live process table, for this process: `/proc` (Linux), `libproc`
-/// (macOS); none on Windows yet (`/proc`, which is not there: every sample fails).
+/// (macOS), `sysinfo` (Windows).
 pub fn system_process_stats() -> Arc<dyn ProcessStats> {
     #[cfg(target_os = "macos")]
     let stats = LibprocProcessStats::system();
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    let stats = SysinfoProcessStats::system();
+    #[cfg(not(any(target_os = "macos", windows)))]
     let stats = ProcFsProcessStats::system();
     Arc::new(stats)
 }
