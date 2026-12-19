@@ -86,6 +86,10 @@ fn a_save_leaves_no_temporary_file_behind() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_save_keeps_the_file_mode() {
     let scratch = Scratch::new();
     scratch.write("a.sh", "echo 1\n");
@@ -99,6 +103,10 @@ fn a_save_keeps_the_file_mode() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_read_only_file_is_still_refused_and_unchanged() {
     let scratch = Scratch::new();
     scratch.write("locked.txt", "original");
@@ -114,6 +122,10 @@ fn a_read_only_file_is_still_refused_and_unchanged() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn an_own_file_is_replaced_by_a_new_one() {
     let scratch = Scratch::new();
     scratch.write("notes/a.txt", "original");
@@ -127,6 +139,10 @@ fn an_own_file_is_replaced_by_a_new_one() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_file_with_hard_links_is_written_in_place_and_keeps_them() {
     let scratch = Scratch::new();
     scratch.write("notes/a.txt", "original");
@@ -144,6 +160,10 @@ fn a_file_with_hard_links_is_written_in_place_and_keeps_them() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn another_users_file_is_written_in_place_and_keeps_its_owner() {
     let scratch = Scratch::new();
     scratch.write("notes/a.txt", "original");
@@ -164,6 +184,10 @@ fn another_users_file_is_written_in_place_and_keeps_its_owner() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn saving_through_a_symlink_keeps_the_link_and_updates_its_target() {
     let scratch = Scratch::new();
     scratch.write("real/a.txt", "original");

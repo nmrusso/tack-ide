@@ -227,6 +227,10 @@ fn a_moved_head_has_its_branch_read_again_and_asked_about() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_rate_limit_leaves_the_host_alone_then_resumes() {
     let module = Module::new();
     module.git.worktree(LOGIN, Some("login"), None);

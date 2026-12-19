@@ -12,6 +12,10 @@ use test_support::{scratch_dir, trusting_everything};
 use crate::support::{Bridge, fixtures_dir};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn initialize_round_trips_through_the_bridge() {
     let bridge = Bridge::new(&[]);
     let (id, client) = bridge.start();
@@ -23,6 +27,10 @@ fn initialize_round_trips_through_the_bridge() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn the_server_runs_in_the_root_with_its_args() {
     let bridge = Bridge::new(&["--flag"]);
     let (id, client) = bridge.start();
@@ -34,6 +42,10 @@ fn the_server_runs_in_the_root_with_its_args() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn the_server_gets_the_given_environment_and_nothing_else() {
     // The login shell's environment: its `PATH` finds the server and `#!/usr/bin/env python3`.
     let path = format!("{}:/usr/local/bin:/usr/bin:/bin", fixtures_dir().display());
@@ -54,6 +66,10 @@ fn the_server_gets_the_given_environment_and_nothing_else() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn frames_are_split_and_joined_correctly() {
     let bridge = Bridge::new(&[]);
     let (id, client) = bridge.start();
@@ -74,6 +90,10 @@ fn frames_are_split_and_joined_correctly() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn content_length_counts_bytes_not_characters() {
     let bridge = Bridge::new(&[]);
     let (id, client) = bridge.start();
@@ -89,6 +109,10 @@ fn content_length_counts_bytes_not_characters() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_reconnecting_editor_is_answered_without_a_second_initialize() {
     let bridge = Bridge::new(&[]);
     let (id, first) = bridge.start();
@@ -118,6 +142,10 @@ fn a_reconnecting_editor_is_answered_without_a_second_initialize() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_server_that_crashes_is_reported_and_forgotten() {
     let bridge = Bridge::new(&[]);
     let (id, client) = bridge.start();
@@ -136,6 +164,10 @@ fn a_server_that_crashes_is_reported_and_forgotten() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_server_missing_from_the_search_path_is_reported_with_its_install_command() {
     let scratch = scratch_dir();
     let root = scratch.path();

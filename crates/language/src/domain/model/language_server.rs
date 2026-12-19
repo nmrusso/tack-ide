@@ -182,6 +182,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn is_keyed_by_root_and_server_name() {
         let server = server(at(0));
         assert_eq!(server.key().root().as_path(), Path::new("/work/repo"));
@@ -189,6 +193,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn never_stops_while_a_document_is_open() {
         let mut server = server(at(0));
         server.open_document(doc("main.rs"), at(0));
@@ -198,6 +206,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn stops_once_the_last_document_has_been_closed_for_the_grace() {
         let mut server = server(at(0));
         server.open_document(doc("a.rs"), at(0));
@@ -212,6 +224,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn opening_a_document_within_the_grace_cancels_the_stop() {
         let mut server = server(at(0));
         server.open_document(doc("a.rs"), at(0));
@@ -224,6 +240,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn a_server_that_never_got_a_document_stops_after_the_grace() {
         let server = server(at(0));
         assert!(!server.is_unused_for(at(29), GRACE));
@@ -231,6 +251,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn closing_an_unknown_document_changes_nothing_but_counts_as_use() {
         let mut server = server(at(0));
         server.open_document(doc("a.rs"), at(0));
@@ -242,6 +266,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn after_a_reload_documents_not_opened_again_are_dropped_at_their_deadline() {
         let mut server = server(at(0));
         server.open_document(doc("a.rs"), at(0));
@@ -262,6 +290,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn documents_dropped_after_a_reload_count_as_closed_at_their_deadline() {
         let mut server = server(at(0));
         server.open_document(doc("a.rs"), at(0));
@@ -275,6 +307,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn touching_renews_it_but_never_goes_back() {
         let mut server = server(at(1));
         server.touch(at(5));

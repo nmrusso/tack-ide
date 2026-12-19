@@ -25,6 +25,10 @@ fn owned(variables: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn a_package_script_leaves_nothing_of_its_run() {
     let variables = cleaned(&[
         ("HOME", "/home/dev"),
@@ -48,6 +52,10 @@ fn a_package_script_leaves_nothing_of_its_run() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn cargo_and_tauri_leave_nothing_of_their_run() {
     let variables = cleaned(&[
         ("CARGO", "/opt/rust/bin/cargo"),

@@ -30,6 +30,10 @@ fn handlers_with_trust(
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn git_runs_without_optional_locks() {
     let repo = Repo::with_initial_commit();
     repo.write("wip.txt", "w\n");
@@ -54,6 +58,10 @@ fn git_runs_without_optional_locks() {
 /// A status is read often: trusted, it costs `rev-parse` and `status`; untrusted, one more call
 /// for the config.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn trust_adds_no_git_call_and_distrust_one() {
     let untrusted: Arc<dyn TrustedRoots> = Arc::new(FakeTrustedRoots::default());
     let trusting: Arc<dyn TrustedRoots> = trusting_everything();
@@ -77,6 +85,10 @@ fn trust_adds_no_git_call_and_distrust_one() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_git_that_does_not_answer_is_killed_at_the_timeout() {
     let repo = Repo::with_initial_commit();
     let handlers = handlers_with(fixture("hangs.sh"), Duration::from_millis(300));

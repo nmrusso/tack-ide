@@ -83,6 +83,10 @@ fn a_change_on_disk_since_the_read_refuses_the_save() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn saving_keeps_the_file_in_place_with_its_permissions() {
     use test_support::unix::PermissionsExt;
     let scratch = Scratch::new();

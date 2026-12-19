@@ -5,6 +5,10 @@ use std::process::{Command, Stdio};
 use test_support::{TIMEOUT, eventually, process_is_gone};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_running_process_is_not_gone_and_an_exited_one_is_even_before_it_is_reaped() {
     let mut child = Command::new("/bin/sh")
         .args(["-c", "read line"])

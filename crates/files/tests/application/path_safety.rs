@@ -34,6 +34,10 @@ fn is_outside(result: Result<impl std::fmt::Debug, FilesError>) -> bool {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn files_outside_cannot_be_read_or_written() {
     let fixture = guarded();
     for path in ESCAPES {
@@ -59,6 +63,10 @@ fn files_outside_cannot_be_read_or_written() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn folders_outside_cannot_be_listed_or_created_in() {
     let fixture = guarded();
     for path in ["..", "/outside", "escape", "../app-old"] {
@@ -80,6 +88,10 @@ fn folders_outside_cannot_be_listed_or_created_in() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn entries_outside_cannot_be_renamed_moved_duplicated_or_deleted() {
     let fixture = guarded();
     let before = fixture.fs.snapshot();
@@ -119,6 +131,10 @@ fn entries_outside_cannot_be_renamed_moved_duplicated_or_deleted() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn nothing_can_be_moved_out_of_the_root() {
     let fixture = guarded();
     for target in ["..", "/outside", "escape", "/work/app-old"] {

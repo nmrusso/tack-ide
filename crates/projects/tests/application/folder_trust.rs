@@ -44,6 +44,10 @@ impl Fixture {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_new_project_is_untrusted_until_trusted_and_the_trust_can_be_taken_back() {
     let mut fixture = fixture();
     let id = fixture.open_project(APP);
@@ -68,6 +72,10 @@ fn a_new_project_is_untrusted_until_trusted_and_the_trust_can_be_taken_back() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_folder_in_no_project_is_untrusted() {
     let fixture = fixture();
     let id = fixture.open_project(APP);
@@ -86,6 +94,10 @@ fn a_folder_in_no_project_is_untrusted() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_folder_that_is_missing_relative_or_leads_out_of_the_project_is_untrusted() {
     let fixture = fixture();
     let id = fixture.open_project(APP);
@@ -110,6 +122,10 @@ fn a_folder_that_is_missing_relative_or_leads_out_of_the_project_is_untrusted() 
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn worktrees_follow_their_project_even_one_created_after_the_last_listing() {
     let fixture = fixture();
     fixture.git.repository(APP);
@@ -140,6 +156,10 @@ fn worktrees_follow_their_project_even_one_created_after_the_last_listing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_untrusted_project_inside_a_trusted_one_stays_untrusted_even_closed() {
     let fixture = fixture();
     let outer = fixture.open_project("/work");
@@ -163,6 +183,10 @@ fn an_untrusted_project_inside_a_trusted_one_stays_untrusted_even_closed() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn closing_and_opening_again_keeps_the_decision() {
     let fixture = fixture();
     let id = fixture.open_project(APP);

@@ -82,6 +82,10 @@ fn the_run(fixture: &Fixture, id: &str) -> RunView {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn two_racing_restarts_spawn_one_terminal_and_refuse_the_other() {
     let fixture = waiting_fixture();
     let key = with_port_configuration(&fixture);
@@ -135,6 +139,10 @@ fn two_racing_restarts_spawn_one_terminal_and_refuse_the_other() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_restart_in_flight_refuses_start_and_stop() {
     let fixture = waiting_fixture();
     let key = with_port_configuration(&fixture);
@@ -180,6 +188,10 @@ fn a_restart_in_flight_refuses_start_and_stop() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_restart_with_no_port_to_give_ends_failed_not_restarting() {
     let fixture = fixture();
     let key = with_port_configuration(&fixture);
@@ -203,6 +215,10 @@ fn a_restart_with_no_port_to_give_ends_failed_not_restarting() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_start_waiting_for_its_port_does_not_hold_the_registry() {
     let fixture = waiting_fixture();
     let key = with_port_configuration(&fixture);

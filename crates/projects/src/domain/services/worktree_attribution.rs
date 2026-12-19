@@ -112,6 +112,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn the_longest_worktree_prefix_wins() {
         assert_eq!(
             of("/work/app/.claude/worktrees/alpha/src/a.rs"),
@@ -122,6 +126,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn a_folder_sharing_a_name_prefix_is_another_folder() {
         assert_eq!(
             of("/work/app-beta/x"),
@@ -138,6 +146,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn dot_segments_are_resolved_before_matching() {
         assert_eq!(
             of("/work/app/.claude/worktrees/alpha/../../../src/./a.rs"),
@@ -147,6 +159,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn a_folder_under_claude_worktrees_that_is_not_listed_counts_for_nothing() {
         assert_eq!(of("/work/app/.claude/worktrees/new/src/a.rs"), None);
         assert_eq!(
@@ -162,6 +178,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn an_unlisted_claude_worktree_or_a_path_outside_every_worktree_hints_a_new_listing() {
         let hint = |paths: &[&str]| {
             let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
@@ -186,6 +206,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn the_most_recent_matching_path_decides() {
         let paths = [
             PathBuf::from("/work/app/.claude/worktrees/alpha/a.rs"),

@@ -31,6 +31,10 @@ fn large_tree() -> Scratch {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_large_tree_watched_and_unwatched_again_reports_its_deep_changes_only() {
     let scratch = large_tree();
     let mut real = real();

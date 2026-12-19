@@ -97,6 +97,10 @@ fn changed_at(folder: &Path, at: SystemTime) {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Windows file semantics (sharing, locks, special files)"
+)]
 fn a_kiro_tree_without_git_uses_the_most_recently_changed_feature() {
     let scratch = scratch_dir();
     scratch.write(".kiro/specs/login/requirements.md", "# Requirements\n");

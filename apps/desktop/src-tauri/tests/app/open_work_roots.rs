@@ -85,6 +85,10 @@ fn an_open_projects_folder_and_what_is_inside_it_are_known_nothing_else() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn every_worktree_of_an_open_projects_repository_is_known_even_one_no_session_runs_in() {
     let scratch = project_scratch();
     let base = scratch.path().to_path_buf();

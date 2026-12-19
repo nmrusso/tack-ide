@@ -32,6 +32,10 @@ fn names_in(status: &PullRequestStatus, state: CheckState) -> Vec<&str> {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn an_open_pull_request_with_passing_checks_and_its_unresolved_threads() {
     let worktree = Worktree::listing("open_passing.json");
 
@@ -93,6 +97,10 @@ fn an_open_pull_request_with_passing_checks_and_its_unresolved_threads() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn failing_checks_count_failures_timeouts_and_leave_skipped_ones_out() {
     let worktree = Worktree::listing("failing.json");
 
@@ -124,6 +132,10 @@ fn failing_checks_count_failures_timeouts_and_leave_skipped_ones_out() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn pending_checks_without_times_or_links_have_none() {
     let worktree = Worktree::listing("pending.json");
 
@@ -149,6 +161,10 @@ fn pending_checks_without_times_or_links_have_none() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_draft_without_checks_nor_required_reviews() {
     let worktree = Worktree::listing("draft.json");
 
@@ -163,6 +179,10 @@ fn a_draft_without_checks_nor_required_reviews() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_merged_pull_request_is_the_newest_and_its_threads_are_not_asked_for() {
     let worktree = Worktree::listing("merged.json");
 
@@ -175,6 +195,10 @@ fn a_merged_pull_request_is_the_newest_and_its_threads_are_not_asked_for() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn the_open_pull_request_wins_over_a_newer_closed_one_and_unknown_fields_are_ignored() {
     let worktree = Worktree::listing("open_after_closed.json");
 
@@ -185,6 +209,10 @@ fn the_open_pull_request_wins_over_a_newer_closed_one_and_unknown_fields_are_ign
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_branch_without_pull_request() {
     let worktree = Worktree::listing("no_pull_request.json");
 
@@ -195,6 +223,10 @@ fn a_branch_without_pull_request() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn threads_that_cannot_be_read_are_unknown_not_a_failure() {
     let worktree = Worktree::new();
     worktree.copy("open_passing.json", "pr.json");
@@ -207,6 +239,10 @@ fn threads_that_cannot_be_read_are_unknown_not_a_failure() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn not_logged_in_is_not_authenticated() {
     let worktree = Worktree::failing(
         "To get started with GitHub CLI, please run:  gh auth login\n\
@@ -221,6 +257,10 @@ fn not_logged_in_is_not_authenticated() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_remote_that_is_not_github_is_unsupported() {
     let worktree = Worktree::failing(
         "none of the git remotes configured for this repository point to a known GitHub host. \
@@ -235,6 +275,10 @@ fn a_remote_that_is_not_github_is_unsupported() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_repository_without_remotes_is_unsupported() {
     let worktree = Worktree::failing("no git remotes found", 1);
 
@@ -245,6 +289,10 @@ fn a_repository_without_remotes_is_unsupported() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_rate_limit_is_told_apart() {
     for message in [
         "GraphQL: API rate limit exceeded for user ID 1234.",
@@ -260,6 +308,10 @@ fn a_rate_limit_is_told_apart() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn any_other_failure_says_why() {
     let worktree = Worktree::failing("error connecting to api.github.com\ncheck your internet", 1);
 
@@ -270,6 +322,10 @@ fn any_other_failure_says_why() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn output_that_is_not_the_expected_json_is_a_failure() {
     let worktree = Worktree::new();
     worktree.write("pr.json", "Showing 1 of 1 pull request");
@@ -306,6 +362,10 @@ fn gh_missing_from_the_login_path_or_at_its_path() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn a_login_environment_without_a_path_looks_gh_up_on_the_apps_own() {
     let worktree = Worktree::new();
     // `true` stands for `gh` (never the real one): on the app's PATH, it runs instead of missing.
@@ -317,6 +377,10 @@ fn a_login_environment_without_a_path_looks_gh_up_on_the_apps_own() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn gh_is_found_on_the_login_path() {
     let worktree = Worktree::listing("no_pull_request.json");
     let bin = fixtures().join("bin");
@@ -331,6 +395,10 @@ fn gh_is_found_on_the_login_path() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn gh_runs_in_the_worktree_without_prompts_nor_pager() {
     let worktree = Worktree::listing("no_pull_request.json");
 
@@ -343,6 +411,10 @@ fn gh_runs_in_the_worktree_without_prompts_nor_pager() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn the_git_gh_runs_does_not_run_the_repositorys_commands() {
     let worktree = Worktree::listing("no_pull_request.json");
     let marker = worktree.path().join("marker");
@@ -362,6 +434,10 @@ fn the_git_gh_runs_does_not_run_the_repositorys_commands() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_gh_that_does_not_finish_in_time_is_killed() {
     let worktree = Worktree::listing("no_pull_request.json");
     worktree.write("pr.sleep", "30");
@@ -378,6 +454,10 @@ fn a_gh_that_does_not_finish_in_time_is_killed() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_worktree_that_is_gone_is_asked_about_from_its_repository() {
     let worktree = Worktree::listing("open_passing.json");
     git(worktree.path(), &["init", "-q"]);

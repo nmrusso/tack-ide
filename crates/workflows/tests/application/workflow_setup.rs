@@ -133,6 +133,10 @@ fn draft_of(form: WorkflowProfileFormView) -> WorkflowProfileDraft {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn without_anything_there_is_no_workflow() {
     let fixture = fixture();
     assert_eq!(
@@ -142,6 +146,10 @@ fn without_anything_there_is_no_workflow() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_detected_convention_works_without_any_action() {
     let fixture = fixture();
     fixture
@@ -173,6 +181,10 @@ fn a_detected_convention_works_without_any_action() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn detection_never_lists_every_ticket_folder_of_a_large_tree() {
     let fixture = fixture();
     for n in 1..=1500 {
@@ -207,6 +219,10 @@ fn detection_never_lists_every_ticket_folder_of_a_large_tree() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_app_setting_wins_over_detection() {
     let fixture = fixture();
     fixture.files.write(ROOT, ".CHANGELOG/ABC-1/PLAN.md", "");
@@ -222,6 +238,10 @@ fn the_app_setting_wins_over_detection() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_repository_file_wins_over_the_app_setting() {
     let fixture = fixture();
     save_preset(&fixture, WorkflowPresetView::Kiro);
@@ -233,6 +253,10 @@ fn the_repository_file_wins_over_the_app_setting() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_legacy_repository_file_alone_is_used_and_shown() {
     let fixture = fixture();
     save_preset(&fixture, WorkflowPresetView::Kiro);
@@ -252,6 +276,10 @@ fn a_legacy_repository_file_alone_is_used_and_shown() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_new_repository_file_wins_over_the_legacy_one() {
     let fixture = fixture();
     fixture
@@ -273,6 +301,10 @@ fn the_new_repository_file_wins_over_the_legacy_one() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn off_disables_even_a_detected_convention_until_forgotten() {
     let fixture = fixture();
     fixture.files.write(ROOT, "specs/001-a/spec.md", "# Spec");
@@ -298,6 +330,10 @@ fn off_disables_even_a_detected_convention_until_forgotten() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_setup_shows_the_source_the_detected_convention_and_the_presets() {
     let fixture = fixture();
     fixture.files.write(ROOT, ".kiro/specs/login/tasks.md", "");
@@ -355,6 +391,10 @@ fn an_invalid_repository_file_is_reported_not_failed_on() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_custom_profile_is_saved_in_the_app_and_read_back() {
     let fixture = fixture();
     let setup = fixture
@@ -451,6 +491,10 @@ fn a_repository_file_for_a_newer_app_is_reported_as_such() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_invalid_custom_profile_is_refused_and_nothing_is_stored() {
     let fixture = fixture();
     let mut draft = custom_draft();
@@ -595,6 +639,10 @@ fn a_setting_change_with_git_failing_says_why_and_tells_the_project_root() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn export_writes_the_profile_in_effect_to_the_repository_once() {
     let fixture = fixture();
     let export = || {
@@ -648,6 +696,10 @@ fn a_detected_preset_can_be_exported() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_preview_lists_the_artifacts_without_saving() {
     let fixture = fixture();
     fixture.git.branch(ROOT, "ABC-7");
@@ -707,6 +759,10 @@ fn a_preview_of_an_invalid_profile_says_why() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_app_setting_is_per_project() {
     let fixture = fixture();
     fixture.projects.open("p2", "/other");

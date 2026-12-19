@@ -257,6 +257,10 @@ fn alive(pid: &str) -> bool {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_real_run_gets_a_free_port_announces_its_url_and_stops_with_its_children() {
     let app = start();
     // Someone else holds the default port.
@@ -309,6 +313,10 @@ fn a_real_run_gets_a_free_port_announces_its_url_and_stops_with_its_children() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_run_that_exits_reports_its_code() {
     let app = start();
     let configuration = app.save("check", "exit 3", None).expect("saved");

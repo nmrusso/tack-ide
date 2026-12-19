@@ -15,6 +15,10 @@ fn set(directory: &str, branch: &str) -> SetBaseBranchCommand {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_chosen_base_applies_to_every_worktree_of_the_repository() {
     let mut fixture = fixture();
     fixture.git.worktree(MAIN, Some("main"), Some("m1"));
@@ -49,6 +53,10 @@ fn the_chosen_base_applies_to_every_worktree_of_the_repository() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_branch_that_does_not_exist_is_refused() {
     let mut fixture = fixture();
     fixture.git.worktree(MAIN, Some("main"), Some("m1"));
@@ -64,6 +72,10 @@ fn a_branch_that_does_not_exist_is_refused() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_name_git_would_read_as_an_option_is_refused() {
     let fixture = fixture();
     fixture.git.worktree(MAIN, Some("main"), Some("m1"));

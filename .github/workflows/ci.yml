@@ -29,10 +29,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-15, windows-latest]
+        os: [ubuntu-22.04, macos-15, windows-2022]
     runs-on: ${{ matrix.os }}
     # A test that hangs ends the job instead of holding a runner for hours. Windows builds slower.
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 120 || 90 }}
+    timeout-minutes: ${{ matrix.os == 'windows-2022' && 120 || 90 }}
     permissions:
       contents: read
     # The same steps everywhere: Git's bash on Windows.

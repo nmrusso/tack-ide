@@ -46,6 +46,10 @@ fn head_of(directory: &Path, revision: &str) -> String {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn lists_the_pushed_files_only_and_counts_the_commits_apart() {
     let (_repo, feature) = pushed();
     let on_host = head_of(&feature, "HEAD~1");
@@ -65,6 +69,10 @@ fn lists_the_pushed_files_only_and_counts_the_commits_apart() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_push_from_elsewhere_is_out_of_date_until_it_is_fetched() {
     let (repo, feature) = pushed();
     let elsewhere = scratch_dir();
@@ -94,6 +102,10 @@ fn a_push_from_elsewhere_is_out_of_date_until_it_is_fetched() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_branch_never_pushed_has_no_files() {
     let repo = Repo::with_initial_commit();
     let feature = repo.add_worktree("feature");

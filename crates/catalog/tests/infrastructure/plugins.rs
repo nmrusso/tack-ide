@@ -68,6 +68,10 @@ fn plugin_items(items: &[catalog::CatalogItemView]) -> Vec<(String, CatalogItemK
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn enabled_plugins_are_listed_namespaced_from_their_latest_install() {
     let fixture = Fixture::new();
     installed(&fixture);
@@ -91,6 +95,10 @@ fn enabled_plugins_are_listed_namespaced_from_their_latest_install() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_project_enables_its_own_plugins_and_sees_its_local_installs() {
     let fixture = Fixture::new();
     installed(&fixture);

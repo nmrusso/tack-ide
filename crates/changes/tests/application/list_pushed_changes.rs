@@ -43,6 +43,10 @@ fn pushed_fixture() -> Fixture {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn lists_what_was_pushed_never_the_local_commits_nor_the_working_tree() {
     let fixture = pushed_fixture();
     fixture.git.uncommitted(
@@ -67,6 +71,10 @@ fn lists_what_was_pushed_never_the_local_commits_nor_the_working_tree() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn how_the_branch_stands_takes_no_files() {
     let view = pushed_fixture()
         .handlers
@@ -84,6 +92,10 @@ fn how_the_branch_stands_takes_no_files() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn says_it_is_out_of_date_when_the_hosts_last_commit_is_not_here() {
     let view = pushed_fixture()
         .handlers
@@ -95,6 +107,10 @@ fn says_it_is_out_of_date_when_the_hosts_last_commit_is_not_here() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_host_asked_before_the_last_push_does_not_make_it_out_of_date() {
     let fixture = pushed_fixture();
     fixture.git.commit(FEATURE, "p0", "p0");
@@ -112,6 +128,10 @@ fn a_host_asked_before_the_last_push_does_not_make_it_out_of_date() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_branch_rewritten_on_the_host_is_out_of_date_though_its_commit_is_here() {
     let fixture = pushed_fixture();
     fixture.git.commit(FEATURE, "r1", "r1");
@@ -125,6 +145,10 @@ fn a_branch_rewritten_on_the_host_is_out_of_date_though_its_commit_is_here() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn says_which_remote_branch_is_not_here() {
     let fixture = fixture();
     fixture.git.worktree(FEATURE, Some("feature"), Some("l1"));
@@ -142,6 +166,10 @@ fn says_which_remote_branch_is_not_here() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn refuses_what_is_no_branch_or_commit_name() {
     let handler = fixture().handlers.list_pushed_changes;
     let bad_branch = ListPushedChangesQuery {

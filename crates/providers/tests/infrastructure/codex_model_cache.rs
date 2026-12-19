@@ -113,6 +113,10 @@ fn a_file_that_is_missing_or_is_no_cache_means_no_models() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Windows file semantics (sharing, locks, special files)"
+)]
 fn a_huge_file_a_folder_or_a_fifo_is_not_read() {
     let huge = CodexHome::with(cache(&[entry("first", "First", "list", 1)]));
     let file = fs::OpenOptions::new()

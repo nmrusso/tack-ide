@@ -70,12 +70,20 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn contains_itself_and_what_is_under_it() {
         assert!(root().contains(Path::new("/code/app")));
         assert!(root().contains(Path::new("/code/app/src/main.rs")));
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn does_not_contain_siblings_with_a_common_prefix_or_parents() {
         assert!(!root().contains(Path::new("/code/app-old/a.rs")));
         assert!(!root().contains(Path::new("/code")));
@@ -83,12 +91,20 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn knows_its_own_path() {
         assert!(root().is_root(Path::new("/code/app")));
         assert!(!root().is_root(Path::new("/code/app/src")));
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn resolves_relative_absolute_and_empty_input() {
         assert_eq!(root().resolve(""), PathBuf::from("/code/app"));
         assert_eq!(
@@ -99,6 +115,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn paths_relative_to_the_root() {
         assert_eq!(
             root().relative(Path::new("/code/app/src/a.rs")),

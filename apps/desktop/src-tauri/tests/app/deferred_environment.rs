@@ -108,6 +108,10 @@ fn desktop_environment(home: &std::path::Path) -> UserEnvironment {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn while_the_login_shell_is_unknown_the_usual_folders_of_programs_are_searched_too() {
     let home = scratch_dir();
     let local = home.folder(".local/bin");
@@ -137,6 +141,10 @@ fn while_the_login_shell_is_unknown_the_usual_folders_of_programs_are_searched_t
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn a_login_shell_that_fails_without_a_cache_leaves_the_usual_folders_at_once() {
     let home = scratch_dir();
     let local = home.folder(".local/bin");
@@ -160,6 +168,10 @@ fn a_login_shell_that_fails_without_a_cache_leaves_the_usual_folders_at_once() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
+)]
 fn a_resolved_environment_is_cached_privately_and_used_at_once_by_the_next_start() {
     let scratch = scratch_dir();
     let dir = scratch.path().to_path_buf();

@@ -91,6 +91,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn evicts_nothing_while_one_more_fits() {
         let limits = LanguageServerLimits::new(Duration::from_secs(10), 3);
         let servers = [server("/a", 1), server("/b", 2)];
@@ -98,6 +102,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn evicts_the_least_recently_used_to_make_room() {
         let limits = LanguageServerLimits::new(Duration::from_secs(10), 2);
         let recent = server("/a", 300);

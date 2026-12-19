@@ -65,6 +65,10 @@ fn list(repo: &ScratchDir) -> Listed {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn links_to_one_huge_task_keep_a_short_text_each() {
     let repo = with_profile(&artifact("t", "p/*", "tasks"));
     repo.write("big.md", format!("- [>] {}", "A".repeat(1024 * 1024)));
@@ -84,6 +88,10 @@ fn links_to_one_huge_task_keep_a_short_text_each() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn files_too_large_to_read_spend_the_budget_and_are_logged_once() {
     let repo = with_profile(&format!(
         "{}{}",

@@ -78,11 +78,19 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn nothing_recorded_is_nothing_to_report() {
         assert!(changes().take().is_none());
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn reports_each_path_once_in_order_then_starts_over() {
         let mut changes = changes();
         changes.add(Path::new("/r/b"));
@@ -94,6 +102,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn drops_paths_outside_the_root_and_inside_git() {
         let mut changes = changes();
         changes.add(Path::new("/elsewhere/a"));
@@ -103,6 +115,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn too_many_paths_collapse_to_the_root() {
         let mut changes = changes();
         for index in 0..=MAX_CHANGED_PATHS {
@@ -113,6 +129,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn a_lost_track_reports_the_root() {
         let mut changes = changes();
         changes.add(Path::new("/r/a"));

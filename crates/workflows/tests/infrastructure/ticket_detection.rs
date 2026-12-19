@@ -31,6 +31,10 @@ fn modified_at(root: &Path, relative: &str, secs: u64) {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_suffixed_branch_finds_its_ticket_folder() {
     let repo = repo(&[
         (".tack/workflow.toml", SDD_PROFILE),
@@ -53,6 +57,10 @@ fn a_suffixed_branch_finds_its_ticket_folder() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_ticket_folders_a_branch_changed_are_the_candidates_committed_or_not() {
     let repo = repo(&[
         (".tack/workflow.toml", SDD_PROFILE),

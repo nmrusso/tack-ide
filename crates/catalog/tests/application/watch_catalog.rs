@@ -18,6 +18,10 @@ fn watch(root: Option<&str>) -> WatchCatalogCommand {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn watching_a_root_follows_the_users_folders_and_the_roots_own() {
     let module = module();
     module
@@ -40,6 +44,10 @@ fn watching_a_root_follows_the_users_folders_and_the_roots_own() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn changes_are_published_with_their_root() {
     let mut module = module();
     module
@@ -66,6 +74,10 @@ fn changes_are_published_with_their_root() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn unwatching_a_root_keeps_the_users_folders() {
     let module = module();
     module
@@ -92,6 +104,10 @@ fn unwatching_a_root_keeps_the_users_folders() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_unknown_root_is_not_watched() {
     let module = module();
     module
@@ -110,6 +126,10 @@ fn an_unknown_root_is_not_watched() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn unwatching_a_root_forgets_what_its_listing_returned() {
     const PROJECT_SKILL: &str = "/code/app/.claude/skills/ship/SKILL.md";
     let module = module();

@@ -102,6 +102,10 @@ impl Layout {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn the_hook_is_staged_under_the_target_triple_of_the_build() {
     let layout = Layout::new();
 
@@ -116,6 +120,10 @@ fn the_hook_is_staged_under_the_target_triple_of_the_build() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn run_by_hand_it_stages_the_hook_for_the_host() {
     let layout = Layout::new();
 
@@ -129,6 +137,10 @@ fn run_by_hand_it_stages_the_hook_for_the_host() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_universal_mac_build_gets_both_architectures_and_their_union() {
     let layout = Layout::new();
 
@@ -148,6 +160,10 @@ fn a_universal_mac_build_gets_both_architectures_and_their_union() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_failed_build_stages_nothing() {
     let layout = Layout::new();
     layout.dir.write("bin/cargo", "#!/bin/sh\nexit 101\n");

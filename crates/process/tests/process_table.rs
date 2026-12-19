@@ -36,6 +36,10 @@ fn read_pids(file: &Path, count: usize) -> Vec<u32> {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn a_session_lists_its_leader_and_what_it_started_not_other_processes() {
     let scratch = scratch_dir();
     let pids = scratch.path().join("pids");
@@ -67,6 +71,10 @@ fn a_session_lists_its_leader_and_what_it_started_not_other_processes() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn a_process_runs_until_it_exits_even_before_it_is_reaped() {
     assert!(process_table::is_running(std::process::id()));
     let mut child = Command::new("/bin/sleep")
@@ -86,6 +94,10 @@ fn a_process_runs_until_it_exits_even_before_it_is_reaped() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn a_process_works_in_the_folder_it_moved_to() {
     let scratch = scratch_dir();
     let moved = scratch.path().join("moved");
@@ -109,6 +121,10 @@ fn a_process_works_in_the_folder_it_moved_to() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn the_accounts_shell_is_a_program_that_exists() {
     let shell = account_shell().expect("the account names a shell");
 

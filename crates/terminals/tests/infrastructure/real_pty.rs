@@ -12,6 +12,10 @@ use test_support::{TIMEOUT, next_event, scratch_dir};
 use crate::support::{CollectedOutput, SESSION_ID, Shell};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_real_shell_echoes_hi_resizes_and_is_killed() {
     let mut shell = Shell::spawn();
 
@@ -56,6 +60,10 @@ fn a_real_shell_echoes_hi_resizes_and_is_killed() {
 /// Keystrokes, pastes and split escape sequences arrive as many small writes: the PTY must get
 /// them in the order they were sent.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn many_small_writes_reach_the_pty_in_order() {
     let shell = Shell::spawn();
     let text: String = ('a'..='z').chain('A'..='Z').chain('0'..='9').collect();
@@ -68,6 +76,10 @@ fn many_small_writes_reach_the_pty_in_order() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn the_shell_starts_in_the_cwd_with_the_session_id_and_term_in_its_env() {
     let shell = Shell::spawn();
 
@@ -81,6 +93,10 @@ fn the_shell_starts_in_the_cwd_with_the_session_id_and_term_in_its_env() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_shell_that_exits_by_itself_publishes_terminal_exited_with_its_code() {
     let mut shell = Shell::spawn();
 
@@ -154,6 +170,10 @@ fn a_program_that_cannot_start_fails_with_the_cause_from_the_pty_library() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_program_runs_with_its_args_and_env_in_the_cwd_and_its_exit_is_published() {
     let handlers = TerminalHandlers::with_shell("/bin/sh");
     let mut exits = handlers.exits().subscribe();
@@ -193,6 +213,10 @@ fn a_program_runs_with_its_args_and_env_in_the_cwd_and_its_exit_is_published() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn the_given_environment_replaces_the_apps_own() {
     // As the app builds them (its login-shell environment, Settings' shell).
     let handlers = TerminalHandlers::new(
@@ -262,6 +286,10 @@ fn the_given_environment_replaces_the_apps_own() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn the_folder_its_process_works_in_follows_cd() {
     let shell = Shell::spawn();
     let sub = shell.cwd.join("sub");
@@ -284,6 +312,10 @@ fn the_folder_its_process_works_in_follows_cd() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn its_process_is_named_by_pid_while_it_runs() {
     let shell = Shell::spawn();
     let pid = shell

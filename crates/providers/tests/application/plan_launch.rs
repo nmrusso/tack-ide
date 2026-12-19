@@ -23,6 +23,10 @@ fn query(kind: ProviderKind, session_id: Option<&str>, name: Option<&str>) -> Pl
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn plans_claude_with_the_binary_on_path_the_session_id_and_the_name() {
     let fixture = fixture();
     fixture.locator.install("claude", Ok("2.1.346"));
@@ -54,6 +58,10 @@ fn plans_claude_with_the_binary_on_path_the_session_id_and_the_name() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn plans_codex_plain() {
     let fixture = fixture();
     fixture.locator.install("codex", Ok("codex-cli 0.169.0"));
@@ -69,6 +77,10 @@ fn plans_codex_plain() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn does_not_run_the_version_probe() {
     let fixture = fixture();
     fixture.locator.install("codex", Ok("codex-cli 0.169.0"));
@@ -99,6 +111,10 @@ fn a_provider_not_on_path_cannot_be_launched() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn launch_rules_reach_the_caller() {
     let fixture = fixture();
     fixture.locator.install("claude", Ok("2.1.346"));
@@ -129,6 +145,10 @@ fn launch_rules_reach_the_caller() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn plans_the_resume_of_a_claude_session_and_of_a_codex_one() {
     let fixture = fixture();
     fixture.locator.install("claude", Ok("2.1.346"));
@@ -172,6 +192,10 @@ fn hook() -> ActivityHook {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn with_an_activity_hook_claude_reports_its_hooks_to_the_app() {
     let fixture = fixture();
     fixture.locator.install("claude", Ok("2.1.346"));
@@ -197,6 +221,10 @@ fn with_an_activity_hook_claude_reports_its_hooks_to_the_app() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn without_an_activity_hook_claude_gets_no_settings() {
     let fixture = fixture();
     fixture.locator.install("claude", Ok("2.1.346"));
@@ -212,6 +240,10 @@ fn without_an_activity_hook_claude_gets_no_settings() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn with_an_activity_hook_codex_notifies_the_app_after_each_turn() {
     let fixture = fixture();
     fixture.locator.install("codex", Ok("codex-cli 0.169.0"));
@@ -235,6 +267,10 @@ fn with_an_activity_hook_codex_notifies_the_app_after_each_turn() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn claude_launch_options_go_after_its_own_arguments_and_extra_args_last() {
     let fixture = fixture();
     fixture.locator.install("claude", Ok("2.1.346"));
@@ -280,6 +316,10 @@ fn claude_launch_options_go_after_its_own_arguments_and_extra_args_last() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn codex_launch_options_go_after_resume_and_before_its_session_id() {
     let fixture = fixture();
     fixture.locator.install("codex", Ok("codex-cli 0.169.0"));
@@ -321,6 +361,10 @@ fn codex_launch_options_go_after_resume_and_before_its_session_id() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn launch_options_of_another_provider_are_refused() {
     let fixture = fixture();
     fixture.locator.install("claude", Ok("2.1.346"));

@@ -51,6 +51,10 @@ fn snapshots_older_than_a_week_are_deleted_at_startup_and_newer_ones_kept() {
 
 /// Its folder is private in the app; the file does not rely on it.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_snapshot_is_readable_by_the_user_only_wherever_its_folder_is() {
     let data = scratch_dir();
     let snapshots = data.path().join("preview/snapshots");

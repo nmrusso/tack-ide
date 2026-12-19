@@ -6,6 +6,10 @@ use serde_json::json;
 use crate::fakes::{fixture, list};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn lists_every_provider_with_its_path_and_version() {
     let fixture = fixture();
     fixture
@@ -61,6 +65,10 @@ fn a_provider_not_on_path_is_not_installed_and_never_asked_its_version() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_provider_whose_version_times_out_or_fails_is_unresponsive() {
     let fixture = fixture();
     fixture.locator.install(

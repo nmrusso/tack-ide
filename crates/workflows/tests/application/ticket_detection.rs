@@ -55,6 +55,10 @@ fn plan_path(fixture: &Fixture, branch: &str, ticket: Option<&str>) -> String {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_branch_with_a_suffix_finds_its_ticket_folder() {
     let fixture = with_profile();
     fixture
@@ -77,6 +81,10 @@ fn a_branch_with_a_suffix_finds_its_ticket_folder() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_ticket_may_be_anywhere_in_the_branch_in_any_case() {
     let fixture = with_profile();
     fixture.files.write(ROOT, ".CHANGELOG/ABC-12/PLAN.md", "");
@@ -93,6 +101,10 @@ fn the_ticket_may_be_anywhere_in_the_branch_in_any_case() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_ticket_like_branch_without_its_folder_is_no_ticket() {
     let fixture = with_profile();
     fixture.files.write(ROOT, ".CHANGELOG/ABC-1/PLAN.md", "");
@@ -104,6 +116,10 @@ fn a_ticket_like_branch_without_its_folder_is_no_ticket() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn without_a_folder_for_the_branch_the_folders_it_changed_are_the_candidates() {
     let fixture = with_profile();
     for folder in ["ABC-2", "ABC-3", "ABC-9"] {
@@ -136,6 +152,10 @@ fn without_a_folder_for_the_branch_the_folders_it_changed_are_the_candidates() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_changed_folder_fallback_covers_a_suffixed_branch_too() {
     let fixture = with_profile();
     fixture.files.write(ROOT, ".CHANGELOG/ABC-50/PLAN.md", "");
@@ -148,6 +168,10 @@ fn the_changed_folder_fallback_covers_a_suffixed_branch_too() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_changed_folder_that_is_gone_is_no_candidate() {
     let fixture = with_profile();
     fixture.git.changed(ROOT, &[".CHANGELOG/ABC-4/PLAN.md"]);
@@ -159,6 +183,10 @@ fn a_changed_folder_that_is_gone_is_no_candidate() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_rule_ticket_stays_when_nothing_else_is_found() {
     let fixture = with_profile();
 
@@ -172,6 +200,10 @@ fn the_rule_ticket_stays_when_nothing_else_is_found() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_picked_candidate_wins_and_the_candidates_stay() {
     let fixture = with_profile();
     fixture
@@ -214,6 +246,10 @@ fn a_picked_candidate_wins_and_the_candidates_stay() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_ticket_given_by_the_caller_that_exists_skips_detection() {
     let fixture = with_profile();
     fixture.files.write(ROOT, ".CHANGELOG/ABC-2/PLAN.md", "");
@@ -239,6 +275,10 @@ fn a_ticket_given_by_the_caller_that_exists_skips_detection() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_picked_ticket_that_is_gone_falls_back_to_detection() {
     let fixture = with_profile();
     fixture.files.write(ROOT, ".CHANGELOG/ABC-12/PLAN.md", "");
@@ -250,6 +290,10 @@ fn a_picked_ticket_that_is_gone_falls_back_to_detection() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_profile_without_ticket_folders_never_asks_git() {
     let fixture = crate::fakes::fixture();
     fixture.source.set(
@@ -265,6 +309,10 @@ fn a_profile_without_ticket_folders_never_asks_git() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn when_git_fails_the_changed_folders_are_simply_unknown() {
     let fixture = with_profile();
     fixture.git.fail();

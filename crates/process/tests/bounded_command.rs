@@ -60,6 +60,10 @@ fn read_pid(file: &Path) -> u32 {
 // --- BoundedCommand ---
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_finished_command_reports_its_output_and_exit_status() {
     let output = sh("echo out; echo ' err ' >&2; exit 3", TIMEOUT)
         .run()
@@ -72,6 +76,10 @@ fn a_finished_command_reports_its_output_and_exit_status() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_command_past_its_deadline_is_killed_with_its_grandchild() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("sleep.pid");
@@ -97,6 +105,10 @@ fn a_command_past_its_deadline_is_killed_with_its_grandchild() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_helper_that_keeps_the_output_open_after_the_command_exited_is_bounded_and_killed() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("helper.pid");
@@ -117,6 +129,10 @@ fn a_helper_that_keeps_the_output_open_after_the_command_exited_is_bounded_and_k
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn output_complete_at_its_marker_does_not_wait_for_a_helper_holding_it_open() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("helper.pid");
@@ -147,6 +163,10 @@ fn output_complete_at_its_marker_does_not_wait_for_a_helper_holding_it_open() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn output_complete_at_its_marker_leaves_a_helper_that_let_the_output_go_running() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("helper.pid");
@@ -173,6 +193,10 @@ fn output_complete_at_its_marker_leaves_a_helper_that_let_the_output_go_running(
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_command_that_goes_on_after_its_marker_is_killed_not_waited_for() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("child.pid");
@@ -202,6 +226,10 @@ fn a_command_that_goes_on_after_its_marker_is_killed_not_waited_for() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_command_that_closes_its_output_without_the_marker_and_goes_on_times_out() {
     let result = sh("printf 'no marker'; exec >&-; sleep 30", TIMEOUT)
         .stdout_complete_at("END")
@@ -214,6 +242,10 @@ fn a_command_that_closes_its_output_without_the_marker_and_goes_on_times_out() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn in_a_new_session_it_leads_its_session_and_has_no_terminal() {
     // `ps` on Linux and macOS: its group, its terminal (`?` or `??`: none), and its state,
     // where `s` marks a session leader.
@@ -237,6 +269,10 @@ fn in_a_new_session_it_leads_its_session_and_has_no_terminal() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_program_that_cannot_run_in_a_new_session_exits_with_127() {
     let output = BoundedCommand::in_new_session("/no/such/program", Duration::from_secs(10))
         .run()
@@ -246,6 +282,10 @@ fn a_program_that_cannot_run_in_a_new_session_exits_with_127() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_command_in_a_new_session_past_its_deadline_is_killed_with_its_grandchild() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("grandchild.pid");
@@ -267,6 +307,10 @@ fn a_command_in_a_new_session_past_its_deadline_is_killed_with_its_grandchild() 
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn output_that_never_shows_its_marker_ends_when_it_closes() {
     let output = sh("printf 'no marker'; exit 2", TIMEOUT)
         .stdout_complete_at("END")
@@ -278,6 +322,10 @@ fn output_that_never_shows_its_marker_ends_when_it_closes() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_marker_split_across_reads_is_found() {
     // The helper starts after the marker and holds the output open.
     let script = "printf 'xEN'; sleep 0.2; printf 'D'; /bin/sleep 30 &";
@@ -291,6 +339,10 @@ fn a_marker_split_across_reads_is_found() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn output_larger_than_a_pipe_buffer_does_not_block_the_command() {
     let output = sh("head -c 1000000 /dev/zero", Duration::from_secs(5))
         .run()
@@ -311,6 +363,10 @@ fn a_missing_program_is_a_start_error_that_keeps_its_cause() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_git_repository_overrides_are_removed() {
     let mut command = sh(
         "echo \"${GIT_DIR-unset} ${GIT_WORK_TREE-unset} ${KEPT-unset}\"",
@@ -335,6 +391,10 @@ while [ "$n" -lt "${GIT_CONFIG_COUNT:-0}" ]; do
 done"#;
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn the_git_config_pins_go_after_the_config_already_in_the_environment() {
     let mut command = sh(PRINT_GIT_CONFIG, TIMEOUT);
     command
@@ -352,6 +412,10 @@ fn the_git_config_pins_go_after_the_config_already_in_the_environment() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_git_config_pins_start_at_zero_once_the_inherited_config_is_removed() {
     let mut command = sh(PRINT_GIT_CONFIG, TIMEOUT);
     command
@@ -367,6 +431,10 @@ fn the_git_config_pins_start_at_zero_once_the_inherited_config_is_removed() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_restricted_git_gets_no_hooks_no_transport_and_what_is_undone() {
     let script =
         format!("{PRINT_GIT_CONFIG}\necho \"[${{GIT_ALLOW_PROTOCOL-unset}}] $GIT_NO_LAZY_FETCH\"");
@@ -387,6 +455,10 @@ fn a_restricted_git_gets_no_hooks_no_transport_and_what_is_undone() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_replaced_environment_is_the_only_one() {
     let variables = [("ONLY".to_owned(), "this".to_owned())];
     let mut command = sh("echo \"$ONLY ${CARGO_MANIFEST_DIR-unset}\"", TIMEOUT);
@@ -396,6 +468,10 @@ fn a_replaced_environment_is_the_only_one() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn an_unknown_environment_is_the_apps() {
     let mut command = sh("echo \"${PATH:+known}\"", TIMEOUT);
     command.environment(&[]);
@@ -406,6 +482,10 @@ fn an_unknown_environment_is_the_apps() {
 /// The login shell's environment is read with a `BoundedCommand` and handed to the user's
 /// terminals: the pins must not be in it.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_command_gets_no_git_config_pins_unless_asked() {
     let mut command = sh("env", TIMEOUT);
 
@@ -435,6 +515,10 @@ fn a_git_config_count_git_would_refuse_is_taken_as_none() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn stdin_is_closed_and_the_command_runs_in_the_given_folder() {
     let scratch = scratch_dir();
     let mut command = sh("cat; pwd", TIMEOUT);
@@ -450,6 +534,10 @@ fn stdin_is_closed_and_the_command_runs_in_the_given_folder() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn discarded_stderr_is_empty() {
     let mut command = sh("echo noise >&2; echo kept", TIMEOUT);
     command.discard_stderr();
@@ -463,6 +551,10 @@ fn discarded_stderr_is_empty() {
 // --- resolve_on_path ---
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_program_is_resolved_on_the_given_environments_path_in_order() {
     let scratch = scratch_dir();
     executable(&scratch, "unrelated", "other");
@@ -481,6 +573,10 @@ fn a_program_is_resolved_on_the_given_environments_path_in_order() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn relative_entries_and_files_that_are_not_executable_are_skipped() {
     let scratch = scratch_dir();
     let plain = scratch.path().join("plain");
@@ -499,6 +595,10 @@ fn relative_entries_and_files_that_are_not_executable_are_skipped() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_program_missing_from_the_path_is_not_found() {
     let scratch = scratch_dir();
     executable(&scratch, "bin", "other");
@@ -517,6 +617,10 @@ fn an_empty_path_finds_nothing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn an_environment_without_a_path_falls_back_to_the_apps_own_path() {
     let without = FixedProcessEnvironment::new(vec![("HOME".to_owned(), "/nowhere".to_owned())]);
 
@@ -526,6 +630,10 @@ fn an_environment_without_a_path_falls_back_to_the_apps_own_path() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn an_environment_with_no_variables_falls_back_to_the_apps_own_path() {
     let resolved = resolve_on_path(Path::new("sh"), &FixedProcessEnvironment::new(Vec::new()));
 
@@ -543,6 +651,10 @@ fn a_program_given_as_a_path_is_used_as_is() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_program_that_is_not_utf8_is_rejected_explicitly() {
     let program = Path::new(OsStr::from_bytes(b"to\xffol"));
 
@@ -552,6 +664,10 @@ fn a_program_that_is_not_utf8_is_rejected_explicitly() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_program_path_that_is_not_utf8_is_rejected_explicitly() {
     let program = Path::new(OsStr::from_bytes(b"/opt/to\xffol"));
 
@@ -589,6 +705,10 @@ fn system_folders(environment: &[(String, String)]) -> Vec<PathBuf> {
 const SYSTEM_FOLDERS: [&str; 3] = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"];
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn the_usual_bin_folders_are_the_ones_that_exist_in_the_users_home() {
     let home = scratch_dir();
     executable(&home, ".local/bin", "claude");
@@ -633,6 +753,10 @@ fn on_linux_no_folder_outside_the_home_is_added() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_tool_installed_elsewhere_is_looked_for_where_its_variable_says() {
     let home = scratch_dir();
     executable(&home, "tools/bun/bin", "codex");
@@ -652,6 +776,10 @@ fn a_tool_installed_elsewhere_is_looked_for_where_its_variable_says() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn nvms_folder_is_the_one_of_its_default_version() {
     let home = scratch_dir();
     for version in ["v9.0.0", "v22.9.1", "v22.10.0", "v24.1.0"] {

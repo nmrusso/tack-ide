@@ -109,6 +109,10 @@ fn binary_files_have_no_line_counts() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn on_branch_lists_the_commits_since_the_merge_base_with_main() {
     let repo = Repo::with_initial_commit();
     let feature = repo.add_worktree("feature");

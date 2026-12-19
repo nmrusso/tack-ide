@@ -10,6 +10,10 @@ fn write(terminal_id: &str, data: &str) -> WriteTerminalCommand {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn forwards_the_input_bytes_to_the_pty() {
     let fixture = fixture();
     let id = spawned(&fixture);
@@ -49,6 +53,10 @@ fn a_malformed_id_is_invalid() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_exited_terminal_is_not_running() {
     let fixture = fixture();
     let id = spawned(&fixture);

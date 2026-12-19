@@ -461,6 +461,10 @@ fn a_conversation_that_cannot_be_resumed_starts_fresh_and_the_rest_restore_norma
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_session_whose_folder_is_gone_comes_back_at_the_project_root_and_says_so() {
     let fixture = fixture();
     fixture

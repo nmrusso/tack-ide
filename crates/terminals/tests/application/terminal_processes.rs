@@ -3,6 +3,10 @@ use terminals::{FindTerminalProcessQuery, ListTerminalProcessesQuery, TerminalPr
 use crate::fakes::{SESSION_ID, fixture, not_found, spawned};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_pid_of_a_running_terminals_process() {
     let fixture = fixture();
     let id = spawned(&fixture);
@@ -17,6 +21,10 @@ fn the_pid_of_a_running_terminals_process() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn no_pid_when_the_host_cannot_tell() {
     let fixture = fixture();
     let id = spawned(&fixture);
@@ -45,6 +53,10 @@ fn an_unknown_terminal_has_no_process() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn lists_the_running_terminals_with_a_known_process() {
     let fixture = fixture();
     let first = spawned(&fixture);
@@ -81,6 +93,10 @@ fn lists_the_running_terminals_with_a_known_process() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_running_terminal_without_a_known_process_is_not_listed() {
     let fixture = fixture();
     spawned(&fixture);

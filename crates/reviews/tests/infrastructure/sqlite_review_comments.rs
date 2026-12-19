@@ -93,6 +93,10 @@ fn list(handlers: &ReviewHandlers, session: SessionId) -> Vec<reviews::ReviewCom
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn comments_their_edits_and_their_sending_survive_a_restart() {
     let scratch = scratch_dir();
     let (session, project) = (SessionId::new(), ProjectId::new());
@@ -142,6 +146,10 @@ fn comments_their_edits_and_their_sending_survive_a_restart() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_read_only_database_refuses_new_comments() {
     let scratch = scratch_dir();
     let (session, project) = (SessionId::new(), ProjectId::new());

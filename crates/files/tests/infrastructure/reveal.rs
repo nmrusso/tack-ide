@@ -49,6 +49,10 @@ fn asked(scratch: &Scratch) -> Vec<String> {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn revealing_asks_open_to_select_the_entry_in_finder() {
     let scratch = Scratch::new();
     scratch.write("docs/a file.txt", "a");
@@ -63,6 +67,10 @@ fn revealing_asks_open_to_select_the_entry_in_finder() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn what_open_says_when_it_refuses_is_the_reason() {
     let scratch = Scratch::new();
     scratch.write("a.txt", "a");
@@ -91,6 +99,10 @@ fn an_open_that_cannot_run_is_a_reveal_error() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn nothing_outside_the_root_is_revealed() {
     let scratch = Scratch::new();
     let open = fake_open(&scratch, "exit 0");

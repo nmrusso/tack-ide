@@ -15,6 +15,10 @@ use test_support::{TIMEOUT, eventually};
 use crate::fakes::{FakeSessions, FakeSubagents, WORKTREE, comment_on, fixture};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn updated_changes_of_a_worktree_re_anchor_its_drafts() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -65,6 +69,10 @@ impl WorktreeFiles for HeldFiles {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 async fn re_anchoring_runs_off_the_async_workers() {
     let (answer, answered) = mpsc::channel();
     let files = Arc::new(HeldFiles {

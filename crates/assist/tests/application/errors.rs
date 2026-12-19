@@ -16,6 +16,10 @@ fn io_cause<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a io::Error> {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_mention_that_cannot_be_read_keeps_the_io_error_as_its_cause() {
     let files = FakeFiles::with(&[("src/lib.rs", "fn main() {}\n")]);
     files.unreadable("secret.md", io::ErrorKind::PermissionDenied);
@@ -44,6 +48,10 @@ fn a_mention_that_cannot_be_read_keeps_the_io_error_as_its_cause() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_cli_that_cannot_be_spawned_keeps_the_io_error_as_its_cause() {
     let world = World::new();
     world.claude.refuse_because(

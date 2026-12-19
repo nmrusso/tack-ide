@@ -52,6 +52,10 @@ fn edit(fake: &FakeRun) -> StartAssistCommand {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_request_runs_the_settings_cli_found_on_the_login_path_and_ends_with_the_replacement() {
     let fake = FakeRun::new();
     fake.project.write("src/lib.rs", "let x = 1;\n");
@@ -118,6 +122,10 @@ fn a_request_runs_the_settings_cli_found_on_the_login_path_and_ends_with_the_rep
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn in_an_untrusted_folder_the_cli_gets_safe_mode_though_settings_load_the_project_context() {
     let fake = FakeRun::new();
     fake.project.write("src/lib.rs", "let x = 1;\n");
@@ -286,6 +294,10 @@ fn marks(fake: &FakeRun) -> Vec<&'static str> {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_git_the_cli_runs_takes_commands_from_the_repository_only_in_a_trusted_folder() {
     for provider in [ProviderKindView::Claude, ProviderKindView::Codex] {
         for trusts in [false, true] {
@@ -330,6 +342,10 @@ fn the_git_the_cli_runs_takes_commands_from_the_repository_only_in_a_trusted_fol
 
 /// Git reads `.gitmodules` from the disk, else from the index, else from the last commit.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_submodule_gitmodules_never_ignores_runs_its_filters_only_in_a_trusted_folder() {
     for place in ["disk", "index", "HEAD"] {
         for trusts in [false, true] {
@@ -365,6 +381,10 @@ fn a_submodule_gitmodules_never_ignores_runs_its_filters_only_in_a_trusted_folde
 
 /// Git has no value for "no external diff": the `diff` fails, the rest works.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_external_diff_of_the_repository_fails_the_diff_in_an_untrusted_folder() {
     for key in ["diff.external", "diff.marking.command"] {
         for trusts in [false, true] {
@@ -391,6 +411,10 @@ fn an_external_diff_of_the_repository_fails_the_diff_in_an_untrusted_folder() {
 
 /// What the repository names is not known, so it could not be kept from running.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn in_an_untrusted_folder_with_an_unreadable_git_config_the_cli_does_not_start() {
     let fake = FakeRun::new();
     repository_with_commands(&fake);

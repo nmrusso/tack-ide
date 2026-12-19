@@ -11,6 +11,10 @@ use crate::support::{BinDir, VERSION_TIMEOUT, handlers_on, list, process_is_gone
 const SESSION_ID: &str = "01890a5d-ac96-774b-bcce-b302099a8057";
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn lists_claude_and_codex_found_on_path_with_their_versions() {
     let bin = BinDir::new();
     let claude = bin.link("claude", "claude_version.sh");
@@ -44,6 +48,10 @@ fn lists_claude_and_codex_found_on_path_with_their_versions() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_provider_missing_from_path_is_not_installed() {
     let bin = BinDir::new();
     bin.link("claude", "claude_version.sh");
@@ -62,6 +70,10 @@ fn a_provider_missing_from_path_is_not_installed() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_file_that_is_not_executable_is_not_a_provider() {
     let bin = BinDir::new();
     bin.plain_file("codex");
@@ -72,6 +84,10 @@ fn a_file_that_is_not_executable_is_not_a_provider() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn the_first_match_on_path_wins() {
     let first = BinDir::new();
     let second = BinDir::new();
@@ -88,6 +104,10 @@ fn the_first_match_on_path_wins() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_hanging_version_times_out_as_unresponsive_and_its_processes_are_killed() {
     let bin = BinDir::new();
     let claude = bin.link("claude", "hangs.sh");
@@ -148,6 +168,10 @@ fn a_version_that_prints_nothing_is_unresponsive() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn plans_a_launch_with_the_binary_found_on_path() {
     let bin = BinDir::new();
     let claude = bin.link("claude", "claude_version.sh");
@@ -188,6 +212,10 @@ fn cannot_plan_a_launch_for_a_provider_missing_from_path() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_version_probe_runs_with_the_search_path_as_its_path() {
     let bin = BinDir::new();
     bin.link("claude", "prints_path.sh");
@@ -211,6 +239,10 @@ impl shared::ProcessEnvironment for ChangingEnvironment {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn the_search_path_is_the_environments_path_at_each_lookup() {
     let bin = BinDir::new();
     bin.link("claude", "claude_version.sh");
@@ -229,6 +261,10 @@ fn the_search_path_is_the_environments_path_at_each_lookup() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_production_module_plans_with_the_hook_it_is_given() {
     let bin = BinDir::new();
     bin.link("claude", "claude_version.sh");

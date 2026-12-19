@@ -13,6 +13,10 @@ fn query(branch: &str) -> ListArtifactsQuery {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn lists_every_artifact_with_its_files() {
     let fixture = with_profile();
     fixture.files.write(
@@ -67,6 +71,10 @@ fn lists_every_artifact_with_its_files() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn without_a_ticket_artifacts_name_the_missing_variable() {
     let fixture = with_profile();
     let artifacts = fixture
@@ -84,6 +92,10 @@ fn without_a_ticket_artifacts_name_the_missing_variable() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn without_a_profile_it_says_so() {
     let fixture = fixture();
     let error = fixture

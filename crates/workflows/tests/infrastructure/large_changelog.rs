@@ -206,6 +206,10 @@ fn open_panel(root: &str, ticket: &str) -> PanelReads {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_linked_worktree_of_a_large_sdd_repository_shows_its_ticket_quickly() {
     let repo = repo(&[(".gitignore", "node_modules/\ntarget/\n*.log\n.env\n")]);
     let worktree = add_worktree(&repo, TICKET);
@@ -267,6 +271,10 @@ fn use_gitignore(trees: &[PathBuf], gitignore: &str) {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_plans_index_of_a_large_sdd_repository_and_its_worktrees_is_quick() {
     let repo = repo(&[
         (".gitignore", MONOREPO_GITIGNORE),
@@ -331,6 +339,10 @@ fn the_plans_index_of_a_large_sdd_repository_and_its_worktrees_is_quick() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_suffixed_branch_finds_its_ticket_folder_without_listing_the_others() {
     let repo = repo(&[(".gitignore", "node_modules/\n")]);
     let worktree = add_worktree(&repo, &format!("someone/{TICKET}-2"));

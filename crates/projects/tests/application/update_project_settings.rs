@@ -13,6 +13,10 @@ fn update(mode: WorktreeModeView, template: &str, id: &str) -> UpdateProjectSett
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_new_project_creates_no_worktrees_and_names_them_after_the_session() {
     let fixture = fixture();
     fixture.open_project("/work/app");
@@ -27,6 +31,10 @@ fn a_new_project_creates_no_worktrees_and_names_them_after_the_session() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn changes_the_worktree_mode_and_template() {
     let fixture = fixture();
     fixture.git.repository("/work/app");
@@ -52,6 +60,10 @@ fn changes_the_worktree_mode_and_template() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_template_it_cannot_fill_in_changes_nothing() {
     let fixture = fixture();
     let id = fixture.open_project("/work/app");
@@ -88,6 +100,10 @@ fn an_unknown_project_is_refused() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_project_outside_git_cannot_create_or_ask_for_worktrees_but_can_turn_them_off() {
     let fixture = fixture();
     let id = fixture.open_project("/work/plain");

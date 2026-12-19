@@ -46,6 +46,10 @@ fn a_second_instance_cannot_take_the_lock_until_the_first_releases_it() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn the_lock_and_the_folder_it_creates_are_private_to_the_user() {
     let scratch = scratch_dir();
     let path = lock_path_in(scratch.path());
@@ -58,6 +62,10 @@ fn the_lock_and_the_folder_it_creates_are_private_to_the_user() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Windows file semantics (sharing, locks, special files)"
+)]
 fn a_lock_file_left_by_a_crashed_instance_does_not_block_the_next_one() {
     let scratch = scratch_dir();
     let dir = scratch.path().to_path_buf();
@@ -76,6 +84,10 @@ fn a_lock_file_left_by_a_crashed_instance_does_not_block_the_next_one() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Windows file semantics (sharing, locks, special files)"
+)]
 fn an_existing_lock_file_is_taken_without_being_created_or_rewritten() {
     let scratch = scratch_dir();
     let path = scratch.path().join("old-app").join("instance.lock");

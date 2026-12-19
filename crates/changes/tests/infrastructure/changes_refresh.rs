@@ -117,6 +117,10 @@ fn staging_committing_and_switching_branch_in_the_main_worktree_announce_its_cha
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_linked_worktree_is_followed_through_its_own_git_dir_and_the_common_refs() {
     let mut on = following();
     let feature = on.repo.add_worktree("feature");

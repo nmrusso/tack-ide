@@ -36,6 +36,10 @@ fn watch(root: &Path, repository: &Path) -> Result<(), ChangesError> {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_git_file_that_is_not_a_small_regular_file_is_refused() {
     let repo = Repo::with_initial_commit();
     let linked = repo.add_worktree("linked");

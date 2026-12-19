@@ -29,6 +29,10 @@ fn failure_kind(event: &EngineEvent) -> AssistFailureKind {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn it_runs_in_the_read_only_sandbox_unsaved_with_the_prompt_on_stdin_and_the_last_message_answers()
 {
     let fake = FakeRun::new();
@@ -75,6 +79,10 @@ fn it_runs_in_the_read_only_sandbox_unsaved_with_the_prompt_on_stdin_and_the_las
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_model_and_no_project_context_are_passed() {
     let fake = FakeRun::new();
     let run = EngineRun {
@@ -102,6 +110,10 @@ fn a_model_and_no_project_context_are_passed() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_transient_error_does_not_fail_a_turn_that_completes_and_messages_are_separated() {
     let fake = FakeRun::new();
 
@@ -122,6 +134,10 @@ fn a_transient_error_does_not_fail_a_turn_that_completes_and_messages_are_separa
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_failed_turn_and_a_missing_login_say_what_to_do() {
     let fake = FakeRun::new();
 
@@ -155,6 +171,10 @@ fn a_failed_turn_and_a_missing_login_say_what_to_do() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn cancelling_kills_codex_and_what_it_started() {
     let fake = FakeRun::new();
     let run = fake.run("x", MINUTE);

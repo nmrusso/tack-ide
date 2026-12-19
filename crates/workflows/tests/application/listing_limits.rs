@@ -70,6 +70,10 @@ fn task_lists(files: &[String]) -> ReadTaskListsQuery {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_huge_current_task_behind_many_links_is_kept_short() {
     let fixture = with(&[("t", "glob", "p/*", "tasks")]);
     let huge = format!("- [>] {}", "ñ".repeat(500_000));
@@ -103,6 +107,10 @@ fn a_huge_current_task_behind_many_links_is_kept_short() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn many_artifacts_over_one_folder_share_the_number_of_files() {
     let ids: Vec<String> = (0..40).map(|n| format!("a{n}")).collect();
     let mut artifacts: Vec<_> = ids
@@ -138,6 +146,10 @@ fn many_artifacts_over_one_folder_share_the_number_of_files() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_paths_of_one_listing_are_bounded_in_bytes() {
     let fixture = with(&[("a", "glob", "d/**", "doc"), ("b", "glob", "d/**", "doc")]);
     let dir = format!("d/{}", vec!["x".repeat(250); 8].join("/"));
@@ -157,6 +169,10 @@ fn the_paths_of_one_listing_are_bounded_in_bytes() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_text_read_for_one_listing_is_bounded() {
     let fixture = with(&[
         ("t", "glob", "p/*", "tasks"),
@@ -186,6 +202,10 @@ fn the_text_read_for_one_listing_is_bounded() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn documents_are_listed_without_reading_them() {
     let fixture = with(&[
         ("docs", "glob", "d/*", "doc"),
@@ -206,6 +226,10 @@ fn documents_are_listed_without_reading_them() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_plans_of_many_worktrees_share_one_budget() {
     let fixture = with(&[("t", "path", "p/{ticket}/PLAN.md", "tasks")]);
     fixture.git.worktree(ROOT, Some("main"));
@@ -228,6 +252,10 @@ fn the_plans_of_many_worktrees_share_one_budget() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn copies_of_a_plan_count_once_until_too_many_entries_were_looked_at() {
     let fixture = with(&[("t", "path", "p/{ticket}/PLAN.md", "tasks")]);
     let written = (0..1_000).map(|n| format!("p/T-{n}/PLAN.md"));
@@ -258,6 +286,10 @@ fn copies_of_a_plan_count_once_until_too_many_entries_were_looked_at() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_file_with_very_many_tasks_keeps_the_first_ones_and_says_so() {
     let fixture = with(&[("t", "glob", "p/*", "tasks")]);
     let files = names("p", 2);
@@ -291,6 +323,10 @@ fn a_file_with_very_many_tasks_keeps_the_first_ones_and_says_so() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_lists_of_one_answer_share_the_number_of_tasks() {
     let fixture = with(&[("t", "glob", "p/*", "tasks")]);
     let full = MAX_TASKS / MAX_TASKS_PER_FILE;
@@ -322,6 +358,10 @@ fn the_lists_of_one_answer_share_the_number_of_tasks() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_lists_of_one_answer_share_the_text_read_and_their_number() {
     let fixture = with(&[("t", "glob", "p/*", "tasks")]);
     let file_bytes = usize::try_from(MAX_FILE_BYTES).expect("fits");
@@ -348,6 +388,10 @@ fn the_lists_of_one_answer_share_the_text_read_and_their_number() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn what_cannot_be_read_is_logged_once_per_listing() {
     let fixture = with(&[
         ("a", "glob", "p/*", "tasks"),

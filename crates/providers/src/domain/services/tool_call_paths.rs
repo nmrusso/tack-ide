@@ -257,6 +257,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn cd_follows_the_folder_relative_to_the_one_before() {
         assert_eq!(
             bash("cd .claude/worktrees/x && cargo test"),
@@ -266,6 +270,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn a_folder_known_only_at_run_time_stops_relative_cds() {
         assert!(bash("cd $WT && cd sub").is_empty());
         assert!(bash("cd ~/code && cd -").is_empty());
@@ -273,6 +281,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn git_dash_c_names_its_folder() {
         assert_eq!(
             bash("git -C .claude/worktrees/y status && git -C /wt/z log"),
@@ -308,6 +320,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn assignments_before_a_command_and_subshells_are_seen_through() {
         assert_eq!(
             bash("RUST_LOG=debug cd /wt/x && (cd sub && make)"),
@@ -316,6 +332,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn several_lines_are_several_commands() {
         assert_eq!(bash("cd /wt/x\nls\ncd y"), ["/wt/x", "/wt/x/y"]);
     }

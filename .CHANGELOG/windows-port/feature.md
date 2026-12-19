@@ -23,3 +23,31 @@ Same lines as PLAN.md (S1–S8).
 - No Windows machine at hand: the gate runs on GitHub's Windows runners; the app is tried by hand on
   Windows before the first Windows release is published.
 - Code signing (Authenticode) costs money; without it SmartScreen warns on first run.
+- T1: what is Unix only is gated by `cfg(unix)` where it is used (`nix` and `rustix` are Unix-only
+  dependencies); Windows gets the smallest stand-in that keeps the app honest, never a silent success
+  that hides a missing feature:
+  - `FolderHandle` on Windows holds every folder from the drive's root open, each opened as itself
+    (`FILE_FLAG_OPEN_REPARSE_POINT`, symbolic links and junctions refused) and shared without
+    `FILE_SHARE_DELETE`, so no folder of the chain can be renamed, removed or swapped for a link while
+    the handle lives; entries are then named by path. Safe `std` only: `windows-sys` gives the flag
+    constants and nothing else is called through it.
+  - Saving on Windows writes the file in place: a replacement would drop its own access list, hard
+    links and alternate streams, and Windows cannot give the file's owner to a new file without
+    `unsafe`.
+  - `trash` needs a COM apartment model on Windows: the app's threads are not COM's, so the crate
+    initializes its own (`coinit_apartmentthreaded`).
+  - The hook listener does not exist on Windows until T3: `HookListener::start` fails as unsupported
+    (the app logs it and runs without activity from hooks, as when the socket cannot be bound), and
+    `tack-hook` sends nothing there.
+  - Until T2: a child process is ended alone (no job object yet), a terminal's tree with
+    `taskkill /T /F`, and the process table is empty; until T6 every resource sample fails.
+  - Files the app keeps private get no Unix modes on Windows: they inherit the access list of the
+    user's own data folder.
+  - The arch rule that keeps OS I/O out of the application layer also knows `windows_sys`.
+- T1: a test that needs Unix (modes, owners, inodes, signals, process groups, Unix sockets, `/bin/sh`)
+  is ignored on Windows by name with its reason (`cfg_attr(not(unix), ignore = "…")`); only a test
+  that cannot compile there is `cfg(unix)` (the hook socket's, Unix signals'), with the reason in a
+  comment. `test_support::unix` gives the Unix test helpers on every platform, panicking on Windows,
+  so those tests compile and show up as ignored instead of disappearing.
+- T1: text files are checked out with LF on every platform (`.gitattributes`): `rustfmt --check` and
+  the fixtures expect them.

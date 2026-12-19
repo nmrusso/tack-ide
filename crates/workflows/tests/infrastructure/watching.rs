@@ -24,6 +24,10 @@ fn watch(root: &str, branch: &str) -> WatchArtifactsCommand {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_plan_written_and_ticked_in_a_worktree_is_published() {
     let repo = repo(&[(".tack/workflow.toml", SDD_PROFILE)]);
     let worktree = add_worktree(&repo, "ABC-1");

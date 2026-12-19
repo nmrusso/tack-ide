@@ -24,6 +24,10 @@ fn reaped(pid: i32) -> bool {
 /// (the supervisor is dropped unstarted) or it stops on the way, as here — the CLI's group is
 /// killed and the CLI reaped.
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_supervisor_that_ends_before_reaping_kills_and_reaps_the_cli() {
     let fake = FakeRun::new();
     let report: EngineReport = Arc::new(|event| panic!("the supervisor stops at {event:?}"));

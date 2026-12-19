@@ -25,6 +25,10 @@ fn the_root_is_an_existing_folder_made_canonical() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_file_is_given_relative_to_the_root_and_must_stay_inside_it() {
     let project = scratch_dir();
     let outside = scratch_dir();

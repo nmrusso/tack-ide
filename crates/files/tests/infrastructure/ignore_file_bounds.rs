@@ -113,6 +113,10 @@ fn check(scratch: &Scratch) {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_ignore_file_that_links_to_a_device_is_skipped() {
     for file in [".gitignore", ".ignore", ".git/info/exclude"] {
         let scratch = project();
@@ -122,6 +126,10 @@ fn an_ignore_file_that_links_to_a_device_is_skipped() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_ignore_file_that_links_to_a_regular_file_is_skipped() {
     let scratch = project();
     let rules = scratch.path().join("rules");
@@ -131,6 +139,10 @@ fn an_ignore_file_that_links_to_a_regular_file_is_skipped() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_ignore_file_that_is_a_fifo_is_skipped() {
     for file in [".gitignore", ".ignore", ".git/info/exclude"] {
         let scratch = project();
@@ -140,6 +152,10 @@ fn an_ignore_file_that_is_a_fifo_is_skipped() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_oversized_ignore_file_is_skipped() {
     for file in [".gitignore", ".ignore", ".git/info/exclude"] {
         let scratch = project();
@@ -157,6 +173,10 @@ fn a_long_ignore_file_applies() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_unreadable_ignore_file_above_the_root_is_skipped() {
     let scratch = project();
     symlink("/dev/zero", scratch.path().join(".gitignore")).expect("link");
@@ -164,6 +184,10 @@ fn an_unreadable_ignore_file_above_the_root_is_skipped() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_git_pointer_file_that_is_no_small_regular_file_is_skipped() {
     let git_dir = |scratch: &Scratch| {
         let git_dir = scratch.path().join("repository");
@@ -198,6 +222,10 @@ fn a_git_pointer_file_that_is_no_small_regular_file_is_skipped() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_commondir_file_that_is_no_small_regular_file_is_skipped() {
     let worktree = || {
         let scratch = project();

@@ -113,6 +113,10 @@ fn without_old_folders_nothing_happens_and_nothing_is_created() {
 
 // S4
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_old_data_folder_alone_is_moved_whole_to_the_new_name() {
     let scratch = scratch_dir();
     let base = base_dirs(&scratch);
@@ -141,6 +145,10 @@ fn an_old_data_folder_alone_is_moved_whole_to_the_new_name() {
 
 // S4
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_old_lock_is_released_once_moved_so_the_app_can_take_its_own() {
     let scratch = scratch_dir();
     let base = base_dirs(&scratch);
@@ -156,6 +164,10 @@ fn the_old_lock_is_released_once_moved_so_the_app_can_take_its_own() {
 
 // S5
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Windows file semantics (sharing, locks, special files)"
+)]
 fn while_the_old_app_holds_its_lock_nothing_moves_and_the_user_is_told_to_close_it() {
     let scratch = scratch_dir();
     let base = base_dirs(&scratch);
@@ -310,6 +322,10 @@ fn old_identifier_webview_folders_move_when_the_new_identifier_has_none() {
 
 // S9
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_data_folder_and_the_webview_folders_move_together() {
     let scratch = scratch_dir();
     let base = base_dirs(&scratch);

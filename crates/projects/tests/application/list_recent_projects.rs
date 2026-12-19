@@ -43,6 +43,10 @@ fn nothing_is_recent_at_first() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_most_recently_opened_comes_first_open_or_closed_and_flagged() {
     let fixture = fixture();
     let alpha = open_named(&fixture, "alpha");
@@ -61,6 +65,10 @@ fn the_most_recently_opened_comes_first_open_or_closed_and_flagged() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn reopening_a_project_moves_it_to_the_top() {
     let fixture = fixture();
     let alpha = open_named(&fixture, "alpha");
@@ -73,6 +81,10 @@ fn reopening_a_project_moves_it_to_the_top() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn only_the_ten_most_recent_are_listed() {
     let fixture = fixture();
     for n in 0..12 {

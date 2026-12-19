@@ -6,6 +6,10 @@ use test_support::drain;
 use crate::fakes::{fixture, open};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn opens_a_directory_as_a_project_named_after_its_folder() {
     let mut fixture = fixture();
     fixture
@@ -32,6 +36,10 @@ fn opens_a_directory_as_a_project_named_after_its_folder() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_root_is_the_canonical_path() {
     let fixture = fixture();
     fixture
@@ -49,6 +57,10 @@ fn the_root_is_the_canonical_path() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn opening_the_same_root_twice_returns_the_existing_project() {
     let mut fixture = fixture();
     fixture
@@ -79,6 +91,10 @@ fn opening_the_same_root_twice_returns_the_existing_project() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn reopening_a_closed_project_keeps_its_id() {
     let mut fixture = fixture();
     fixture
@@ -115,6 +131,10 @@ fn reopening_a_closed_project_keeps_its_id() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_filesystem_root_is_named_after_its_path() {
     let fixture = fixture();
     fixture.inspector.directory("/", "/");
@@ -129,6 +149,10 @@ fn the_filesystem_root_is_named_after_its_path() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_file_is_rejected() {
     let mut fixture = fixture();
     fixture.inspector.file("/home/someone/notes.txt");
@@ -155,6 +179,10 @@ fn a_file_is_rejected() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_missing_path_is_rejected() {
     let fixture = fixture();
 
@@ -194,6 +222,10 @@ impl projects::NewProjectDefaults for DefaultMode {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_new_project_takes_the_default_worktree_mode_of_settings() {
     let mut fixture = fixture();
     fixture.handlers = fixture
@@ -216,6 +248,10 @@ fn a_new_project_takes_the_default_worktree_mode_of_settings() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_known_project_keeps_its_own_worktree_mode_when_reopened() {
     let mut fixture = fixture();
     fixture

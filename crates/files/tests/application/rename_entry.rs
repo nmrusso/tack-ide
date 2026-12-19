@@ -11,6 +11,10 @@ fn rename(path: &str, new_name: &str) -> RenameEntryCommand {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn renames_a_file_in_place() {
     let fixture = fixture();
     fixture.fs.dir(&at("src"));
@@ -28,6 +32,10 @@ fn renames_a_file_in_place() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn renaming_a_folder_takes_its_content() {
     let fixture = fixture();
     fixture.fs.dir(&at("lib"));
@@ -43,6 +51,10 @@ fn renaming_a_folder_takes_its_content() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn never_replaces_an_existing_entry() {
     let fixture = fixture();
     fixture.fs.file(&at("a.txt"), "a");
@@ -59,6 +71,10 @@ fn never_replaces_an_existing_entry() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_same_name_is_a_no_op() {
     let fixture = fixture();
     fixture.fs.file(&at("a.txt"), "a");
@@ -73,6 +89,10 @@ fn the_same_name_is_a_no_op() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_symlink_is_renamed_itself_not_its_target() {
     let fixture = fixture();
     fixture.fs.dir(&at("src"));
@@ -89,6 +109,10 @@ fn a_symlink_is_renamed_itself_not_its_target() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_new_name_cannot_be_a_path() {
     let fixture = fixture();
     fixture.fs.file(&at("a.txt"), "a");

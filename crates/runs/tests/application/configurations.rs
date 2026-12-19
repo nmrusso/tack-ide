@@ -47,6 +47,10 @@ fn save(
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn configurations_are_detected_in_the_worktree_s_files() {
     let fixture = fixture();
     fixture.sources.put(
@@ -96,6 +100,10 @@ fn configurations_are_detected_in_the_worktree_s_files() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_user_configuration_is_saved_and_listed_after_the_detected_ones() {
     let fixture = fixture();
     fixture
@@ -119,6 +127,10 @@ fn a_user_configuration_is_saved_and_listed_after_the_detected_ones() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_saved_change_of_a_detected_configuration_stands_in_its_place_until_deleted() {
     let fixture = fixture();
     fixture.sources.put(
@@ -223,6 +235,10 @@ fn with_monorepo(fixture: &Fixture) {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_monorepo_s_workspace_packages_are_listed_after_its_root_scripts() {
     let fixture = fixture();
     with_monorepo(&fixture);
@@ -259,6 +275,10 @@ fn a_monorepo_s_workspace_packages_are_listed_after_its_root_scripts() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn package_json_workspaces_are_read_too() {
     let fixture = fixture();
     fixture.sources.put(
@@ -282,6 +302,10 @@ fn package_json_workspaces_are_read_too() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_turbo_repo_without_declared_workspaces_reads_apps_and_packages() {
     let fixture = fixture();
     fixture

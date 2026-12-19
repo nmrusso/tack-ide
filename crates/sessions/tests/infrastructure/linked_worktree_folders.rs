@@ -90,6 +90,10 @@ fn a_session_gets_no_worktree_through_a_link() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_session_gets_its_worktree_in_real_folders() {
     let app = app(WorktreeModeView::Create);
 

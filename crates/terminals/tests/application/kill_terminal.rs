@@ -9,6 +9,10 @@ fn kill(terminal_id: &str) -> KillTerminalCommand {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn kills_a_running_terminal() {
     let fixture = fixture();
     let id = spawned(&fixture);
@@ -26,6 +30,10 @@ fn kills_a_running_terminal() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn killing_an_exited_terminal_does_nothing() {
     let fixture = fixture();
     let id = spawned(&fixture);

@@ -12,6 +12,10 @@ fn refresh(folder: &str) -> RefreshPullRequestCommand {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn on_demand_asks_now_even_when_it_was_just_asked() {
     let module = Module::new();
     let mut events = module.subscribe();
@@ -44,6 +48,10 @@ fn on_demand_asks_now_even_when_it_was_just_asked() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_detached_worktree_has_nothing_to_refresh() {
     let module = Module::new();
     module.git.worktree(LOGIN, None, None);

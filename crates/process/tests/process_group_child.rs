@@ -29,6 +29,10 @@ fn spawn_with_grandchild(then: &str) -> (ProcessGroupChild, u32) {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn it_leads_its_own_process_group() {
     let (child, _) = spawn_with_grandchild("wait");
 
@@ -38,6 +42,10 @@ fn it_leads_its_own_process_group() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn ending_it_kills_the_whole_group_and_reaps_the_leader() {
     let (mut child, grandchild) = spawn_with_grandchild("wait");
     let leader = child.id();
@@ -54,6 +62,10 @@ fn ending_it_kills_the_whole_group_and_reaps_the_leader() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn the_leader_exit_is_seen_without_reaping_it_so_the_group_can_still_be_ended() {
     let (mut child, grandchild) = spawn_with_grandchild("exit 0");
 
@@ -72,6 +84,10 @@ fn the_leader_exit_is_seen_without_reaping_it_so_the_group_can_still_be_ended() 
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn reaping_a_leader_that_exited_does_not_signal_its_group() {
     let (mut child, grandchild) = spawn_with_grandchild("exit 0");
     assert!(child.wait_for_leader_exit());
@@ -85,6 +101,10 @@ fn reaping_a_leader_that_exited_does_not_signal_its_group() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn dropping_it_unreaped_kills_the_group_and_reaps_the_leader() {
     let (child, grandchild) = spawn_with_grandchild("wait");
     let leader = child.id();
@@ -99,6 +119,10 @@ fn dropping_it_unreaped_kills_the_group_and_reaps_the_leader() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+)]
 fn its_group_can_be_killed_while_another_thread_waits_for_the_leader() {
     let (mut child, grandchild) = spawn_with_grandchild("wait");
 

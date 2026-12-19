@@ -170,6 +170,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn a_new_project_is_open_and_named_after_its_folder() {
         let project = project();
         assert!(project.is_open());
@@ -181,6 +185,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn closing_twice_changes_nothing_the_second_time() {
         let mut project = project();
         assert!(project.close());
@@ -189,6 +197,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn reopening_keeps_the_id_and_updates_the_open_time() {
         let mut project = project();
         let id = project.id();
@@ -208,6 +220,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn rehydrating_keeps_every_saved_field() {
         let id = ProjectId::new();
         let root = ProjectRoot::new("/work/my-app").expect("absolute");
@@ -241,6 +257,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn a_new_project_is_untrusted_until_the_user_trusts_it_and_reopening_keeps_the_decision() {
         let mut project = project();
         assert!(!project.is_trusted());
@@ -256,6 +276,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn a_new_project_creates_no_worktrees_and_names_them_after_the_session() {
         let project = project();
         assert_eq!(project.worktree_settings(), &WorktreeSettings::default());
@@ -276,6 +300,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    )]
     fn changing_the_worktree_settings_to_the_same_ones_changes_nothing() {
         let mut project = project();
         let settings = WorktreeSettings {

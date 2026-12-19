@@ -17,6 +17,10 @@ fn unwatch(root: &str) -> UnwatchRootCommand {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn watching_returns_the_canonical_root_events_will_carry() {
     let fixture = fixture();
     fixture.fs.link("/work/link", ROOT);
@@ -35,6 +39,10 @@ fn watching_returns_the_canonical_root_events_will_carry() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_watcher_starts_with_the_first_and_stops_with_the_last() {
     let fixture = fixture();
 
@@ -72,6 +80,10 @@ fn the_watcher_starts_with_the_first_and_stops_with_the_last() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_failed_watch_can_be_retried() {
     let fixture = fixture();
     fixture.watcher.fail.store(true, Ordering::SeqCst);
@@ -91,6 +103,10 @@ fn a_failed_watch_can_be_retried() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_root_that_disappeared_can_still_be_unwatched() {
     let fixture = fixture();
     fixture.fs.dir("/work/gone");
@@ -111,6 +127,10 @@ fn a_root_that_disappeared_can_still_be_unwatched() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn unwatching_all_stops_every_watched_root_once_whoever_watched_it() {
     let fixture = fixture();
     fixture.fs.dir("/work/other");

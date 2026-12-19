@@ -21,6 +21,10 @@ fn query(folder: &str) -> PullRequestForQuery {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn answers_the_pull_request_of_the_branch_the_worktree_is_on() {
     let module = Module::new();
     module.git.worktree(LOGIN, Some("login"), None);
@@ -64,6 +68,10 @@ fn answers_the_pull_request_of_the_branch_the_worktree_is_on() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_branch_without_pull_request_is_known_with_no_status() {
     let module = Module::new();
     module.git.worktree(MAIN, Some("main"), None);
@@ -80,6 +88,10 @@ fn a_branch_without_pull_request_is_known_with_no_status() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_folder_outside_git_or_a_detached_head_has_none_and_the_host_is_not_asked() {
     let module = Module::new();
     module.git.worktree(LOGIN, None, None);
@@ -93,6 +105,10 @@ fn a_folder_outside_git_or_a_detached_head_has_none_and_the_host_is_not_asked() 
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn what_was_asked_less_than_a_minute_ago_is_answered_from_memory() {
     let module = Module::new();
     module.git.worktree(LOGIN, Some("login"), None);
@@ -123,6 +139,10 @@ fn what_was_asked_less_than_a_minute_ago_is_answered_from_memory() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_unavailable_host_is_an_availability_not_a_failure() {
     for availability in [
         HostAvailability::GhMissing,
@@ -148,6 +168,10 @@ fn an_unavailable_host_is_an_availability_not_a_failure() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_host_that_failed_before_ever_answering_leaves_it_unknown() {
     let module = Module::new();
     module.git.worktree(LOGIN, Some("login"), None);
@@ -162,6 +186,10 @@ fn a_host_that_failed_before_ever_answering_leaves_it_unknown() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn news_is_announced_once() {
     let module = Module::new();
     let mut events = module.subscribe();
@@ -190,6 +218,10 @@ fn news_is_announced_once() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn askers_of_the_same_branch_at_the_same_time_share_one_call() {
     let module = Arc::new(Module::new());
     module.git.worktree(MAIN, Some("login"), None);
@@ -244,6 +276,10 @@ impl KnownRoots for Only {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn once_restricted_only_known_folders_are_served() {
     let module = Module::new();
     module.git.worktree(LOGIN, Some("login"), None);
@@ -263,6 +299,10 @@ fn once_restricted_only_known_folders_are_served() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_tracked_worktree_that_was_removed_keeps_the_pull_request_of_its_branch() {
     let module = Module::new();
     module.git.worktree(LOGIN, Some("login"), None);

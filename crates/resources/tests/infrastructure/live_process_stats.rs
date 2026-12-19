@@ -41,6 +41,10 @@ impl Drop for BusyChild {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: no resource monitor on Windows yet"
+)]
 fn the_live_table_shows_this_process_and_its_memory() {
     let stats = system_process_stats();
     let me = std::process::id();
@@ -65,6 +69,10 @@ fn the_live_table_shows_this_process_and_its_memory() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: no resource monitor on Windows yet"
+)]
 fn cpu_time_is_counted_as_the_kernel_counts_it() {
     let stats = system_process_stats();
     let me = std::process::id();
@@ -89,6 +97,10 @@ fn cpu_time_is_counted_as_the_kernel_counts_it() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: no resource monitor on Windows yet"
+)]
 fn a_busy_child_is_measured_in_its_parent_s_tree_and_session() {
     let stats = system_process_stats();
     let me = std::process::id();
@@ -118,6 +130,10 @@ fn a_busy_child_is_measured_in_its_parent_s_tree_and_session() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: no resource monitor on Windows yet"
+)]
 fn a_process_that_ended_is_not_in_the_table() {
     let stats = system_process_stats();
     let mut child = Command::new("/bin/sh")
@@ -134,6 +150,10 @@ fn a_process_that_ended_is_not_in_the_table() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T6: no resource monitor on Windows yet"
+)]
 fn a_zombie_is_left_out() {
     let stats = system_process_stats();
     let mut child = BusyChild::start();

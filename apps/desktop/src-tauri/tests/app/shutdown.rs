@@ -137,6 +137,10 @@ fn is_alive(pid: u32) -> bool {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn closing_the_app_kills_every_shell_and_its_background_jobs() {
     let fixture = fixture();
     let (_, shell, job) = shell_with_background_job(&fixture.app);
@@ -149,6 +153,10 @@ fn closing_the_app_kills_every_shell_and_its_background_jobs() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+)]
 fn a_job_left_by_a_shell_that_exited_before_the_app_closed_is_gone() {
     let mut fixture = fixture();
     let (id, _, job) = shell_with_background_job(&fixture.app);
@@ -289,6 +297,10 @@ mod sessions_on_exit {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    )]
     fn closing_the_app_saves_its_running_sessions_interrupted_not_exited() {
         let scratch = sessions_scratch();
         let (app, id) = app_with_a_running_session(&scratch);

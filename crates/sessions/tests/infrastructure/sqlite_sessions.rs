@@ -1252,6 +1252,10 @@ impl ProjectRoots for NonUtf8Roots {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
 fn a_session_whose_folder_is_not_utf8_is_refused_at_the_storage_edge() {
     let fixture = Fixture::new();
     let database = open_migrated_database(fixture.data_dir());

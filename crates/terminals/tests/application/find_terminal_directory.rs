@@ -17,6 +17,10 @@ fn find(
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_folder_its_process_works_in_now() {
     let fixture = fixture();
     let id = spawned(&fixture);
@@ -29,6 +33,10 @@ fn the_folder_its_process_works_in_now() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn unknown_when_the_host_cannot_tell() {
     let fixture = fixture();
     let id = spawned(&fixture);

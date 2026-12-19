@@ -6,6 +6,10 @@ use test_support::{TIMEOUT, eventually};
 use crate::fakes::{WORKTREE, fixture};
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_run_s_terminal_that_exits_ends_the_run() {
     let runtime = tauri::async_runtime::handle();
     let _subscribers_run_on = runtime.inner().enter();

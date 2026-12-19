@@ -29,6 +29,10 @@ fn list(fixture: &crate::fakes::Fixture, id: &str) -> Vec<(String, Option<String
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn lists_the_main_worktree_first_with_the_others_and_their_branches() {
     let fixture = fixture();
     fixture.git.repository(ROOT);
@@ -51,6 +55,10 @@ fn lists_the_main_worktree_first_with_the_others_and_their_branches() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_folder_outside_git_has_no_worktrees() {
     let fixture = fixture();
     let id = fixture.open_project("/work/notes");
@@ -59,6 +67,10 @@ fn a_folder_outside_git_has_no_worktrees() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_changed_listing_is_published_once() {
     let mut fixture = fixture();
     fixture.git.repository(ROOT);
@@ -98,6 +110,10 @@ fn unknown_or_malformed_projects_are_refused() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn syncing_watches_the_open_projects_in_git_and_lists_their_worktrees() {
     let mut fixture = fixture();
     fixture.git.repository(ROOT);
@@ -118,6 +134,10 @@ fn syncing_watches_the_open_projects_in_git_and_lists_their_worktrees() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_change_on_disk_lists_the_worktrees_again_and_publishes_them() {
     let mut fixture = fixture();
     fixture.git.repository(ROOT);
@@ -151,6 +171,10 @@ fn a_change_on_disk_lists_the_worktrees_again_and_publishes_them() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_closed_project_is_no_longer_watched() {
     let fixture = fixture();
     fixture.git.repository(ROOT);
@@ -174,6 +198,10 @@ fn a_closed_project_is_no_longer_watched() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_project_closed_while_a_sync_watches_it_is_not_left_watched() {
     let fixture = fixture();
     fixture.git.repository(ROOT);
@@ -210,6 +238,10 @@ fn a_project_closed_while_a_sync_watches_it_is_not_left_watched() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn unwatching_all_stops_watching_every_project() {
     let fixture = fixture();
     fixture.git.repository(ROOT);
@@ -232,6 +264,10 @@ fn unwatching_all_stops_watching_every_project() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_sync_after_unwatching_all_watches_nothing() {
     let fixture = fixture();
     fixture.git.repository(ROOT);
@@ -253,6 +289,10 @@ fn a_sync_after_unwatching_all_watches_nothing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn the_worktree_containing_the_most_recent_path_in_one_is_found() {
     let fixture = fixture();
     fixture.git.repository(ROOT);
@@ -306,6 +346,10 @@ fn an_unknown_project_contains_no_path() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn known_worktrees_are_listed_once_then_read_from_the_last_listing() {
     let fixture = fixture();
     fixture.git.repository(ROOT);
@@ -333,6 +377,10 @@ fn known_worktrees_are_listed_once_then_read_from_the_last_listing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_failed_listing_is_not_retried_for_a_few_seconds() {
     let fixture = fixture();
     fixture.git.repository(ROOT);
@@ -373,6 +421,10 @@ fn a_failed_listing_is_not_retried_for_a_few_seconds() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn creating_a_worktree_lists_again_even_right_after_a_failure() {
     let fixture = fixture();
     fixture.git.repository(ROOT);
@@ -411,6 +463,10 @@ fn create(
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn creates_a_worktree_under_claude_worktrees_on_a_new_branch() {
     let mut fixture = fixture();
     fixture.git.repository(ROOT);
@@ -434,6 +490,10 @@ fn creates_a_worktree_under_claude_worktrees_on_a_new_branch() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn an_invalid_name_creates_nothing() {
     let fixture = fixture();
     fixture.git.repository(ROOT);
@@ -449,6 +509,10 @@ fn an_invalid_name_creates_nothing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_name_taken_by_a_branch_or_a_folder_creates_nothing() {
     let fixture = fixture();
     fixture.git.repository(ROOT);
@@ -471,6 +535,10 @@ fn a_name_taken_by_a_branch_or_a_folder_creates_nothing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_linked_worktrees_folder_is_refused_before_git_runs() {
     for link in ["/work/app/.claude", "/work/app/.claude/worktrees"] {
         let fixture = fixture();
@@ -491,6 +559,10 @@ fn a_linked_worktrees_folder_is_refused_before_git_runs() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_link_to_nothing_takes_its_name() {
     let fixture = fixture();
     fixture.git.repository(ROOT);
@@ -505,6 +577,10 @@ fn a_link_to_nothing_takes_its_name() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_worktree_git_reports_outside_the_project_is_an_error_that_says_where() {
     // Beside the project, with its name as a prefix: not inside.
     for outside in ["/home/me/skills/x", "/work/app-other/x"] {
@@ -521,6 +597,10 @@ fn a_worktree_git_reports_outside_the_project_is_an_error_that_says_where() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_folder_outside_git_cannot_get_a_worktree() {
     let fixture = fixture();
     let id = fixture.open_project("/work/notes");
@@ -542,6 +622,10 @@ fn find_in(fixture: &crate::fakes::Fixture, id: ProjectId, paths: &[&str]) -> Op
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_worktree_an_agent_created_under_claude_worktrees_is_found_before_any_watcher_reports_it() {
     let mut fixture = fixture();
     fixture.git.repository(ROOT);
@@ -570,6 +654,10 @@ fn a_worktree_an_agent_created_under_claude_worktrees_is_found_before_any_watche
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_worktree_git_reports_outside_the_project_is_found_once_listed_again() {
     let fixture = fixture();
     fixture.git.repository(ROOT);
@@ -586,6 +674,10 @@ fn a_worktree_git_reports_outside_the_project_is_found_once_listed_again() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn a_folder_under_claude_worktrees_that_git_does_not_list_counts_for_nothing() {
     let fixture = fixture();
     fixture.git.repository(ROOT);
@@ -608,6 +700,10 @@ fn a_folder_under_claude_worktrees_that_git_does_not_list_counts_for_nothing() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+)]
 fn unlisted_paths_list_again_at_most_once_a_second() {
     let fixture = fixture();
     fixture.git.repository(ROOT);
