@@ -4,7 +4,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -30,22 +29,43 @@ fn now_millis() -> i64 {
     .expect("millis fit")
 }
 
-/// `date -u` of `millis` with `format`.
+/// `millis` in UTC with `format` (`%Y`, `%m`, `%d`, `%H`, `%M`, `%S`), as `date -u` writes it;
+/// computed here (H. Hinnant's `civil_from_days`) so it needs no `date` program.
 fn utc(millis: i64, format: &str) -> String {
     let seconds = millis.div_euclid(1_000);
-    let mut date = Command::new("date");
-    date.arg("-u");
-    // GNU `date` reads the time with `-d @<seconds>`, BSD's (macOS) with `-r <seconds>`.
-    if cfg!(target_os = "linux") {
-        date.arg("-d").arg(format!("@{seconds}"));
+    let days = seconds.div_euclid(86_400);
+    let of_day = seconds.rem_euclid(86_400);
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let day_of_era = shifted.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
     } else {
-        date.arg("-r").arg(seconds.to_string());
-    }
-    let output = date.arg(format!("+{format}")).output().expect("date runs");
-    String::from_utf8(output.stdout)
-        .expect("utf-8")
-        .trim()
-        .to_owned()
+        month_index - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format
+        .replace("%Y", &format!("{year:04}"))
+        .replace("%m", &format!("{month:02}"))
+        .replace("%d", &format!("{day:02}"))
+        .replace("%H", &format!("{:02}", of_day / 3_600))
+        .replace("%M", &format!("{:02}", of_day % 3_600 / 60))
+        .replace("%S", &format!("{:02}", of_day % 60))
+}
+
+#[test]
+fn the_tests_utc_dates_are_dates_utc() {
+    assert_eq!(utc(0, "%Y-%m-%dT%H:%M:%S"), "1970-01-01T00:00:00");
+    assert_eq!(utc(951_782_400_000, "%Y/%m/%d"), "2000/02/29");
+    assert_eq!(
+        utc(1_798_761_599_999, "%Y-%m-%dT%H:%M:%S"),
+        "2026-12-31T23:59:59"
+    );
 }
 
 /// RFC 3339 with milliseconds, UTC.
