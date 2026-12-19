@@ -230,12 +230,13 @@ mod windows {
             }
         }
 
-        /// Writes one frame; the connection ends once the hook, which reads it at once, closes.
+        /// Writes one frame into the pipe (which holds a whole reply: no wait for the hook to
+        /// read it, unlike a flush); the connection ends once the hook, which reads it at once,
+        /// closes.
         pub(crate) fn reply(self, body: &[u8]) -> io::Result<()> {
             let frame = frame(body)?;
             let mut pipe = &*self.pipe;
-            pipe.write_all(&frame)?;
-            pipe.flush()
+            pipe.write_all(&frame)
         }
 
         /// Ends the hook's wait without a decision: the reply without one (see the type).

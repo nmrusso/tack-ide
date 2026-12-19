@@ -53,8 +53,7 @@ worktree, instantly. Fixing something in an agent's worktree is one click.
 - Keeping processes alive with the app closed (daemon). The MVP **resumes the conversation**, not the process.
 - **Linux first.** macOS is being ported (the workspace builds and passes the gate on macOS; the app is
   not released there yet). Windows is being ported after it: the workspace builds and passes the gate
-  on Windows, with what is not ported yet off there (no hook transport, no process tree, no resource
-  monitor: §8).
+  on Windows, with what is not ported yet off there (no resource monitor: §8).
 - Kanban and canvas.
 - Replacing the terminal with a custom chat (bubbles, like opcode or the Claude desktop app): the
   agent's CLI runs as is in the terminal.
@@ -86,7 +85,7 @@ worktree, instantly. Fixing something in an agent's worktree is one click.
 | File tree             | Custom virtualized tree with `@tanstack/react-virtual`          | Thousands of nodes without stutter; lazy loading per folder.            |
 | Filesystem (Rust)     | `ignore` (respects `.gitignore`), `notify` (watcher), `trash` (delete to the trash), `rustix` (operations relative to open folders, Unix), `windows-sys` (the Win32 open flags `FolderHandle` uses on Windows; constants only) | Fast listing, live changes.                       |
 | Git and GitHub        | The `git` CLI only (no libgit2), `gh` for pull requests and CI  | The user's own git config and credentials; one adapter per tool.        |
-| Child processes       | `crates/process` (PATH lookup, bounded runs with a deadline, process groups via `nix`, a session of its own via the `setsid` program on Linux and `perl`'s `POSIX::setsid` on macOS, the process table via `/proc` on Linux and `libproc` on macOS; on Windows, for now, the child alone and no process table) | A short CLI call ends by its deadline; a long-lived child is stopped with everything it started. |
+| Child processes       | `crates/process` (PATH lookup, bounded runs with a deadline, process groups via `nix`, a session of its own via the `setsid` program on Linux and `perl`'s `POSIX::setsid` on macOS, the process table via `/proc` on Linux and `libproc` on macOS; on Windows a job object per child (`win32job`: closing it ends every process in it) started without a console window, and the process table through `sysinfo`) | A short CLI call ends by its deadline; a long-lived child is stopped with everything it started. |
 | Tests                 | `cargo test` (+ `tokio::test`, dev-only helpers in `crates/test-support`), Vitest + Testing Library |                                     |
 
 ## 3. Architecture
@@ -384,8 +383,12 @@ own too ("Save for later"): a set of kind `single`.
 - Ending a terminal ends its process session: the shell and every job it started, background
   ones in their own process groups included, found in the process table
   (`process::process_table::session_members`: `/proc` on Linux, `libproc` and `getsid` on macOS)
-  and signalled while the shell is a zombie (its pid still reserved). Windows has no sessions: for
-  now the shell's tree is ended with `taskkill /T /F` (what it started and left behind is not).
+  and signalled while the shell is a zombie (its pid still reserved). Windows has no sessions: the
+  shell is put in a job object of its own as soon as ConPTY started it (what it starts joins it);
+  ending the terminal closes the job, which ends every process in it, and waits up to the grace for
+  them to be gone. Its process exiting by itself closes the job too, so nothing it left behind
+  outlives it. A process it started in the instant before joining the job is not in it (the
+  standard library cannot start a process suspended without `unsafe`).
 
 #### Provider
 
@@ -443,10 +446,14 @@ own too ("Save for later"): a set of kind `single`.
     `SessionStart` → Idle and its `session_id` becomes the session's provider session id (new after
     `/clear`), `PostToolUseFailure` with `is_interrupt` → Idle, `SessionEnd`) injected with `--settings`,
     **without touching `~/.claude/settings.json`**. The hook runs a small binary (`tack-hook`) that
-    sends the event to the app over a Unix socket. Esc interrupts a turn without any hook: a Claude
+    sends the event to the app over a Unix socket (a named pipe on Windows). On Windows the hook
+    runs without a shell (`"command": "<folder>\\tack-hook.exe"`, `"args": ["claude"]`; Claude Code
+    2.1.139 and later): a shell command runs there in Git Bash, or in PowerShell when Git Bash is
+    missing, and no one quoting suits both. Esc interrupts a turn without any hook: a Claude
     session Working whose terminal prints nothing (its spinner stopped) for 10 s is Idle.
   - Codex: `notify` via `-c` (`notify=["<tack-hook>", "codex"]`; Codex appends the JSON as the last
-    argument). Fallback: heuristic based on output activity.
+    argument). Fallback: heuristic based on output activity. On Windows a command line holds at most
+    32 767 characters, so a notification longer than that cannot reach `tack-hook.exe`.
   - A `presentation/event_handlers` translates each signal into `ReportSessionActivity`.
 - **`tack-hook`** (`apps/tack-hook`, a separate binary): built with the app and found **next to the
   app's executable** (in development, the cargo target dir); without it the app runs without hooks.
@@ -469,7 +476,16 @@ own too ("Save for later"): a set of kind `single`.
 - **Wire protocol** (hook → app): one frame per connection on the app's Unix socket —
   `$TACK_HOOK_SOCKET` (set on every session's environment), else
   `$XDG_RUNTIME_DIR/tack-ide/hooks.sock`, else `/tmp/tack-ide-<uid>/hooks.sock` (folder
-  `0700`, socket `0600`). Only connections of the user's own processes are read (`SO_PEERCRED` on Linux, `LOCAL_PEERCRED` on macOS). Windows has no transport yet: `HookListener::start` fails as unsupported and `tack-hook` sends nothing. A frame is a `u32` big-endian length N (1 ..= 8 MiB) and N bytes of JSON:
+  `0700`, socket `0600`). Only connections of the user's own processes are read (`SO_PEERCRED` on Linux, `LOCAL_PEERCRED` on macOS).
+  On Windows it is a named pipe, `\\.\pipe\tack-ide-hooks-<random>`, a new name each time the app
+  starts (nobody can take it first) and only from `$TACK_HOOK_SOCKET`: its security descriptor allows
+  the user's account alone (one entry, the user's SID), remote clients are refused, a pipe of that
+  name that exists already is not joined, and a connection is read only when the process at its other
+  end (`GetNamedPipeClientProcessId`) runs as the user (`interprocess`, `sysinfo`; no `unsafe`).
+  A pipe read cannot be bounded in time nor cut without `unsafe`, so the listener's reads run on
+  threads of their own; a waiting hook's end therefore closes after the reply only once the hook
+  closes its own (`tack-hook` exits on the reply), and stopping the listener sends the waiting hooks
+  the reply without a decision instead of closing on them. A frame is a `u32` big-endian length N (1 ..= 8 MiB) and N bytes of JSON:
   `{"v": 1, "provider": "claude" | "codex", "session_id": "<TACK_SESSION_ID>", "payload": {…}}`.
   The listener (`HookListener`) decodes it and publishes `ActivityReported`.
   **Two-way for decisions**: a `PermissionRequest` frame also carries `"request_id": "<id>"` (ASCII
@@ -755,7 +771,8 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
      `transcript_path` is a subagent's transcript (its `<id>` becomes the hook's subagent) or any file
      other than `<session_id>.jsonl` (`ClaudeHookEvent::is_main_agent`).
   2. The folder of the CLI's own process (Codex / no hooks, while it runs; `/proc/<pid>/cwd` on
-     Linux, `proc_pidinfo` on macOS: `process::process_table::current_directory`) → polling fallback.
+     Linux, `proc_pidinfo` on macOS, the process's own parameters through `sysinfo` on Windows:
+     `process::process_table::current_directory`) → polling fallback.
      The process polled is the leader of the session's terminal (the process the terminal started:
      the CLI, its agent), never a shell or tool the agent spawned.
   The paths a tool call touches (the main agent's or a subagent's) never move the session.
@@ -2321,7 +2338,7 @@ described.
 
 | Area                         | Limitation                                                                                   |
 | ---------------------------- | -------------------------------------------------------------------------------------------- |
-| Platform                     | **Linux** released; macOS and Windows being ported (§1.2): Unix sockets for the hooks; the previews' snapshots, native keys and response guard are WebKitGTK's (Linux only, §3.5 Preview). On Windows, for now: no hook transport (the listener does not start; sessions report through their terminal output only), a stopped process ends without what it started (no job objects yet), no resource monitor, no process folder for a session's location. |
+| Platform                     | **Linux** released; macOS and Windows being ported (§1.2): the previews' snapshots, native keys and response guard are WebKitGTK's (Linux only, §3.5 Preview). On Windows, for now: no resource monitor; Claude Code's hooks need 2.1.139 or later there (they run without a shell). |
 | Processes                    | No daemon: closing the app stops every CLI, terminal, run and language server. A session comes back as its **conversation** (`--resume` / `resume <id>`), not as its process; runs are not restored (§1.2, §4.2, Runs). |
 | Codex status                 | Codex reports through `notify` only: no permission decisions (the Inbox lists a waiting Codex session as "open session" only), and terminal output activity is the fallback for Working / Idle. Its hooks rarely name a folder, so its location is polled from its process's folder (§3.5 Provider, Inbox). |
 | Codex resume                 | A Codex session whose id was never bound (no `thread-id` from `notify` and no matching rollout file) cannot be resumed; it can only be restarted fresh (§3.5 Session, Provider). |

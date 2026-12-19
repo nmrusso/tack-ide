@@ -228,10 +228,11 @@ mod windows {
             .map(Self::new)
         }
 
+        /// Writes into the pipe without waiting for the other end to read (no flush: a test that
+        /// reads its own reply later would wait for itself).
         pub(super) fn write_all(&self, bytes: &[u8]) -> io::Result<()> {
             let mut stream = &*self.stream;
-            stream.write_all(bytes)?;
-            stream.flush()
+            stream.write_all(bytes)
         }
 
         pub(super) fn read_within(

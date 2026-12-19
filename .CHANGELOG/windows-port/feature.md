@@ -54,3 +54,53 @@ Same lines as PLAN.md (S1–S8).
 - T1: Tauri's mock runtime links Common Controls 6 on Windows; the crates whose tests use it
   (`resources`, `sessions`, `terminals`) embed the manifest that asks for it in their test programs
   (`build.rs`, linker arguments only, no new crate).
+- T2: a process the app starts on Windows goes in a job object of its own that ends everything in it
+  when closed (`win32job`, a safe API over the `windows` crate the tree already links; `process-wrap`
+  was set aside: it brings another `windows` version, and its job-aware wait waits for the whole job,
+  which changes when a child counts as ended). Started with `CREATE_NO_WINDOW`, so no console window
+  flashes. Killing the group kills the child first (its exit status stays "killed") then closes the
+  job; reaping it lifts the kill-on-close limit and lets the job go, so a child that ended by itself
+  leaves what it started alone, as a Unix process group does.
+- T2: the standard library cannot start a process suspended without `unsafe`, so a child joins its job
+  just after it started: a process it starts in that instant is not in the job. Accepted (the forbid on
+  `unsafe` stays); documented where the job is made.
+- T2: a terminal's shell (ConPTY) gets its job the same way; ending the terminal closes the job and
+  waits up to the grace for its processes to be gone; the shell exiting by itself closes it too
+  (`taskkill /T /F` is gone).
+- T2: the process table on Windows is read through `sysinfo` (Toolhelp snapshots, a safe API):
+  a session's members are the leader's descendants (a parent recorded before its child started, so a
+  reused pid is not taken for a parent), whether a process runs, its folder, and its user's SID.
+- T2: `BoundedCommand::in_new_session` needs no starter program on Windows: the job object is the group.
+- T2: the terminal tests answer ConPTY's cursor query (`ESC[6n`), which it sends before the shell
+  runs and which the app's terminal (xterm.js) answers.
+- T3: the hook transport on Windows is a named pipe (`interprocess`: safe, synchronous, overlapped
+  underneath, so a pipe is read and written from two threads; `widestring` for the descriptor text it
+  takes). Its name is random per start (`\\.\pipe\tack-ide-hooks-<uuid>`), so no other process can
+  take it first; `tack-hook` learns it from `TACK_HOOK_SOCKET` only. Its security descriptor
+  (`D:P(A;;GA;;;<user SID>)`) lets only the user's account open it, remote clients are refused, and
+  the first instance is created exclusively (a pipe of that name that exists is not joined). On top,
+  a connection is read only when its client process (`GetNamedPipeClientProcessId`) runs as the
+  user's SID (`sysinfo`), as `SO_PEERCRED` does on Linux.
+- T3: a pipe read cannot be bounded in time nor cut from another thread without `unsafe`, so the
+  listener's reads run on short-lived threads and are waited for; a waiting hook's pipe is read until
+  the hook closes it. Hence on Windows the app's end of a waiting hook stays open after the reply until
+  the hook (which exits on it) closes, and stopping the listener answers waiting hooks with no
+  decision instead of closing on them; `tack-hook` takes both the same way.
+- T3: `tack-hook` on Windows writes to the pipe and waits until the app read the frame (the pipe holds
+  little, and the hook's process ends right after); the whole run stays within its budget. Its request
+  id comes from `getrandom` on every platform (no `/dev/urandom` on Windows).
+- T3: how Claude Code runs hooks on Windows, checked in its documentation and changelog: a shell
+  command runs in Git Bash, or in PowerShell when Git Bash is not installed (optional since 2.1.120);
+  since 2.1.139 a hook can give `args`, and then `command` is the program, run without a shell. No one
+  quoting is right for both shells, so on Windows the app's hooks use that form
+  (`"command": "<folder>\\tack-hook.exe", "args": ["claude"]`): Claude Code 2.1.139 or later is
+  needed on Windows (the tested series, 2.1.x, includes it; older 2.1 releases are not refused).
+  Elsewhere the shell form stays (POSIX single quoting, which also keeps a path's backslashes).
+- T3: Codex's `notify` is an argv array (`["<folder>\\tack-hook.exe", "codex"]`) to which Codex
+  appends the JSON; no shell is involved, so no quoting either. Windows caps a command line at
+  32 767 characters: a longer notification is lost (Codex's documentation says nothing of it).
+- T3: the hook program is `tack-hook.exe` on Windows (`Activity::HOOK_PROGRAM`); bundling it next to the
+  app is T7's.
+- T3: the hook tests run on Windows through `test_support::{HookStream, FakeHookApp}` (a Unix socket,
+  or a named pipe with reads bounded in time); what only a socket file has (modes, a stale socket, its
+  folder) stays Unix only, in a module of its own.

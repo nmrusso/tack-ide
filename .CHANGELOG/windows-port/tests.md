@@ -10,31 +10,42 @@
 - S7 infrastructure (resources) — the Windows adapter reports a child's CPU and memory.
 - S8 CI (release.yml) — the Windows job checks the installer holds tack-hook.exe and latest.json has windows-x86_64.
 - S1 CI (`.github/workflows/ci.yml`, windows-2022) — the whole gate (fmt, clippy, every test, UI) runs on Windows; what needs Unix is ignored there by name with its reason, every one listed below. The shell-script fakes stay until T4 replaces them.
+- S2 infrastructure (crates/process/tests/process_group_child.rs) — a child's grandchild is in its job object; killing the group ends both; a child that exits leaves its grandchild running and the job let go; a bounded command runs without a console window (`GetConsoleWindow` is 0).
+- S2 infrastructure (crates/process/tests/process_table.rs) — a session's members are the leader and its descendants; a running process is running and an ended one is not; a process's folder is where it moved.
+- S2 infrastructure (crates/terminals/tests/infrastructure/shutdown.rs) — killing every terminal ends the shell and the job it started; a shell exiting by itself takes its background job with it; killing twice kills nothing the second time.
+- S2 app (apps/desktop/src-tauri/tests/app/relaunch.rs) — a relaunch waits for the previous process to exit, and gives up after its timeout.
+- S3 infrastructure (crates/providers/tests/infrastructure/hook_listener.rs, hook_decisions.rs, claude_hook_contract.rs, codex_notify_contract.rs) — frames over the pipe become activity, in order; another user's connection is dropped unread; bad frames are dropped; a slow or silent client holds nobody; a live listener's name is not taken over; stop ends it; a permission request waits for the app's decision, is answered once, is reported closed (cut or ran out) when the hook goes away first; stop releases it.
+- S3 infrastructure (crates/providers/tests/infrastructure/hook_pipe.rs, Windows only) — the app's pipe has a name of its own each start.
+- S3 domain (crates/providers/src/domain/services/launch_plan/tests.rs, activity_hook.rs) — without a shell, Claude's hook settings give the program and `args: ["claude"]` apart (Windows' form); backslashes survive POSIX single quoting.
+- S3 end to end (apps/tack-hook/tests/forward.rs, decisions.rs) — the real `tack-hook.exe` forwards Claude and Codex payloads to a fake app and to the real listener, gives up within its budget, waits for a decision and hands it to Claude; on Windows it sends nothing without `TACK_HOOK_SOCKET`.
+- S3 app (apps/desktop/src-tauri/tests/app/activity.rs) and sessions (crates/sessions/tests/infrastructure/activity_mapping.rs, activity_status.rs) — `tack-hook.exe` is found next to the app; frames through the real listener drive session status and activity.
 
 ## Ignored on Windows
 Every one is `#[cfg_attr(not(unix), ignore = "Windows port Tn: …")]` (or `"Unix only: …"`), so
 `cargo test` on Windows prints its name and reason; `grep -rn 'Windows port T5'` lists a task's. A task
 un-ignores its own when it lands. Compiled only on Unix (they cannot compile on Windows; reason in a
-comment): the providers hook tests (`hook_listener`, `hook_decisions`, `hook_support`,
-`claude_hook_contract`, `codex_notify_contract`) and `apps/tack-hook/tests/{decisions,forward}.rs` (T3),
-`apps/desktop/src-tauri/tests/signals.rs` (Unix signals, stays).
+comment): `crates/providers/tests/infrastructure/hook_socket_files.rs` (the socket file's modes, a stale
+socket, its folder: a pipe has none), `apps/desktop/src-tauri/tests/signals.rs` (Unix signals, stays).
+Compiled only on Windows: `crates/providers/tests/infrastructure/hook_pipe.rs`.
 
-### T2 (processes: job objects, signals): 13
-- apps/desktop/src-tauri/tests/app/relaunch.rs (3)
-- crates/process/tests/process_group_child.rs (6)
-- crates/process/tests/process_table.rs (4)
+### T2 (processes: job objects, signals): done
+Every T2 test runs on Windows. Relabelled: `process_group_child::it_leads_its_own_process_group`
+("Unix only: process groups", the job tests cover Windows), `process_table::the_accounts_shell_is_a_program_that_exists`
+and `relaunch::a_requested_relaunch_starts_the_new_process_marked_with_this_pid_on_exit` (T4: the
+user's shell, a shell-script stand-in). The three `terminals` shutdown tests T1 had put under T4 run
+on Windows (S2).
 
-### T3 (hook transport): 35
-- apps/desktop/src-tauri/tests/app/activity.rs (10)
-- apps/tack-hook/src/main.rs (1)
-- crates/sessions/tests/infrastructure/activity_mapping.rs (18)
-- crates/sessions/tests/infrastructure/activity_status.rs (6)
+### T3 (hook transport): done
+Every T3 test runs on Windows. `forward::without_a_socket_variable_it_uses_the_runtime_dir` is Unix
+only (Windows has no default pipe); `forward::without_a_socket_variable_it_sends_nothing` is its
+Windows counterpart.
 
-### T4 (programs and environment: shell-script fakes, PATH lookup, login shell): 140
+### T4 (programs and environment: shell-script fakes, PATH lookup, login shell): 139
 - apps/desktop/src-tauri/tests/app/deferred_environment.rs (3)
 - apps/desktop/src-tauri/tests/app/language_shutdown.rs (1)
 - apps/desktop/src-tauri/tests/app/launcher_traces.rs (2)
 - apps/desktop/src-tauri/tests/app/login_environment.rs (10)
+- apps/desktop/src-tauri/tests/app/relaunch.rs (1)
 - apps/desktop/src-tauri/tests/app/shutdown.rs (3)
 - crates/assist/tests/infrastructure/claude_headless.rs (13)
 - crates/assist/tests/infrastructure/cli_process.rs (1)
@@ -46,6 +57,7 @@ comment): the providers hook tests (`hook_listener`, `hook_decisions`, `hook_sup
 - crates/language/tests/infrastructure/unread_messages.rs (5)
 - crates/language/tests/infrastructure/unused_server_check.rs (3)
 - crates/process/tests/bounded_command.rs (22)
+- crates/process/tests/process_table.rs (1)
 - crates/providers/tests/application/list_providers.rs (2)
 - crates/providers/tests/infrastructure/path_binary_locator.rs (5)
 - crates/pulls/tests/infrastructure/gh_code_host.rs (19)
@@ -54,7 +66,6 @@ comment): the providers hook tests (`hook_listener`, `hook_decisions`, `hook_sup
 - crates/sessions/tests/infrastructure/send_to_session.rs (1)
 - crates/terminals/tests/infrastructure/output_waits.rs (6)
 - crates/terminals/tests/infrastructure/real_pty.rs (8)
-- crates/terminals/tests/infrastructure/shutdown.rs (3)
 - crates/test-support/tests/process.rs (1)
 
 ### T5 (Windows paths: `/…` literals, separators, `\\?\`, file sharing and locks): 674
