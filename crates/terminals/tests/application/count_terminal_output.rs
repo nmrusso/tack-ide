@@ -12,10 +12,6 @@ fn count(fixture: &crate::fakes::Fixture, terminal_id: &str) -> Result<u64, Term
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_new_terminal_has_printed_nothing() {
     let fixture = fixture();
     let id = spawned(&fixture);
@@ -24,10 +20,6 @@ fn a_new_terminal_has_printed_nothing() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn counts_the_bytes_a_terminal_printed_and_still_hands_them_to_its_output() {
     let fixture = fixture();
     let output = std::sync::Arc::new(RecordingOutput::default());
@@ -49,10 +41,6 @@ fn counts_the_bytes_a_terminal_printed_and_still_hands_them_to_its_output() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn each_terminal_has_its_own_count() {
     let fixture = fixture();
     let first = spawned(&fixture);

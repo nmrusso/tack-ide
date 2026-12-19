@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { LineHunkView } from "@/bindings";
 import { readLineChanges } from "../actions/lineChanges";
 import { useWorktreeFileStatus } from "./useWorktreeFileStatus";
+import { isInside, isSamePath, relativeTo } from "@/shared/lib/paths";
 
 const NONE: readonly LineHunkView[] = [];
 
@@ -21,8 +22,8 @@ export function useLineChanges(root: string, path: string, version: string | nul
   const status = useWorktreeFileStatus(root, { reload: false });
   const view = status?.view ?? null;
   const generation = status?.generation ?? 0;
-  const base = view ? view.root.replace(/\/$/, "") : null;
-  const worktreePath = base !== null && path.startsWith(`${base}/`) ? path.slice(base.length + 1) : null;
+  const worktreePath =
+    view !== null && isInside(view.root, path) && !isSamePath(view.root, path) ? relativeTo(view.root, path) : null;
   const changed =
     view !== null && worktreePath !== null && (view.truncated || view.entries.some((e) => e.path === worktreePath));
   const key = changed ? [root, worktreePath, generation, version].join("\n") : null;

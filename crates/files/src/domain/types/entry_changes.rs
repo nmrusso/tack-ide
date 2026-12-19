@@ -60,15 +60,15 @@ impl EntryChanges {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use test_support::{abs, abs_path};
 
     use super::*;
     use crate::domain::model::file_root::FileRoot;
 
     fn change(paths: &[&str]) -> FilesChanged {
         FilesChanged {
-            root: FileRoot::new("/r").expect("absolute"),
-            paths: paths.iter().map(PathBuf::from).collect(),
+            root: FileRoot::new(abs("/r")).expect("absolute"),
+            paths: paths.iter().map(|path| abs_path(path)).collect(),
         }
     }
 
@@ -77,10 +77,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn keeps_the_roots_own_entries_and_what_is_under_the_subscribers() {
         let heard = EntryChanges::of(
             &change(&["/r/README.md", "/r/notes/a.md", "/r/other/b.md", "/r/notes"]),
@@ -93,10 +89,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn nothing_of_the_subscribers_is_nothing_to_hear() {
         assert_eq!(
             EntryChanges::of(&change(&["/r/other/b.md"]), &entries(&["notes"])),
@@ -105,10 +97,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn the_root_itself_is_everything() {
         let heard = EntryChanges::of(&change(&["/r"]), &entries(&["notes"])).expect("heard");
 
@@ -117,10 +105,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn paths_outside_the_root_are_left_out() {
         assert_eq!(
             EntryChanges::of(&change(&["/elsewhere/notes/a.md"]), &entries(&["notes"])),

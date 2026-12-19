@@ -5,6 +5,7 @@ import { projectPullRequests, type ProjectPullRequests, type PullRequestWorker }
 import { usePullsStore } from "@/features/pulls/ui/stores/pullsStore";
 import { sessionWorktreeOf, useSessionLocationStore, useSidebarOrder } from "@/features/sessions";
 import { worktreeRoot } from "./worktreeRoot";
+import { trimmedPath } from "@/shared/lib/paths";
 
 /** A list of paths as one string (a path holds no NUL), so an effect runs only when it changes. */
 const SEPARATOR = "\u0000";
@@ -37,7 +38,7 @@ function useProjectWorkers(projectId: string | null): readonly PullRequestWorker
           };
           const subagents = (runs[session.id] ?? NO_RUNS).flatMap((run): PullRequestWorker[] =>
             run.activeWorktree
-              ? [{ sessionId: session.id, agentId: run.id, isActive: isAgentActive(run), path: run.activeWorktree.replace(/\/$/, "") }]
+              ? [{ sessionId: session.id, agentId: run.id, isActive: isAgentActive(run), path: trimmedPath(run.activeWorktree) }]
               : [],
           );
           return [main, ...subagents];

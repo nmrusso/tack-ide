@@ -26,14 +26,13 @@ use tauri::webview::InvokeRequest;
 use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use test_support::{TIMEOUT, eventually, git, open_migrated_database, scratch_dir};
 
-/// The folder of the fake language server, then the test's own `PATH` (its `python3`).
+/// The folder of the fake language server (`test_support`'s fake program in its `lsp` role),
+/// then the system's.
 fn environment() -> Arc<FixedProcessEnvironment> {
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../crates/language/tests/infrastructure/fixtures");
-    let path = std::env::var("PATH").unwrap_or_default();
+    let server = test_support::fake_program_playing("lsp");
     Arc::new(FixedProcessEnvironment::new(vec![(
         "PATH".to_owned(),
-        format!("{}:{path}", fixtures.display()),
+        test_support::search_path_with(server.parent().expect("its folder")),
     )]))
 }
 
@@ -47,7 +46,7 @@ fn window_on(data: &Path) -> WebviewWindow<MockRuntime> {
         LanguageConfig {
             catalog: LanguageServerCatalog::empty().with_server(LanguageServerSpec::new(
                 vec![LanguageId::new("fake").expect("id")],
-                "fake_lsp.py",
+                "tack-fake",
                 Vec::new(),
                 "",
             )),
@@ -154,10 +153,6 @@ fn repository_with_a_worktree(app: &Path) -> PathBuf {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_folders_server_waits_for_its_project_to_be_trusted_and_stops_when_it_no_longer_is() {
     let scratch = scratch_dir();
     let app = scratch.folder("app");
@@ -226,10 +221,6 @@ fn opening_an_untrusted_project_inside_a_trusted_one_stops_the_server_running_th
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn closing_a_project_stops_the_servers_of_its_worktrees_and_not_its_own() {
     let scratch = scratch_dir();
     let app = scratch.folder("app");

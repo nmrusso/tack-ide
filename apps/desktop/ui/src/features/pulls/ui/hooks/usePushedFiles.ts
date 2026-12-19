@@ -1,6 +1,7 @@
 import { usePushedChanges } from "@/features/changes";
 import { useProjectWorktrees } from "@/features/projects";
 import type { PullRequest, PullRequestStatus } from "@/features/pulls/domain/types";
+import { isSamePath, joinPath, trimmedPath } from "@/shared/lib/paths";
 
 /**
  * What a pull request's branch has as pushed, and how far the local branch is from it. Read in the worktree
@@ -15,9 +16,10 @@ function usePushed(
   withFiles: boolean,
 ) {
   const worktrees = useProjectWorktrees(projectId);
-  const isListed = worktrees.some((worktree) => worktree.path.replace(/\/$/, "") === root);
-  const main = worktrees.find((worktree) => worktree.isMain)?.path.replace(/\/$/, "");
-  const directory = !isListed && main !== undefined && repo === `${main}/.git` ? main : root;
+  const isListed = worktrees.some((worktree) => isSamePath(worktree.path, root));
+  const main = worktrees.find((worktree) => worktree.isMain)?.path;
+  const directory =
+    !isListed && main !== undefined && isSamePath(repo, joinPath(main, ".git")) ? trimmedPath(main) : root;
   return { directory, pushed: usePushedChanges({ directory, branch: headBranch, base: baseBranch, headCommit, withFiles }) };
 }
 

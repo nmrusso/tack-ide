@@ -12,9 +12,11 @@ use runs::{
 
 use test_support::{TIMEOUT, eventually};
 
-use crate::fakes::{ANY_FREE_PORT, Fixture, WORKTREE, fixture, fixture_with_port_wait, t};
+use crate::fakes::{ANY_FREE_PORT, Fixture, fixture, fixture_with_port_wait, t, worktree};
 
-const OTHER_WORKTREE: &str = "/work/app/.claude/worktrees/m17";
+fn other_worktree() -> String {
+    test_support::abs("/work/app/.claude/worktrees/m17")
+}
 const PORT: u16 = 5173;
 
 /// Long enough that a port wait only ends when the test frees the port.
@@ -82,14 +84,10 @@ fn the_run(fixture: &Fixture, id: &str) -> RunView {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn two_racing_restarts_spawn_one_terminal_and_refuse_the_other() {
     let fixture = waiting_fixture();
     let key = with_port_configuration(&fixture);
-    let run = start_in(&fixture, &key, WORKTREE).expect("started");
+    let run = start_in(&fixture, &key, &worktree()).expect("started");
     // The old process holds its port until the test lets it go: both restarts overlap.
     fixture.probe.take(PORT);
     let barrier = Arc::new(Barrier::new(2));
@@ -139,14 +137,10 @@ fn two_racing_restarts_spawn_one_terminal_and_refuse_the_other() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_restart_in_flight_refuses_start_and_stop() {
     let fixture = waiting_fixture();
     let key = with_port_configuration(&fixture);
-    let run = start_in(&fixture, &key, WORKTREE).expect("started");
+    let run = start_in(&fixture, &key, &worktree()).expect("started");
     fixture.probe.take(PORT);
     let handler = fixture.handlers.restart_run.clone();
     let command = restart_command(&run);
@@ -155,7 +149,7 @@ fn a_restart_in_flight_refuses_start_and_stop() {
         the_run(&fixture, &run.id).status == RunStatusView::Restarting
     }));
 
-    let started = start_in(&fixture, &key, WORKTREE);
+    let started = start_in(&fixture, &key, &worktree());
     let stopped = fixture
         .handlers
         .stop_run
@@ -188,14 +182,10 @@ fn a_restart_in_flight_refuses_start_and_stop() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_restart_with_no_port_to_give_ends_failed_not_restarting() {
     let fixture = fixture();
     let key = with_port_configuration(&fixture);
-    let run = start_in(&fixture, &key, WORKTREE).expect("started");
+    let run = start_in(&fixture, &key, &worktree()).expect("started");
     // Its default, the hundred after it, and the one the system would give.
     for port in (PORT..=PORT + 100).chain([ANY_FREE_PORT]) {
         fixture.probe.take(port);
@@ -215,15 +205,11 @@ fn a_restart_with_no_port_to_give_ends_failed_not_restarting() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_start_waiting_for_its_port_does_not_hold_the_registry() {
     let fixture = waiting_fixture();
     let key = with_port_configuration(&fixture);
-    let first = start_in(&fixture, &key, WORKTREE).expect("started");
-    let other = start_in(&fixture, &key, OTHER_WORKTREE).expect("started");
+    let first = start_in(&fixture, &key, &worktree()).expect("started");
+    let other = start_in(&fixture, &key, &other_worktree()).expect("started");
     assert_eq!(
         (first.port, other.port),
         (Some(PORT), Some(PORT + 1)),
@@ -240,7 +226,7 @@ fn a_start_waiting_for_its_port_does_not_hold_the_registry() {
     fixture.probe.take(PORT);
     let asked_before = fixture.probe.times_asked(PORT);
     let handler = fixture.handlers.start_run.clone();
-    let command = start_command(&fixture, &key, WORKTREE);
+    let command = start_command(&fixture, &key, &worktree());
     let start = thread::spawn(move || handler.handle(command));
     assert!(eventually(TIMEOUT, || fixture.probe.times_asked(PORT) > asked_before));
 

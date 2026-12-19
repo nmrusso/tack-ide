@@ -20,15 +20,21 @@ impl RelativePath {
     ///
     /// # Errors
     ///
-    /// `ControlCharacter`, `NotRelative` (starts with `/`, `\` or a drive like `C:`), or
-    /// `ParentDir` (a `..` component), checked in that order.
+    /// `ControlCharacter`, `NotRelative` (starts with `/`, `\` or a drive like `C:`; on Windows
+    /// also a `:` in any component, a drive or a file's alternate stream there), or `ParentDir`
+    /// (a `..` component), checked in that order. On Windows `\` separates as `/` does (a
+    /// `..\x` climbs there), and the path is kept `/`-separated.
     pub fn parse(text: &str) -> Result<Self, PathError> {
         refuse_control_characters(text)?;
         if text.starts_with(['/', '\\']) || has_drive_prefix(text) {
             return Err(PathError::NotRelative);
         }
+        let separators: &[char] = if cfg!(windows) { &['/', '\\'] } else { &['/'] };
+        if cfg!(windows) && text.contains(':') {
+            return Err(PathError::NotRelative);
+        }
         let mut parts = Vec::new();
-        for part in text.split('/') {
+        for part in text.split(separators) {
             match part {
                 "" | "." => {}
                 ".." => return Err(PathError::ParentDir),
@@ -51,13 +57,12 @@ impl RelativePath {
         self.0.split('/').filter(|part| !part.is_empty())
     }
 
-    /// The path in `root`.
+    /// The path in `root`, joined component by component, so it has the system's separators
+    /// (`C:\\work\\app\\src\\main.rs` on Windows, never `C:\\work\\app\\src/main.rs`).
     pub fn resolve(&self, root: &Path) -> PathBuf {
-        if self.is_root() {
-            root.to_path_buf()
-        } else {
-            root.join(&self.0)
-        }
+        let mut path = root.to_path_buf();
+        path.extend(self.components());
+        path
     }
 }
 

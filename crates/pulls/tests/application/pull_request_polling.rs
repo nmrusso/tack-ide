@@ -18,8 +18,8 @@ const THREAD: &str = "pulls-polling";
 #[test]
 fn it_syncs_then_refreshes_and_stopping_does_not_wait_for_a_refresh_under_way() {
     let module = Module::new();
-    module.git.worktree(LOGIN, Some("login"), None);
-    module.locations.set(&[LOGIN]);
+    module.git.worktree(LOGIN.as_str(), Some("login"), None);
+    module.locations.set(&[LOGIN.as_str()]);
     module.host.hold();
 
     let polling = module

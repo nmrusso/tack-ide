@@ -57,7 +57,7 @@ impl FollowedWorktrees {
     pub fn containing(&self, path: &Path) -> Option<&Path> {
         self.roots
             .iter()
-            .filter(|root| path.starts_with(root))
+            .filter(|root| shared::is_within(path, root))
             .max_by_key(|root| root.components().count())
             .map(PathBuf::as_path)
     }

@@ -69,7 +69,7 @@ impl GitStateWatcher for NotifyGitStateWatcher {
                 git_dir: git_dir.clone(),
                 common: PathAlias::new(
                     &common,
-                    fs::canonicalize(&common).unwrap_or_else(|_| common.clone()),
+                    dunce::canonicalize(&common).unwrap_or_else(|_| common.clone()),
                 ),
             },
             listener,
@@ -144,7 +144,7 @@ fn git_dir_of(root: &Path) -> Result<PathBuf, String> {
             .ok_or_else(|| "`.git` names no gitdir".to_owned())?;
         root.join(named)
     };
-    fs::canonicalize(&git_dir).map_err(|error| error.to_string())
+    dunce::canonicalize(&git_dir).map_err(|error| error.to_string())
 }
 
 /// The text of the `.git` file at `path`, which the repository's owner wrote: only a regular file

@@ -113,7 +113,7 @@ fn assert_reader_ended(output: Arc<FlowedOutput>) {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Unix only: it types POSIX shell commands into the PTY to flood it (ConPTY redraws what a program prints)"
 )]
 fn a_process_nobody_reads_waits_while_another_terminal_prints_all_it_has() {
     let stalled = FlowedOutput::new();
@@ -142,7 +142,7 @@ fn a_process_nobody_reads_waits_while_another_terminal_prints_all_it_has() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Unix only: it types POSIX shell commands into the PTY to flood it (ConPTY redraws what a program prints)"
 )]
 fn what_waits_arrives_in_order_and_whole_once_it_is_read() {
     let output = FlowedOutput::new();
@@ -169,7 +169,7 @@ fn what_waits_arrives_in_order_and_whole_once_it_is_read() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Unix only: it types POSIX shell commands into the PTY to flood it (ConPTY redraws what a program prints)"
 )]
 fn a_process_that_exits_while_its_output_waits_leaves_all_of_it_before_its_exit() {
     let output = FlowedOutput::full();
@@ -186,7 +186,7 @@ fn a_process_that_exits_while_its_output_waits_leaves_all_of_it_before_its_exit(
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
 )]
 fn killing_a_terminal_that_waits_ends_it_and_its_reader() {
     let output = FlowedOutput::new();
@@ -209,7 +209,7 @@ fn killing_a_terminal_that_waits_ends_it_and_its_reader() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
 )]
 fn quitting_the_app_ends_the_terminals_that_wait() {
     let output = FlowedOutput::new();
@@ -244,7 +244,7 @@ fn quitting_the_app_ends_the_terminals_that_wait() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Unix only: it types POSIX shell commands into the PTY to flood it (ConPTY redraws what a program prints)"
 )]
 fn a_reader_that_goes_away_lets_the_process_run_on() {
     let output = FlowedOutput::new();

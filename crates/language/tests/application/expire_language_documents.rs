@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use language::ExpireLanguageDocumentsCommand;
 use serde_json::json;
+use test_support::abs;
 
 use crate::fakes::{GRACE, LIB_RS, MAIN_RS, ROOT, fixture, stop_calls};
 
@@ -16,10 +17,6 @@ fn reload(fixture: &crate::fakes::Fixture) {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn documents_opened_again_after_a_reload_stay_and_the_others_are_dropped() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -35,15 +32,11 @@ fn documents_opened_again_after_a_reload_stay_and_the_others_are_dropped() {
 
     assert_eq!(fixture.stop_unused(), 0);
     let view = fixture.open(ROOT, "rust", MAIN_RS);
-    assert_eq!(view["server"]["documents"], json!([MAIN_RS]));
+    assert_eq!(view["server"]["documents"], json!([abs(MAIN_RS)]));
     assert_eq!(fixture.live(), vec![id]);
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_server_whose_documents_are_not_opened_again_stops_after_they_are_dropped() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -60,10 +53,6 @@ fn a_server_whose_documents_are_not_opened_again_stops_after_they_are_dropped() 
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_reload_does_not_stop_anything_by_itself() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");

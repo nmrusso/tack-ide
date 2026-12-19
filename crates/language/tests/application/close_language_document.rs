@@ -2,14 +2,11 @@ use std::time::Duration;
 
 use language::{CloseLanguageDocumentCommand, LanguageError, LanguageServerId};
 use serde_json::json;
+use test_support::abs;
 
 use crate::fakes::{GRACE, LIB_RS, MAIN_RS, ROOT, fixture, stop_calls};
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn closing_one_of_several_documents_keeps_the_server() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -21,14 +18,10 @@ fn closing_one_of_several_documents_keeps_the_server() {
 
     assert_eq!(fixture.stop_unused(), 0);
     let view = fixture.open(ROOT, "rust", LIB_RS);
-    assert_eq!(view["server"]["documents"], json!([LIB_RS]));
+    assert_eq!(view["server"]["documents"], json!([abs(LIB_RS)]));
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn closing_the_last_document_stops_the_server_after_the_grace() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -48,10 +41,6 @@ fn closing_the_last_document_stops_the_server_after_the_grace() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn reopening_within_the_grace_cancels_the_stop() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -70,10 +59,6 @@ fn reopening_within_the_grace_cancels_the_stop() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn closing_an_unknown_document_or_server_does_nothing() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -85,7 +70,7 @@ fn closing_an_unknown_document_or_server_does_nothing() {
 
     assert_eq!(
         fixture.open(ROOT, "rust", MAIN_RS)["server"]["documents"],
-        json!([MAIN_RS])
+        json!([abs(MAIN_RS)])
     );
 }
 

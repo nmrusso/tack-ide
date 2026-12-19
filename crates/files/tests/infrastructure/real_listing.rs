@@ -142,10 +142,6 @@ fn symlinks_are_listed_as_links_typed_by_their_target() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn find_files_skips_ignored_and_hidden_and_ranks_names() {
     let scratch = project();
     scratch.write("src/domain/main_rules.rs", "");
@@ -194,10 +190,6 @@ const MONOREPO_GITIGNORE: &str = "node_modules/\n.pnpm-store/\ndist/\nbuild/\nou
 *.tfstate.*\n__pycache__/\n*.py[cod]\n.venv/\ntarget/\n";
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Windows file semantics (sharing, locks, special files)"
-)]
 fn listing_many_sibling_folders_does_not_read_the_parents_rules_again_each_time() {
     let scratch = project();
     scratch.write(".gitignore", MONOREPO_GITIGNORE);
@@ -217,11 +209,11 @@ fn listing_many_sibling_folders_does_not_read_the_parents_rules_again_each_time(
         );
     }
 
+    // Windows opens every folder of a listing from the drive's root (`FolderHandle`), and its
+    // file system is slower at it: a budget of its own, still far under reading the rules again.
+    let budget = Duration::from_millis(if cfg!(windows) { 4000 } else { 1500 });
     let took = started.elapsed();
-    assert!(
-        took < Duration::from_millis(1500),
-        "listing 1500 folders took {took:?}"
-    );
+    assert!(took < budget, "listing 1500 folders took {took:?}");
 }
 
 #[test]

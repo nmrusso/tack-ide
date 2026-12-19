@@ -23,7 +23,8 @@
 //! - `login_environment` / `login_shell_environment`: the user's login-shell environment,
 //!   resolved off the startup path (cached for the next start); its `PATH` is where providers
 //!   and language servers are looked up and the whole environment is the base of every
-//!   terminal and server (a desktop launch may lack `~/.local/bin`, nvm…).
+//!   terminal and server (a desktop launch may lack `~/.local/bin`, nvm…). On Windows, the app's
+//!   own environment (`AppEnvironment`).
 //! - `open_work_roots`: the folders the UI may ask modules about (open projects and their
 //!   worktrees, from the Project module; sessions).
 //! - `webview_reload`: what a page held is released when the app's page (re)loads (its
@@ -109,7 +110,7 @@ use crate::app_modules::AppModules;
 use crate::app_state::AppState;
 use crate::legacy_data::LegacyDataError;
 use crate::login_environment::{
-    DeferredUserEnvironment, LoginEnvironment, NoLoginShell, environment_cache_path,
+    AppEnvironment, DeferredUserEnvironment, LoginEnvironment, NoLoginShell, environment_cache_path,
 };
 use crate::login_shell_environment::LoginShellEnvironment;
 use crate::open_work_roots::OpenWorkRoots;
@@ -339,16 +340,23 @@ impl Kernel {
 /// The user's login-shell environment (of `configured_shell` when set), resolved off the
 /// startup path: the login shell may take seconds. Until it answers, processes get the
 /// environment it gave last time (cached), or wait for it (bounded).
+///
+/// On Windows no login shell sets the environment up: it is the app's own (`AppEnvironment`),
+/// whatever shell Settings names (that one is the terminals' only).
 fn user_environment(configured_shell: Option<String>) -> Arc<DeferredUserEnvironment> {
-    let login_shell: Arc<dyn LoginEnvironment> = match configured_shell {
-        Some(shell) => Arc::new(LoginShellEnvironment::new(
-            shell,
-            LoginShellEnvironment::TIMEOUT,
-        )),
-        None => match LoginShellEnvironment::of_user(LoginShellEnvironment::TIMEOUT) {
-            Some(login_shell) => Arc::new(login_shell),
-            None => Arc::new(NoLoginShell),
-        },
+    let login_shell: Arc<dyn LoginEnvironment> = if cfg!(windows) {
+        Arc::new(AppEnvironment)
+    } else {
+        match configured_shell {
+            Some(shell) => Arc::new(LoginShellEnvironment::new(
+                shell,
+                LoginShellEnvironment::TIMEOUT,
+            )),
+            None => match LoginShellEnvironment::of_user(LoginShellEnvironment::TIMEOUT) {
+                Some(login_shell) => Arc::new(login_shell),
+                None => Arc::new(NoLoginShell),
+            },
+        }
     };
     DeferredUserEnvironment::start(
         login_shell,

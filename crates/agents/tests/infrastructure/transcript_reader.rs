@@ -286,7 +286,7 @@ fn without_blocking<T: Send + 'static>(read: impl FnOnce() -> T + Send + 'static
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T5: Windows file semantics (sharing, locks, special files)"
+    ignore = "Unix only: FIFOs and devices as files in a folder, which Windows has not"
 )]
 fn a_path_that_is_not_a_regular_file_is_refused_without_waiting_on_it() {
     let scratch = TranscriptDir::new();

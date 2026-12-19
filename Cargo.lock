@@ -576,6 +576,7 @@ name = "changes"
 version = "0.1.0"
 dependencies = [
  "changes",
+ "dunce",
  "files",
  "notify",
  "process",
@@ -1186,6 +1187,7 @@ dependencies = [
 name = "files"
 version = "0.1.0"
 dependencies = [
+ "dunce",
  "files",
  "ignore",
  "notify",
@@ -3272,6 +3274,7 @@ name = "projects"
 version = "0.1.0"
 dependencies = [
  "changes",
+ "dunce",
  "notify",
  "projects",
  "serde",
@@ -4031,6 +4034,7 @@ dependencies = [
 name = "shared"
 version = "0.1.0"
 dependencies = [
+ "dunce",
  "serde",
  "serde_json",
  "specta",
@@ -4582,6 +4586,7 @@ dependencies = [
  "catalog",
  "changes",
  "dirs",
+ "dunce",
  "files",
  "gdk",
  "gdk-pixbuf",
@@ -5148,6 +5153,7 @@ dependencies = [
 name = "test-support"
 version = "0.1.0"
 dependencies = [
+ "dunce",
  "interprocess",
  "nix",
  "shared",
@@ -6336,6 +6342,7 @@ name = "workflows"
 version = "0.1.0"
 dependencies = [
  "changes",
+ "dunce",
  "files",
  "globset",
  "projects",

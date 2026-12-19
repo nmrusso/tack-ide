@@ -5,12 +5,14 @@
 //! `domain-is-pure`).
 //!
 //! - [`resolve_on_path`]: a program name looked up on the `PATH` of a
-//!   [`ProcessEnvironment`](shared::ProcessEnvironment) (the user's login shell's).
+//!   [`ProcessEnvironment`](shared::ProcessEnvironment) (the user's login shell's; on Windows,
+//!   with the extensions of `PATHEXT` the app can start: [`windows_program_extensions`]).
 //! - [`BoundedCommand`]: a short command run to its end within a deadline, in its own process
 //!   group, its output drained on threads; past the deadline the whole group is killed. In a
 //!   session of its own when it must not touch the terminal the app was started from (through
 //!   `setsid` on Linux, `perl` on macOS).
-//! - [`user_shell`]: the user's login shell, `$SHELL` or their account's ([`account_shell`]).
+//! - [`user_shell`]: the user's login shell, `$SHELL` or their account's ([`account_shell`]); on
+//!   Windows PowerShell 7, else Windows PowerShell, else `cmd.exe`.
 //! - [`usual_bin_folders`]: where CLIs are usually installed for one user, for when the `PATH`
 //!   their login shell sets up is not known.
 //! - [`ProcessGroupChild`]: a long-lived child leading its own process group, ended with
@@ -62,6 +64,6 @@ pub use process_group_child::ProcessGroupChild;
 #[cfg(windows)]
 pub use process_job::ProcessJob;
 pub use resolve_error::ResolveError;
-pub use resolve_on_path::resolve_on_path;
+pub use resolve_on_path::{resolve_on_path, windows_program_extensions};
 pub use user_shell::{account_shell, user_shell};
 pub use usual_bin_folders::usual_bin_folders;

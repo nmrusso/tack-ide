@@ -1,7 +1,7 @@
 use std::fs;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::SystemTime;
-use test_support::unix::{PermissionsExt, symlink};
 
 use assist::wiring::AssistHandlers;
 use assist::{
@@ -13,10 +13,21 @@ use settings::wiring::SettingsHandlers;
 use settings::{AssistantSettingsPatch, UpdateSettingsCommand};
 use shared::EventSubscription;
 use test_support::{
-    FakeTrustedRoots, TIMEOUT, git, scratch_dir, trusting_everything, wait_for_event,
+    FakeTrustedRoots, TIMEOUT, fake_program, git, scratch_dir, trusting_everything, wait_for_event,
 };
 
-use crate::support::{FakeRun, fake_cli};
+use crate::support::{FakeRun, path_with};
+
+/// A script made executable (on Unix; Git for Windows reads its `#!` line).
+fn make_executable(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("executable");
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+}
 
 /// The progress of a request until its last step.
 fn until_last(subscription: &mut EventSubscription<AssistProgressed>) -> Vec<AssistProgress> {
@@ -52,17 +63,13 @@ fn edit(fake: &FakeRun) -> StartAssistCommand {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_request_runs_the_settings_cli_found_on_the_login_path_and_ends_with_the_replacement() {
     let fake = FakeRun::new();
     fake.project.write("src/lib.rs", "let x = 1;\n");
     let bin = scratch_dir();
-    symlink(fake_cli(), bin.path().join("claude")).expect("claude");
-    symlink(fake_cli(), bin.path().join("codex")).expect("codex");
-    let path = format!("{}:/usr/bin:/bin", bin.path().display());
+    fake_program(bin.path(), "claude", "assist-cli");
+    fake_program(bin.path(), "codex", "assist-cli");
+    let path = path_with(bin.path());
     let settings = SettingsHandlers::in_memory();
     settings
         .update_settings
@@ -122,17 +129,13 @@ fn a_request_runs_the_settings_cli_found_on_the_login_path_and_ends_with_the_rep
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn in_an_untrusted_folder_the_cli_gets_safe_mode_though_settings_load_the_project_context() {
     let fake = FakeRun::new();
     fake.project.write("src/lib.rs", "let x = 1;\n");
     let bin = scratch_dir();
-    symlink(fake_cli(), bin.path().join("claude")).expect("claude");
-    symlink(fake_cli(), bin.path().join("codex")).expect("codex");
-    let path = format!("{}:/usr/bin:/bin", bin.path().display());
+    fake_program(bin.path(), "claude", "assist-cli");
+    fake_program(bin.path(), "codex", "assist-cli");
+    let path = path_with(bin.path());
     let trusted = Arc::new(FakeTrustedRoots::default());
     let handlers = AssistHandlers::new(
         fake.environment_with_path(Some("claude_edit.jsonl"), "", 0, &path),
@@ -164,7 +167,7 @@ fn in_an_untrusted_folder_the_cli_gets_safe_mode_though_settings_load_the_projec
         "{codex:?}"
     );
 
-    trusted.trust(fake.project.path().canonicalize().expect("project"));
+    trusted.trust(fake.project.path());
     let claude = args_of(ProviderKindView::Claude);
     assert!(!claude.contains(&"--safe-mode".to_owned()), "{claude:?}");
 }
@@ -182,7 +185,7 @@ fn repository_with_commands(fake: &FakeRun) {
     let marking = |mark: &str, then: &str| format!("echo ran >> '{record}/{mark}'; {then}");
     let script = |relative: &str, text: String| {
         let path = fake.project.write(relative, format!("#!/bin/sh\n{text}\n"));
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("executable");
+        make_executable(&path);
         path.display().to_string()
     };
 
@@ -255,19 +258,19 @@ fn repository_with_commands(fake: &FakeRun) {
 /// not, to its end.
 fn assist(fake: &FakeRun, provider: ProviderKindView, trusts: bool) {
     let bin = scratch_dir();
-    symlink(fake_cli(), bin.path().join("claude")).expect("claude");
-    symlink(fake_cli(), bin.path().join("codex")).expect("codex");
+    fake_program(bin.path(), "claude", "assist-cli");
+    fake_program(bin.path(), "codex", "assist-cli");
     // What checks a signature when no config names a program.
     let own_gpg = format!(
         "#!/bin/sh\necho ran >> '{}/own-gpg'\nexit 1\n",
         fake.record.path().display()
     );
     let own_gpg = bin.write("gpg", own_gpg);
-    fs::set_permissions(&own_gpg, fs::Permissions::from_mode(0o755)).expect("executable");
-    let path = format!("{}:/usr/bin:/bin", bin.path().display());
+    make_executable(&own_gpg);
+    let path = path_with(bin.path());
     let trusted = Arc::new(FakeTrustedRoots::default());
     if trusts {
-        trusted.trust(fake.project.path().canonicalize().expect("project"));
+        trusted.trust(fake.project.path());
     }
     let handlers = AssistHandlers::new(
         fake.environment_with_path(Some("claude_edit.jsonl"), "", 0, &path),
@@ -294,10 +297,6 @@ fn marks(fake: &FakeRun) -> Vec<&'static str> {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_git_the_cli_runs_takes_commands_from_the_repository_only_in_a_trusted_folder() {
     for provider in [ProviderKindView::Claude, ProviderKindView::Codex] {
         for trusts in [false, true] {
@@ -342,10 +341,6 @@ fn the_git_the_cli_runs_takes_commands_from_the_repository_only_in_a_trusted_fol
 
 /// Git reads `.gitmodules` from the disk, else from the index, else from the last commit.
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_submodule_gitmodules_never_ignores_runs_its_filters_only_in_a_trusted_folder() {
     for place in ["disk", "index", "HEAD"] {
         for trusts in [false, true] {
@@ -381,10 +376,6 @@ fn a_submodule_gitmodules_never_ignores_runs_its_filters_only_in_a_trusted_folde
 
 /// Git has no value for "no external diff": the `diff` fails, the rest works.
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn an_external_diff_of_the_repository_fails_the_diff_in_an_untrusted_folder() {
     for key in ["diff.external", "diff.marking.command"] {
         for trusts in [false, true] {
@@ -411,17 +402,13 @@ fn an_external_diff_of_the_repository_fails_the_diff_in_an_untrusted_folder() {
 
 /// What the repository names is not known, so it could not be kept from running.
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn in_an_untrusted_folder_with_an_unreadable_git_config_the_cli_does_not_start() {
     let fake = FakeRun::new();
     repository_with_commands(&fake);
     fake.project.write(".git/config", "[broken\n");
     let bin = scratch_dir();
-    symlink(fake_cli(), bin.path().join("claude")).expect("claude");
-    let path = format!("{}:/usr/bin:/bin", bin.path().display());
+    fake_program(bin.path(), "claude", "assist-cli");
+    let path = path_with(bin.path());
     let handlers = AssistHandlers::new(
         fake.environment_with_path(Some("claude_edit.jsonl"), "", 0, &path),
         &SettingsHandlers::in_memory(),

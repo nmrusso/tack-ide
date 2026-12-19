@@ -1,16 +1,21 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use shared::variable_value;
+
 /// How many nvm aliases are followed from `default` to a version (`lts/*` → `lts/jod` → `v22…`).
 const MAX_NVM_ALIASES: usize = 5;
 
-/// Where a tool keeps its programs: under the folder `variable` holds, else under `in_home`.
+/// Where a tool keeps its programs: under the folder `variable` holds, else under `in_base` of
+/// the folder `base` (a variable: the user's home, or a Windows known folder) holds.
 struct BinFolder {
     variable: Option<&'static str>,
-    in_home: &'static str,
+    base: &'static str,
+    in_base: &'static str,
     bin: &'static str,
 }
 
+#[cfg(unix)]
 const fn bin_folder(
     variable: Option<&'static str>,
     in_home: &'static str,
@@ -18,14 +23,16 @@ const fn bin_folder(
 ) -> BinFolder {
     BinFolder {
         variable,
-        in_home,
+        base: "HOME",
+        in_base: in_home,
         bin,
     }
 }
 
 /// The user's own folders, the package managers' and the version managers' that keep a link to
 /// the current version (nvm does not: see [`nvm_default_bin`]).
-const BIN_FOLDERS: [BinFolder; 13] = [
+#[cfg(unix)]
+const BIN_FOLDERS: &[BinFolder] = &[
     bin_folder(None, ".local", "bin"),
     bin_folder(None, "", "bin"),
     bin_folder(Some("PNPM_HOME"), ".local/share/pnpm", ""),
@@ -41,21 +48,61 @@ const BIN_FOLDERS: [BinFolder; 13] = [
     bin_folder(Some("N_PREFIX"), "n", "bin"),
 ];
 
+/// A folder under the Windows known folder `base` holds (`USERPROFILE`, `APPDATA`,
+/// `LOCALAPPDATA`, `ProgramFiles`).
+#[cfg(windows)]
+const fn windows_folder(
+    variable: Option<&'static str>,
+    base: &'static str,
+    in_base: &'static str,
+    bin: &'static str,
+) -> BinFolder {
+    BinFolder {
+        variable,
+        base,
+        in_base,
+        bin,
+    }
+}
+
+/// On Windows: Claude Code's own installer (`%USERPROFILE%\.local\bin\claude.exe`), npm's
+/// global folder (`%APPDATA%\npm`, where `claude.cmd` and `codex.cmd` go), the other package
+/// and version managers', winget's links, Git, the GitHub CLI and Node.js for one user or for
+/// all (`%ProgramFiles%`, where nvm-windows links the current Node.js by default).
+#[cfg(windows)]
+const BIN_FOLDERS: &[BinFolder] = &[
+    windows_folder(None, "USERPROFILE", ".local", "bin"),
+    windows_folder(None, "APPDATA", "npm", ""),
+    windows_folder(Some("PNPM_HOME"), "LOCALAPPDATA", "pnpm", ""),
+    windows_folder(Some("BUN_INSTALL"), "USERPROFILE", ".bun", "bin"),
+    windows_folder(Some("CARGO_HOME"), "USERPROFILE", ".cargo", "bin"),
+    windows_folder(Some("DENO_INSTALL"), "USERPROFILE", ".deno", "bin"),
+    windows_folder(Some("VOLTA_HOME"), "LOCALAPPDATA", "Volta", "bin"),
+    windows_folder(Some("SCOOP"), "USERPROFILE", "scoop", "shims"),
+    windows_folder(Some("MISE_DATA_DIR"), "LOCALAPPDATA", "mise", "shims"),
+    windows_folder(None, "LOCALAPPDATA", r"Microsoft\WinGet", "Links"),
+    windows_folder(None, "LOCALAPPDATA", r"Programs\Git", "cmd"),
+    windows_folder(None, "ProgramFiles", "Git", "cmd"),
+    windows_folder(None, "ProgramFiles", "GitHub CLI", ""),
+    windows_folder(Some("NVM_SYMLINK"), "ProgramFiles", "nodejs", ""),
+];
+
 /// Where a package manager of the system keeps its programs, outside any home, when the system
 /// does not put it on the `PATH` of an app opened from the desktop: Homebrew (`/opt/homebrew` on
 /// Apple silicon, `/usr/local` on Intel), whose `shellenv` the user's `.zprofile` runs. An app
 /// opened from Finder or the Dock gets `/usr/bin:/bin:/usr/sbin:/sbin` only.
 #[cfg(target_os = "macos")]
 const SYSTEM_BIN_FOLDERS: &[&str] = &["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"];
-/// On Linux, the system's package managers install in folders every `PATH` has.
+/// On Linux, the system's package managers install in folders every `PATH` has; on Windows they
+/// are under known folders ([`BIN_FOLDERS`]).
 #[cfg(not(target_os = "macos"))]
 const SYSTEM_BIN_FOLDERS: &[&str] = &[];
 
 /// The folders programs are usually installed in for one user, that exist, for a user whose
-/// environment is `environment` (its `HOME`, and the variables that move a tool elsewhere):
-/// what their shell's start-up files usually add to `PATH`. The user's own first, then the
-/// system's package managers' that an app opened from the desktop lacks (Homebrew on macOS,
-/// none on Linux), with or without a `HOME`.
+/// environment is `environment` (its `HOME`, or Windows' known folders, and the variables that
+/// move a tool elsewhere): what their shell's start-up files (on Windows, installers) usually
+/// add to `PATH`. The user's own first, then the system's package managers' that an app opened
+/// from the desktop lacks (Homebrew on macOS, none on Linux), with or without a `HOME`.
 pub fn usual_bin_folders(environment: &[(String, String)]) -> Vec<PathBuf> {
     let mut folders = users_bin_folders(environment);
     folders.extend(
@@ -67,31 +114,27 @@ pub fn usual_bin_folders(environment: &[(String, String)]) -> Vec<PathBuf> {
     folders
 }
 
-/// The user's own folders of [`usual_bin_folders`]; empty without a `HOME`.
+/// The user's own folders of [`usual_bin_folders`]; on Unix, none without a `HOME`.
 fn users_bin_folders(environment: &[(String, String)]) -> Vec<PathBuf> {
     let folder_in = |name: &str| {
-        environment
-            .iter()
-            .rev()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| PathBuf::from(value))
+        variable_value(environment, name)
+            .map(PathBuf::from)
             .filter(|folder| folder.is_absolute())
     };
-    let Some(home) = folder_in("HOME") else {
+    if cfg!(unix) && folder_in("HOME").is_none() {
         return Vec::new();
-    };
-    let nvm = folder_in("NVM_DIR").unwrap_or_else(|| home.join(".nvm"));
-    BIN_FOLDERS
-        .iter()
-        .map(|folder| {
-            folder
-                .variable
-                .and_then(folder_in)
-                .unwrap_or_else(|| home.join(folder.in_home))
-                .join(folder.bin)
-        })
+    }
+    let folders = BIN_FOLDERS.iter().filter_map(|folder| {
+        folder
+            .variable
+            .and_then(folder_in)
+            .or_else(|| folder_in(folder.base).map(|base| base.join(folder.in_base)))
+            .map(|base| base.join(folder.bin))
+    });
+    let nvm = folder_in("NVM_DIR").or_else(|| folder_in("HOME").map(|home| home.join(".nvm")));
+    folders
         .filter(|folder| folder.is_dir())
-        .chain(nvm_default_bin(&nvm))
+        .chain(nvm.as_deref().and_then(nvm_default_bin))
         .collect()
 }
 

@@ -1,18 +1,14 @@
-use std::path::Path;
 use std::time::Duration;
 
 use language::{LanguageError, LanguageServerLimits};
 use serde_json::json;
+use test_support::{abs, abs_path};
 
 use crate::fakes::{
     MAIN_RS, OTHER_ROOT, ROOT, fixture, fixture_with, open_command, server_id, stop_calls,
 };
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn starts_the_installed_server_for_the_document_and_registers_it() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -22,8 +18,8 @@ fn starts_the_installed_server_for_the_document_and_registers_it() {
     let started = fixture.launcher.started_servers();
     assert_eq!(started.len(), 1);
     let server = &started[0];
-    assert_eq!(server.root().as_path(), Path::new(ROOT));
-    assert_eq!(server.binary(), Path::new("/usr/bin/rust-analyzer"));
+    assert_eq!(server.root().as_path(), abs_path(ROOT));
+    assert_eq!(server.binary(), abs_path("/usr/bin/rust-analyzer"));
     assert_eq!(server.spec().program(), "rust-analyzer");
     assert_eq!(
         view,
@@ -32,20 +28,16 @@ fn starts_the_installed_server_for_the_document_and_registers_it() {
             "started": true,
             "server": {
                 "id": server.id().to_string(),
-                "root": ROOT,
+                "root": abs(ROOT),
                 "server": "rust-analyzer",
                 "languages": ["rust"],
-                "documents": [MAIN_RS],
+                "documents": [abs(MAIN_RS)],
             },
         })
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn starts_a_server_once_per_root_and_server() {
     let fixture = fixture();
     fixture.locator.install("typescript-language-server");
@@ -59,7 +51,7 @@ fn starts_a_server_once_per_root_and_server() {
     assert_eq!(server_id(&again), server_id(&first));
     assert_eq!(
         again["server"]["documents"],
-        json!(["/work/repo/a.ts", "/work/repo/b.tsx"])
+        json!([abs("/work/repo/a.ts"), abs("/work/repo/b.tsx")])
     );
     assert_eq!(other_root["started"], true);
     assert_ne!(server_id(&other_root), server_id(&first));
@@ -67,10 +59,6 @@ fn starts_a_server_once_per_root_and_server() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn opening_the_same_document_twice_registers_it_once() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -78,14 +66,10 @@ fn opening_the_same_document_twice_registers_it_once() {
 
     let again = fixture.open(ROOT, "rust", MAIN_RS);
 
-    assert_eq!(again["server"]["documents"], json!([MAIN_RS]));
+    assert_eq!(again["server"]["documents"], json!([abs(MAIN_RS)]));
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn reports_a_missing_server_with_its_install_command_and_starts_nothing() {
     let fixture = fixture();
 
@@ -104,10 +88,6 @@ fn reports_a_missing_server_with_its_install_command_and_starts_nothing() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn reports_a_language_without_a_server() {
     let fixture = fixture();
 
@@ -120,10 +100,6 @@ fn reports_a_language_without_a_server() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn rejects_a_relative_root_or_document_or_an_invalid_language() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -151,10 +127,6 @@ fn rejects_a_relative_root_or_document_or_an_invalid_language() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_server_that_fails_to_start_is_not_kept() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -176,10 +148,6 @@ fn a_server_that_fails_to_start_is_not_kept() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn stops_the_least_recently_used_server_to_stay_within_the_limit() {
     let fixture = fixture_with(LanguageServerLimits::new(Duration::from_secs(30), 2));
     fixture.locator.install("rust-analyzer");
@@ -200,10 +168,6 @@ fn stops_the_least_recently_used_server_to_stay_within_the_limit() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn closing_a_document_counts_as_using_the_server() {
     let fixture = fixture_with(LanguageServerLimits::new(Duration::from_secs(30), 2));
     fixture.locator.install("rust-analyzer");

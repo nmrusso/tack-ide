@@ -10,10 +10,6 @@ fn query(path: &str) -> ReadArtifactDocumentQuery {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn returns_the_document_text() {
     let fixture = fixture();
     fixture
@@ -29,10 +25,6 @@ fn returns_the_document_text() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_missing_document_is_not_found() {
     let fixture = fixture();
     assert!(matches!(
@@ -45,10 +37,6 @@ fn a_missing_document_is_not_found() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_path_leaving_the_root_is_rejected() {
     let fixture = fixture();
     for path in ["../secrets.md", "/etc/passwd"] {

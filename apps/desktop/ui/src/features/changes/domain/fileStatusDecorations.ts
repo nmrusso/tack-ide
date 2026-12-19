@@ -1,5 +1,6 @@
 import type { FileStatusView, WorktreeFileStatusView } from "@/bindings";
 import type { FileDecoration, GitDecoration, GitDecorations } from "@/features/files";
+import { joinPath } from "@/shared/lib/paths";
 
 const SEVERITY: Record<GitDecoration, number> = { added: 0, modified: 1, conflicted: 2 };
 
@@ -24,19 +25,18 @@ const stronger = (a: GitDecoration | undefined, b: GitDecoration): GitDecoration
 
 /** The decorations of a worktree's status, by absolute path under its root. */
 export function decorationsOf(view: WorktreeFileStatusView): GitDecorations {
-  const root = view.root.replace(/\/$/, "");
   const files = new Map<string, FileDecoration>();
   const folders = new Map<string, GitDecoration>();
   for (const entry of view.entries) {
     const decoration = decorationOf(entry.status);
     if (decoration !== null) {
-      files.set(`${root}/${entry.path}`, { decoration, status: entry.status, staged: entry.staged });
+      files.set(joinPath(view.root, entry.path), { decoration, status: entry.status, staged: entry.staged });
     }
     // A folder holding a deleted file has changes too.
     const folderDecoration = decoration ?? "modified";
     const parts = entry.path.split("/");
     for (let depth = 1; depth < parts.length; depth += 1) {
-      const folder = `${root}/${parts.slice(0, depth).join("/")}`;
+      const folder = joinPath(view.root, parts.slice(0, depth).join("/"));
       folders.set(folder, stronger(folders.get(folder), folderDecoration));
     }
   }

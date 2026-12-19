@@ -61,8 +61,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      # Every failing test of every crate, not only the first crate's.
+      # Every failing test of every crate, not only the first crate's. It takes about 10 minutes:
+      # a test that hangs fails the step at 30, with the log of what ran.
       - run: cargo test --workspace --no-fail-fast
+        timeout-minutes: 30
       # The macOS and Windows trash tests move files to the account's real trash: they are ignored,
       # refuse to run without TACK_TEST_REAL_TRASH=1, and run only here, on the runner's throwaway
       # account.

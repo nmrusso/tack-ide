@@ -136,7 +136,7 @@ impl Scan<'_> {
         }
         // An unreadable or half-written first line may be complete on the next poll.
         let meta = RolloutSessionMeta::parse(&first_line(path)?)?;
-        let matches = meta.cwd == self.cwd
+        let matches = shared::is_same_path(&meta.cwd, self.cwd)
             && meta.started_at >= self.not_before
             && !self.exclude.contains(&meta.id);
         if matches {

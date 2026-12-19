@@ -121,7 +121,7 @@ impl KnownRoots for OpenWorkRoots {
         let Some(path) = resolved(path) else {
             return false;
         };
-        let inside = |roots: Vec<PathBuf>| roots.iter().any(|root| path.starts_with(root));
+        let inside = |roots: Vec<PathBuf>| roots.iter().any(|root| shared::is_within(&path, root));
         let mut known = inside(self.roots());
         if !known && self.may_refresh() {
             self.refresh_worktrees();
@@ -140,7 +140,7 @@ fn resolved(path: &Path) -> Option<PathBuf> {
     if !path.is_absolute() {
         return None;
     }
-    match path.canonicalize() {
+    match dunce::canonicalize(path) {
         Ok(canonical) => Some(canonical),
         Err(_) if path.components().any(|c| c == Component::ParentDir) => None,
         Err(_) => Some(path.to_path_buf()),

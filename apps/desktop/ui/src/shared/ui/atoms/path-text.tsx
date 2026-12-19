@@ -1,15 +1,28 @@
 import { cn } from "@/shared/lib/utils";
 
+/** The root an absolute path starts with: `/`, or a Windows drive's (`C:\`); `""` for a relative one. */
+function rootLength(path: string): number {
+  if (/^[A-Za-z]:[\\/]/.test(path)) return 3;
+  return path.startsWith("/") || path.startsWith("\\") ? 1 : 0;
+}
+
+/** The index of the first separator (`/`, or Windows' `\`) of `text` from `from`, -1 without one. */
+function separatorFrom(text: string, from: number): number {
+  const index = text.slice(from).search(/[\\/]/);
+  return index < 0 ? -1 : from + index;
+}
+
 /**
- * A path cut for middle truncation: its first folder (`head`, with its slash, and the leading `/` of
- * an absolute path), the folders after it (`middle`, ending in a slash) and its last part (`tail`).
+ * A path cut for middle truncation: its first folder (`head`, with its separator, and the root of an
+ * absolute path: `/`, `C:\`), the folders after it (`middle`, ending in a separator) and its last part
+ * (`tail`). `/` and Windows' `\` separate alike.
  */
 export function splitForMiddleTruncation(path: string): { head: string; middle: string; tail: string } {
-  const last = path.lastIndexOf("/");
+  const last = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   if (last < 0) return { head: "", middle: "", tail: path };
   const tail = path.slice(last + 1);
   const folders = path.slice(0, last + 1);
-  const first = folders.indexOf("/", folders.startsWith("/") ? 1 : 0);
+  const first = separatorFrom(folders, rootLength(folders));
   if (first < 0 || first === folders.length - 1) return { head: folders, middle: "", tail };
   return { head: folders.slice(0, first + 1), middle: folders.slice(first + 1), tail };
 }

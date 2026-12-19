@@ -1,11 +1,13 @@
 use files::{FilesError, ListDirectoryQuery};
 use serde_json::json;
 
-use crate::fakes::{ROOT, at, fixture};
+use test_support::abs;
+
+use crate::fakes::{at, fixture, root};
 
 fn list(path: &str, show_hidden: bool, show_ignored: bool) -> ListDirectoryQuery {
     ListDirectoryQuery {
-        root: ROOT.to_owned(),
+        root: root(),
         path: path.to_owned(),
         show_hidden,
         show_ignored,
@@ -27,10 +29,6 @@ fn populated() -> crate::fakes::Fixture {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn lists_one_level_folders_first_without_hidden_or_ignored_entries() {
     let fixture = populated();
 
@@ -51,10 +49,6 @@ fn lists_one_level_folders_first_without_hidden_or_ignored_entries() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn hidden_and_ignored_entries_show_when_toggled_and_are_flagged() {
     let fixture = populated();
 
@@ -76,10 +70,6 @@ fn hidden_and_ignored_entries_show_when_toggled_and_are_flagged() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn lists_a_subfolder_given_relative_or_absolute() {
     let fixture = populated();
 
@@ -101,10 +91,6 @@ fn lists_a_subfolder_given_relative_or_absolute() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn symlinks_are_flagged_and_typed_by_their_target() {
     let fixture = populated();
     fixture.fs.link(&at("current"), &at("src"));
@@ -127,10 +113,6 @@ fn symlinks_are_flagged_and_typed_by_their_target() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_file_is_not_a_folder_to_list() {
     let fixture = populated();
 
@@ -144,10 +126,6 @@ fn a_file_is_not_a_folder_to_list() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_root_must_be_an_existing_absolute_folder() {
     let fixture = populated();
     let mut query = list("", false, false);
@@ -158,7 +136,7 @@ fn the_root_must_be_an_existing_absolute_folder() {
         Err(FilesError::RelativeRoot("relative/app".to_owned()))
     );
 
-    query.root = "/nowhere".to_owned();
+    query.root = abs("/nowhere");
     assert!(matches!(
         fixture.handlers.list_directory.handle(query.clone()),
         Err(FilesError::NotFound(_))

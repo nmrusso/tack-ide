@@ -75,11 +75,18 @@ impl GitGlobalConfig {
             variables
                 .iter()
                 .rev()
-                .find(|(key, _)| key == name)
+                .find(|(key, _)| shared::is_same_variable(key, name))
                 .map(|(_, value)| PathBuf::from(value))
                 .filter(|path| !path.as_os_str().is_empty())
         };
-        let home = variable("HOME");
+        // Git for Windows takes `USERPROFILE` when `HOME` is not set.
+        let home = variable("HOME").or_else(|| {
+            if cfg!(windows) {
+                variable("USERPROFILE")
+            } else {
+                None
+            }
+        });
         let xdg = variable("XDG_CONFIG_HOME").or_else(|| home.as_ref().map(|h| h.join(".config")));
         Locations {
             global: variable("GIT_CONFIG_GLOBAL"),

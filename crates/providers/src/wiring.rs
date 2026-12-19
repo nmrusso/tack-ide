@@ -164,17 +164,25 @@ pub fn codex_model_catalog(cache_file: PathBuf) -> Arc<dyn ModelCatalog> {
 }
 
 /// Where Codex keeps its files (`sessions/`, `models_cache.json`) for a user whose environment is
-/// `environment`: `$CODEX_HOME`, else `$HOME/.codex`; `None` without either.
+/// `environment`: `$CODEX_HOME`, else `$HOME/.codex` (on Windows `%USERPROFILE%\.codex` without a
+/// `HOME`); `None` without either.
 pub fn codex_home(environment: &[(String, String)]) -> Option<PathBuf> {
     let variable = |name: &str| {
         environment
             .iter()
             .rev()
-            .find(|(key, value)| key == name && !value.is_empty())
+            .find(|(key, value)| shared::is_same_variable(key, name) && !value.is_empty())
             .map(|(_, value)| PathBuf::from(value))
     };
+    let home = variable("HOME").or_else(|| {
+        if cfg!(windows) {
+            variable("USERPROFILE")
+        } else {
+            None
+        }
+    });
     variable("CODEX_HOME")
-        .or_else(|| variable("HOME").map(|home| home.join(".codex")))
+        .or_else(|| home.map(|home| home.join(".codex")))
         .filter(|home| home.is_absolute())
 }
 

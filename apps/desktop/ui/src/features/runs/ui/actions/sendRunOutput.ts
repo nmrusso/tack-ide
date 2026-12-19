@@ -10,6 +10,7 @@ import { showToast } from "@/shared/state/toasts";
 import { terminalLines, terminalSelection } from "@/features/terminals";
 import { composeRunMessage, type RunMessageSource } from "../../domain/runOutputMessage";
 import { runStatusText } from "../hooks/runText";
+import { joinPath, trimmedPath } from "@/shared/lib/paths";
 
 /**
  * "Send to session" of a run (TECHNICAL.md §5, Runs and preview): the selection in its terminal, or
@@ -38,8 +39,7 @@ function subagentName(run: RunView): string | null {
 
 function folderOf(run: RunView, configuration: RunConfiguration | undefined): string {
   const cwd = configuration?.cwd.replace(/^\/+|\/+$/g, "") ?? "";
-  const root = run.worktree.replace(/\/$/, "");
-  return cwd === "" ? root : `${root}/${cwd}`;
+  return cwd === "" ? trimmedPath(run.worktree) : joinPath(run.worktree, cwd);
 }
 
 /** The session a run's messages go to: its own while it is open. */

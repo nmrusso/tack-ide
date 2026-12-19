@@ -11,7 +11,11 @@
 //!   the folder is unknown.
 //!
 //! Relative paths are resolved against the hook's `cwd`; without one they are dropped. Paths
-//! are joined, not normalized (`..` is left for whoever compares them).
+//! are joined component by component (the system's separators), not normalized (`..` is left
+//! for whoever compares them).
+//!
+//! On Windows Claude's `Bash` is Git Bash: a path there is also `C:/x` or `C:\x` (absolute, as
+//! a word or an option's value) or `/c/x`, Git Bash's spelling of `C:\x`.
 
 use std::path::{Path, PathBuf};
 
@@ -74,12 +78,44 @@ fn resolve(raw: &str, base: Option<&Path>) -> Option<PathBuf> {
     if raw.is_empty() {
         return None;
     }
-    let path = Path::new(raw);
+    let path = from_shell(raw);
     if path.is_absolute() {
-        Some(path.to_path_buf())
+        Some(path.components().collect())
     } else {
-        base.map(|base| base.join(path))
+        base.map(|base| {
+            let mut joined = base.to_path_buf();
+            joined.extend(path.components());
+            joined
+        })
     }
+}
+
+/// A shell word as a path of this system: on Windows Git Bash's `/c/x` is `C:/x`.
+fn from_shell(word: &str) -> PathBuf {
+    let mut chars = word.chars();
+    match (chars.next(), chars.next(), chars.next()) {
+        (Some('/'), Some(drive), None | Some('/'))
+            if cfg!(windows) && drive.is_ascii_alphabetic() =>
+        {
+            PathBuf::from(format!(
+                "{}:/{}",
+                drive.to_ascii_uppercase(),
+                &word[2..].trim_start_matches('/')
+            ))
+        }
+        _ => PathBuf::from(word),
+    }
+}
+
+/// Whether `word` starts an absolute path: `/…`, or on Windows a drive (`C:/…`, `C:\…`).
+fn is_absolute_word(word: &str) -> bool {
+    let mut chars = word.chars();
+    word.starts_with('/')
+        || (cfg!(windows)
+            && matches!(
+                (chars.next(), chars.next(), chars.next()),
+                (Some(drive), Some(':'), Some('/' | '\\')) if drive.is_ascii_alphabetic()
+            ))
 }
 
 /// `word` unless it is built at run time (variables, command substitution, `~`, `-`).
@@ -93,14 +129,21 @@ fn known(word: &str) -> Option<&str> {
 fn absolute_in(word: &str) -> Option<PathBuf> {
     let word =
         word.trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, '<' | '>' | '&'));
-    let candidate = if word.starts_with('/') {
+    let candidate = if is_absolute_word(word) {
         word
     } else {
         word.split_once('=')
             .map(|(_, value)| value)
-            .filter(|value| value.starts_with('/'))?
+            .filter(|value| is_absolute_word(value))?
     };
-    known(candidate).map(PathBuf::from)
+    known(candidate).map(|candidate| {
+        let path = from_shell(candidate);
+        if path.is_absolute() {
+            path.components().collect()
+        } else {
+            path
+        }
+    })
 }
 
 /// `NAME=value` before a command.
@@ -187,10 +230,16 @@ fn commands(line: &str) -> Vec<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+    use test_support::{abs, abs_path};
 
     use super::*;
 
     const CWD: &str = "/work/app";
+
+    /// `unix` as Claude's shell writes it here: itself on Unix, `C:/…` in Git Bash on Windows.
+    fn sh(unix: &str) -> String {
+        abs(unix).replace('\\', "/")
+    }
 
     fn tool(name: &str, input: Value) -> ClaudeToolUse {
         ClaudeToolUse {
@@ -203,7 +252,7 @@ mod tests {
     }
 
     fn paths(name: &str, input: Value) -> Vec<PathBuf> {
-        of(&tool(name, input), Some(Path::new(CWD)))
+        of(&tool(name, input), Some(&abs_path(CWD)))
     }
 
     fn bash(command: &str) -> Vec<String> {
@@ -217,26 +266,26 @@ mod tests {
     fn file_tools_name_their_file() {
         for name in ["Read", "Edit", "MultiEdit", "Write"] {
             assert_eq!(
-                paths(name, json!({ "file_path": "/work/app/src/a.rs" })),
-                [PathBuf::from("/work/app/src/a.rs")],
+                paths(name, json!({ "file_path": abs("/work/app/src/a.rs") })),
+                [abs_path("/work/app/src/a.rs")],
                 "{name}"
             );
         }
         assert_eq!(
             paths("NotebookEdit", json!({ "notebook_path": "nb.ipynb" })),
-            [PathBuf::from("/work/app/nb.ipynb")]
+            [abs_path("/work/app/nb.ipynb")]
         );
     }
 
     #[test]
     fn search_tools_name_their_folder() {
         assert_eq!(
-            paths("Grep", json!({ "pattern": "x", "path": "/wt/x/src" })),
-            [PathBuf::from("/wt/x/src")]
+            paths("Grep", json!({ "pattern": "x", "path": abs("/wt/x/src") })),
+            [abs_path("/wt/x/src")]
         );
         assert_eq!(
             paths("Glob", json!({ "pattern": "**/*.rs", "path": "crates" })),
-            [PathBuf::from("/work/app/crates")]
+            [abs_path("/work/app/crates")]
         );
         assert!(paths("Grep", json!({ "pattern": "x" })).is_empty());
     }
@@ -257,38 +306,35 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn cd_follows_the_folder_relative_to_the_one_before() {
         assert_eq!(
             bash("cd .claude/worktrees/x && cargo test"),
-            ["/work/app/.claude/worktrees/x"]
+            [abs("/work/app/.claude/worktrees/x")]
         );
-        assert_eq!(bash("cd /wt && cd x; pushd y"), ["/wt", "/wt/x", "/wt/x/y"]);
+        assert_eq!(
+            bash(&format!("cd {} && cd x; pushd y", sh("/wt"))),
+            [abs("/wt"), abs("/wt/x"), abs("/wt/x/y")]
+        );
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn a_folder_known_only_at_run_time_stops_relative_cds() {
         assert!(bash("cd $WT && cd sub").is_empty());
         assert!(bash("cd ~/code && cd -").is_empty());
-        assert_eq!(bash("cd \"$X\" && cd /abs"), ["/abs"]);
+        assert_eq!(
+            bash(&format!("cd \"$X\" && cd {}", sh("/abs"))),
+            [abs("/abs")]
+        );
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn git_dash_c_names_its_folder() {
         assert_eq!(
-            bash("git -C .claude/worktrees/y status && git -C /wt/z log"),
-            ["/work/app/.claude/worktrees/y", "/wt/z"]
+            bash(&format!(
+                "git -C .claude/worktrees/y status && git -C {} log",
+                sh("/wt/z")
+            )),
+            [abs("/work/app/.claude/worktrees/y"), abs("/wt/z")]
         );
         assert_eq!(
             bash("git worktree add .claude/worktrees/n -b n"),
@@ -296,8 +342,11 @@ mod tests {
             "relative words other than cd / -C targets are not paths"
         );
         assert_eq!(
-            bash("git worktree add /work/app/.claude/worktrees/n"),
-            ["/work/app/.claude/worktrees/n"]
+            bash(&format!(
+                "git worktree add {}",
+                sh("/work/app/.claude/worktrees/n")
+            )),
+            [abs("/work/app/.claude/worktrees/n")]
         );
     }
 
@@ -320,23 +369,30 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn assignments_before_a_command_and_subshells_are_seen_through() {
         assert_eq!(
-            bash("RUST_LOG=debug cd /wt/x && (cd sub && make)"),
-            ["/wt/x", "/wt/x/sub"]
+            bash(&format!(
+                "RUST_LOG=debug cd {} && (cd sub && make)",
+                sh("/wt/x")
+            )),
+            [abs("/wt/x"), abs("/wt/x/sub")]
         );
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn several_lines_are_several_commands() {
-        assert_eq!(bash("cd /wt/x\nls\ncd y"), ["/wt/x", "/wt/x/y"]);
+        assert_eq!(
+            bash(&format!("cd {}\nls\ncd y", sh("/wt/x"))),
+            [abs("/wt/x"), abs("/wt/x/y")]
+        );
+    }
+
+    #[test]
+    #[cfg_attr(not(windows), ignore = "Windows only: Git Bash's drive paths")]
+    fn on_windows_git_bash_drive_paths_are_the_drives_paths() {
+        assert_eq!(
+            bash(r"cd /c/wt/x && cat 'D:\notes\a.md' --out=c:/tmp/o && cd /d"),
+            [r"C:\wt\x", r"D:\notes\a.md", r"c:\tmp\o", r"D:\"]
+        );
     }
 }

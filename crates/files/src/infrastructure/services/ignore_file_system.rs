@@ -87,8 +87,8 @@ impl IgnoreFileSystem {
         let requested = root.join(path);
         let failed = |error: io::Error| FilesError::from(PathIoError::new(&requested, error));
         let canonical_root =
-            fs::canonicalize(root).map_err(|error| PathIoError::new(root, error))?;
-        let file = fs::canonicalize(&requested).map_err(failed)?;
+            dunce::canonicalize(root).map_err(|error| PathIoError::new(root, error))?;
+        let file = dunce::canonicalize(&requested).map_err(failed)?;
         if !file.starts_with(&canonical_root) {
             return Err(FilesError::OutsideRoot(requested.display().to_string()));
         }
@@ -245,7 +245,7 @@ impl IgnoreFileSystem {
 
 impl FileSystem for IgnoreFileSystem {
     fn canonicalize(&self, path: &Path) -> Result<PathBuf, FilesError> {
-        fs::canonicalize(path).map_err(|error| FilesError::from(PathIoError::new(path, error)))
+        dunce::canonicalize(path).map_err(|error| FilesError::from(PathIoError::new(path, error)))
     }
 
     fn entry_metadata(&self, path: &Path) -> Result<Option<EntryMetadata>, FilesError> {

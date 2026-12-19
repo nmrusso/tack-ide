@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Barrier, Mutex};
 use std::time::Duration;
 
@@ -19,7 +19,10 @@ use sessions::SessionId;
 use shared::{BroadcastEventBus, EventBus, EventSubscription, FailureCause, FixedClock};
 use test_support::fixed_clock;
 
-pub const WORKTREE: &str = "/work/app";
+/// The worktree the tests run in (`/work/app`, this system's spelling).
+pub fn worktree() -> String {
+    test_support::abs("/work/app")
+}
 
 /// The id of the `n`th terminal the fake spawned (1-based): a valid terminal id.
 pub fn t(n: usize) -> String {
@@ -156,7 +159,7 @@ pub struct FakeSources {
 
 impl FakeSources {
     pub fn put(&self, relative: &str, text: &str) {
-        self.put_in(WORKTREE, relative, text);
+        self.put_in(&worktree(), relative, text);
     }
 
     pub fn put_in(&self, worktree: &str, relative: &str, text: &str) {
@@ -165,13 +168,13 @@ impl FakeSources {
 
     /// The folder `link` of the worktree is a link to its folder `target`.
     pub fn link(&self, link: &str, target: &str) {
-        let at = |relative: &str| Path::new(WORKTREE).join(relative);
+        let at = |relative: &str| Path::new(&worktree()).join(relative);
         lock(&self.links).insert(at(link), at(target));
     }
 
     /// How many times `relative` was read in the worktree.
     pub fn times_read(&self, relative: &str) -> usize {
-        let path = Path::new(WORKTREE).join(relative);
+        let path = Path::new(&worktree()).join(relative);
         lock(&self.reads)
             .iter()
             .filter(|read| **read == path)
@@ -390,8 +393,16 @@ impl FakePreviewFiles {
 
 impl PreviewFiles for FakePreviewFiles {
     fn profile_dir(&self, worktree: Option<&Path>) -> PathBuf {
-        let name = worktree.map_or_else(|| "default".to_owned(), |w| w.display().to_string());
-        Path::new("/data/profiles").join(name.trim_start_matches('/'))
+        // The worktree's folders under the profiles' folder, drive and root left out.
+        let name: PathBuf = worktree.map_or_else(
+            || PathBuf::from("default"),
+            |w| {
+                w.components()
+                    .filter(|part| matches!(part, Component::Normal(_)))
+                    .collect()
+            },
+        );
+        test_support::abs_path("/data/profiles").join(name)
     }
 
     fn save_snapshot(&self, _png: &[u8]) -> Result<PathBuf, RunError> {
@@ -400,7 +411,7 @@ impl PreviewFiles for FakePreviewFiles {
             return Err(RunError::Files(FailureCause::new(io::Error::from(kind))));
         }
         let mut saved = lock(&self.saved);
-        let path = PathBuf::from(format!("/data/snapshots/{}.png", saved.len() + 1));
+        let path = test_support::abs_path(&format!("/data/snapshots/{}.png", saved.len() + 1));
         saved.push(path.clone());
         Ok(path)
     }

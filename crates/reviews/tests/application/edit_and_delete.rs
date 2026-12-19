@@ -10,10 +10,6 @@ fn update(id: &str, body: &str) -> UpdateReviewCommentCommand {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_draft_can_be_edited_and_the_change_is_announced() {
     let mut fixture = fixture();
     let comment = fixture.add(comment_on(fixture.session, 1, "x", "first"));
@@ -33,21 +29,17 @@ fn a_draft_can_be_edited_and_the_change_is_announced() {
     assert_eq!(edited.body, "second");
     assert_eq!(same, edited);
     assert_eq!(fixture.drain().len(), 1, "only a real change is announced");
-    assert_eq!(fixture.list(WORKTREE)[0].body, "second");
+    assert_eq!(fixture.list(WORKTREE.as_str())[0].body, "second");
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_sent_comment_cannot_be_edited_but_can_be_deleted() {
     let mut fixture = fixture();
     let comment = fixture.add(comment_on(fixture.session, 1, "x", "first"));
     fixture
         .handlers
         .send_review
-        .handle(fixture.previewed(WORKTREE, None, None))
+        .handle(fixture.previewed(WORKTREE.as_str(), None, None))
         .expect("sent");
     fixture.drain();
 
@@ -64,7 +56,7 @@ fn a_sent_comment_cannot_be_edited_but_can_be_deleted() {
 
     assert_eq!(edited, Err(ReviewError::AlreadySent(comment.id)));
     assert_eq!(deleted, Ok(()));
-    assert!(fixture.list(WORKTREE).is_empty());
+    assert!(fixture.list(WORKTREE.as_str()).is_empty());
     assert_eq!(fixture.drain().len(), 1);
 }
 

@@ -1,5 +1,6 @@
 import { isNamedWorktree } from "@/features/pulls/domain/pullLookups";
 import { worktreeContaining, type ProjectWorktree } from "@/features/projects";
+import { trimmedPath } from "@/shared/lib/paths";
 
 type Lookups = Parameters<typeof isNamedWorktree>[0];
 
@@ -10,5 +11,6 @@ type Lookups = Parameters<typeof isNamedWorktree>[0];
  */
 export function worktreeRoot(lookups: Lookups, worktrees: readonly ProjectWorktree[], path: string): string {
   if (isNamedWorktree(lookups, path)) return path;
-  return worktreeContaining(worktrees, path)?.path.replace(/\/$/, "") ?? path;
+  const root = worktreeContaining(worktrees, path)?.path;
+  return root === undefined ? path : trimmedPath(root);
 }

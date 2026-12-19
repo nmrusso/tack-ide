@@ -1,11 +1,11 @@
 use files::{CreateDirectoryCommand, CreateFileCommand, FilesError};
 use serde_json::json;
 
-use crate::fakes::{ROOT, at, fixture};
+use crate::fakes::{at, fixture, root};
 
 fn new_file(parent: &str, name: &str) -> CreateFileCommand {
     CreateFileCommand {
-        root: ROOT.to_owned(),
+        root: root(),
         parent: parent.to_owned(),
         name: name.to_owned(),
     }
@@ -13,17 +13,13 @@ fn new_file(parent: &str, name: &str) -> CreateFileCommand {
 
 fn new_dir(parent: &str, name: &str) -> CreateDirectoryCommand {
     CreateDirectoryCommand {
-        root: ROOT.to_owned(),
+        root: root(),
         parent: parent.to_owned(),
         name: name.to_owned(),
     }
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn creates_an_empty_file_in_a_folder() {
     let fixture = fixture();
     fixture.fs.dir(&at("src"));
@@ -44,10 +40,6 @@ fn creates_an_empty_file_in_a_folder() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn creates_a_folder_at_the_root() {
     let fixture = fixture();
 
@@ -66,10 +58,6 @@ fn creates_a_folder_at_the_root() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn never_replaces_an_existing_entry() {
     let fixture = fixture();
     fixture.fs.file(&at("a.txt"), "keep me");
@@ -89,10 +77,6 @@ fn never_replaces_an_existing_entry() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn names_must_be_one_component() {
     let fixture = fixture();
     let before = fixture.fs.snapshot();
@@ -110,10 +94,6 @@ fn names_must_be_one_component() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_parent_must_be_a_folder() {
     let fixture = fixture();
     fixture.fs.file(&at("a.txt"), "");

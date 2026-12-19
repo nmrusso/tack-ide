@@ -6,6 +6,7 @@ use providers::{
     CodexSandbox, LaunchMode, LaunchOptions, PlanLaunchQuery, PlannedLaunch, ProviderError,
     ProviderKind,
 };
+use test_support::{abs, abs_path};
 
 use crate::fakes::{Fixture, fixture};
 
@@ -15,7 +16,7 @@ fn query(kind: ProviderKind, session_id: Option<&str>, name: Option<&str>) -> Pl
     PlanLaunchQuery {
         mode: LaunchMode::New,
         kind,
-        cwd: PathBuf::from("/home/someone/project"),
+        cwd: abs_path("/home/someone/project"),
         provider_session_id: session_id.map(str::to_owned),
         name: name.map(str::to_owned),
         options: None,
@@ -23,10 +24,6 @@ fn query(kind: ProviderKind, session_id: Option<&str>, name: Option<&str>) -> Pl
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn plans_claude_with_the_binary_on_path_the_session_id_and_the_name() {
     let fixture = fixture();
     fixture.locator.install("claude", Ok("2.1.346"));
@@ -44,7 +41,7 @@ fn plans_claude_with_the_binary_on_path_the_session_id_and_the_name() {
     assert_eq!(
         launch,
         PlannedLaunch {
-            program: PathBuf::from("/fake/bin/claude"),
+            program: abs_path("/fake/bin/claude"),
             args: vec![
                 "--session-id".to_owned(),
                 SESSION_ID.to_owned(),
@@ -52,16 +49,12 @@ fn plans_claude_with_the_binary_on_path_the_session_id_and_the_name() {
                 "Fix login".to_owned(),
             ],
             env: Vec::new(),
-            cwd: PathBuf::from("/home/someone/project"),
+            cwd: abs_path("/home/someone/project"),
         }
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn plans_codex_plain() {
     let fixture = fixture();
     fixture.locator.install("codex", Ok("codex-cli 0.169.0"));
@@ -72,15 +65,11 @@ fn plans_codex_plain() {
         .handle(query(ProviderKind::Codex, None, Some("ignored")))
         .expect("planned");
 
-    assert_eq!(launch.program, PathBuf::from("/fake/bin/codex"));
+    assert_eq!(launch.program, abs_path("/fake/bin/codex"));
     assert!(launch.args.is_empty());
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn does_not_run_the_version_probe() {
     let fixture = fixture();
     fixture.locator.install("codex", Ok("codex-cli 0.169.0"));
@@ -111,10 +100,6 @@ fn a_provider_not_on_path_cannot_be_launched() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn launch_rules_reach_the_caller() {
     let fixture = fixture();
     fixture.locator.install("claude", Ok("2.1.346"));
@@ -145,10 +130,6 @@ fn launch_rules_reach_the_caller() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn plans_the_resume_of_a_claude_session_and_of_a_codex_one() {
     let fixture = fixture();
     fixture.locator.install("claude", Ok("2.1.346"));
@@ -162,11 +143,11 @@ fn plans_the_resume_of_a_claude_session_and_of_a_codex_one() {
 
     let claude =
         resume(ProviderKind::Claude, Some(SESSION_ID), Some("Fix login")).expect("planned");
-    assert_eq!(claude.program, PathBuf::from("/fake/bin/claude"));
+    assert_eq!(claude.program, abs_path("/fake/bin/claude"));
     assert_eq!(claude.args, ["--resume", SESSION_ID, "--name", "Fix login"]);
 
     let codex = resume(ProviderKind::Codex, Some(SESSION_ID), Some("ignored")).expect("planned");
-    assert_eq!(codex.program, PathBuf::from("/fake/bin/codex"));
+    assert_eq!(codex.program, abs_path("/fake/bin/codex"));
     assert_eq!(codex.args, ["resume", SESSION_ID]);
 
     assert_eq!(
@@ -185,17 +166,13 @@ fn hooked(fixture: &Fixture) -> ProviderHandlers {
 
 fn hook() -> ActivityHook {
     ActivityHook::new(
-        PathBuf::from("/opt/tack-ide/tack-hook"),
-        PathBuf::from("/run/user/1000/tack-ide/hooks.sock"),
+        abs_path("/opt/tack-ide/tack-hook"),
+        abs_path("/run/user/1000/tack-ide/hooks.sock"),
     )
     .expect("valid hook")
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn with_an_activity_hook_claude_reports_its_hooks_to_the_app() {
     let fixture = fixture();
     fixture.locator.install("claude", Ok("2.1.346"));
@@ -207,24 +184,24 @@ fn with_an_activity_hook_claude_reports_its_hooks_to_the_app() {
 
     assert_eq!(launch.args[..3], ["--session-id", SESSION_ID, "--settings"]);
     let settings: serde_json::Value = serde_json::from_str(&launch.args[3]).expect("JSON settings");
-    assert_eq!(
-        settings["hooks"]["Stop"][0]["hooks"][0]["command"],
-        "'/opt/tack-ide/tack-hook' claude"
-    );
+    let hook = &settings["hooks"]["Stop"][0]["hooks"][0];
+    if cfg!(windows) {
+        // Without a shell (Windows' default): the program, and the provider apart.
+        assert_eq!(hook["command"], abs("/opt/tack-ide/tack-hook"));
+        assert_eq!(hook["args"], serde_json::json!(["claude"]));
+    } else {
+        assert_eq!(hook["command"], "'/opt/tack-ide/tack-hook' claude");
+    }
     assert_eq!(
         launch.env,
         [(
             "TACK_HOOK_SOCKET".to_owned(),
-            "/run/user/1000/tack-ide/hooks.sock".to_owned()
+            abs("/run/user/1000/tack-ide/hooks.sock")
         )]
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn without_an_activity_hook_claude_gets_no_settings() {
     let fixture = fixture();
     fixture.locator.install("claude", Ok("2.1.346"));
@@ -240,10 +217,6 @@ fn without_an_activity_hook_claude_gets_no_settings() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn with_an_activity_hook_codex_notifies_the_app_after_each_turn() {
     let fixture = fixture();
     fixture.locator.install("codex", Ok("codex-cli 0.169.0"));
@@ -253,24 +226,25 @@ fn with_an_activity_hook_codex_notifies_the_app_after_each_turn() {
         .handle(query(ProviderKind::Codex, None, None))
         .expect("planned");
 
+    let program = if cfg!(windows) {
+        r"C:\\opt\\tack-ide\\tack-hook"
+    } else {
+        "/opt/tack-ide/tack-hook"
+    };
     assert_eq!(
         launch.args,
-        ["-c", r#"notify=["/opt/tack-ide/tack-hook", "codex"]"#]
+        ["-c", &format!(r#"notify=["{program}", "codex"]"#)]
     );
     assert_eq!(
         launch.env,
         [(
             "TACK_HOOK_SOCKET".to_owned(),
-            "/run/user/1000/tack-ide/hooks.sock".to_owned()
+            abs("/run/user/1000/tack-ide/hooks.sock")
         )]
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn claude_launch_options_go_after_its_own_arguments_and_extra_args_last() {
     let fixture = fixture();
     fixture.locator.install("claude", Ok("2.1.346"));
@@ -316,10 +290,6 @@ fn claude_launch_options_go_after_its_own_arguments_and_extra_args_last() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn codex_launch_options_go_after_resume_and_before_its_session_id() {
     let fixture = fixture();
     fixture.locator.install("codex", Ok("codex-cli 0.169.0"));
@@ -361,10 +331,6 @@ fn codex_launch_options_go_after_resume_and_before_its_session_id() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn launch_options_of_another_provider_are_refused() {
     let fixture = fixture();
     fixture.locator.install("claude", Ok("2.1.346"));

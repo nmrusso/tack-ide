@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use agents::AgentId;
 use changes::RepoPath;
@@ -13,10 +13,11 @@ use reviews::{
 };
 use sessions::{InputDelivery, SessionId};
 use shared::{BroadcastEventBus, EventBus, EventSubscription, FixedClock};
-use test_support::{drain, fixed_clock};
+use test_support::{abs, drain, fixed_clock};
 
-pub const WORKTREE: &str = "/work/app";
-pub const SUBAGENT_WORKTREE: &str = "/work/app/.claude/worktrees/t1";
+pub static WORKTREE: LazyLock<String> = LazyLock::new(|| abs("/work/app"));
+pub static SUBAGENT_WORKTREE: LazyLock<String> =
+    LazyLock::new(|| abs("/work/app/.claude/worktrees/t1"));
 
 /// Sessions of known projects; what is sent to them is recorded and taken as `delivery`, or
 /// refused with `refusal` when set.
@@ -172,7 +173,7 @@ pub fn comment_on(
     AddReviewCommentCommand {
         session_id: session.to_string(),
         subagent_id: None,
-        worktree_path: WORKTREE.to_owned(),
+        worktree_path: WORKTREE.to_string(),
         file: "src/lib.rs".to_owned(),
         side: DiffSideView::New,
         start_line: start,

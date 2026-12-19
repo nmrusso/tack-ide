@@ -21,10 +21,6 @@ fn resolve(root: &str) -> ResolveSessionWorkflowQuery {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn reads_the_branch_of_the_repo_and_of_each_worktree() {
     let repo = repo(&[(".tack/workflow.toml", SDD_PROFILE)]);
     let worktree = add_worktree(&repo, "ABC-1");
@@ -76,10 +72,6 @@ fn outside_git_the_branch_is_unknown() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn lists_the_plans_of_the_repo_and_its_worktrees() {
     let repo = repo(&[
         (".tack/workflow.toml", SDD_PROFILE),

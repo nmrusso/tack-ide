@@ -17,26 +17,22 @@ fn find(
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_folder_its_process_works_in_now() {
     let fixture = fixture();
     let id = spawned(&fixture);
-    fixture.host.move_to(0, "/work/app/.claude/worktrees/x");
+    fixture
+        .host
+        .move_to(0, &test_support::abs("/work/app/.claude/worktrees/x"));
 
     assert_eq!(
         find(&fixture, &id),
-        Ok(Some(PathBuf::from("/work/app/.claude/worktrees/x")))
+        Ok(Some(test_support::abs_path(
+            "/work/app/.claude/worktrees/x"
+        )))
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn unknown_when_the_host_cannot_tell() {
     let fixture = fixture();
     let id = spawned(&fixture);

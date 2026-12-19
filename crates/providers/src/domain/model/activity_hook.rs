@@ -114,63 +114,49 @@ fn single_quoted(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use test_support::{abs, abs_path};
+
     use super::*;
 
     fn hook(program: &str) -> ActivityHook {
         ActivityHook::new(
-            PathBuf::from(program),
-            PathBuf::from("/run/user/1000/tack-ide/hooks.sock"),
+            abs_path(program),
+            abs_path("/run/user/1000/tack-ide/hooks.sock"),
         )
         .expect("valid hook")
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn the_command_runs_the_quoted_program_with_the_provider() {
         assert_eq!(
             hook("/opt/tack-ide/tack-hook").command(ProviderKind::Claude),
-            "'/opt/tack-ide/tack-hook' claude"
+            format!("'{}' claude", abs("/opt/tack-ide/tack-hook"))
         );
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn spaces_and_quotes_in_the_path_survive_the_shell() {
         assert_eq!(
             hook("/home/o'neil/my apps/tack-hook").command(ProviderKind::Claude),
-            r"'/home/o'\''neil/my apps/tack-hook' claude"
+            format!("'{}' claude", abs(r"/home/o'\''neil/my apps/tack-hook"))
         );
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn its_argv_is_the_unquoted_program_and_the_provider() {
         assert_eq!(
             hook("/home/o'neil/my apps/tack-hook").argv(ProviderKind::Codex),
-            ["/home/o'neil/my apps/tack-hook", "codex"]
+            [abs("/home/o'neil/my apps/tack-hook"), "codex".to_owned()]
         );
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn the_socket_goes_in_the_environment() {
         assert_eq!(
             hook("/opt/tack-hook").env(),
             (
                 "TACK_HOOK_SOCKET".to_owned(),
-                "/run/user/1000/tack-ide/hooks.sock".to_owned()
+                abs("/run/user/1000/tack-ide/hooks.sock")
             )
         );
     }
@@ -196,17 +182,13 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn rejects_relative_paths() {
         assert_eq!(
-            ActivityHook::new(PathBuf::from("tack-hook"), PathBuf::from("/run/h.sock")),
+            ActivityHook::new(PathBuf::from("tack-hook"), abs_path("/run/h.sock")),
             Err(ProviderError::InvalidHookPath("tack-hook".to_owned()))
         );
         assert_eq!(
-            ActivityHook::new(PathBuf::from("/opt/tack-hook"), PathBuf::from("h.sock")),
+            ActivityHook::new(abs_path("/opt/tack-hook"), PathBuf::from("h.sock")),
             Err(ProviderError::InvalidHookPath("h.sock".to_owned()))
         );
     }

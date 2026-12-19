@@ -8,8 +8,13 @@ use catalog::{
 };
 
 use crate::fakes::{FixedRoots, module};
+use test_support::abs;
 
-const ROOT: &str = "/code/app";
+const ROOT: &str = if cfg!(windows) {
+    r"C:\code\app"
+} else {
+    "/code/app"
+};
 
 fn watch(root: Option<&str>) -> WatchCatalogCommand {
     WatchCatalogCommand {
@@ -18,10 +23,6 @@ fn watch(root: Option<&str>) -> WatchCatalogCommand {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn watching_a_root_follows_the_users_folders_and_the_roots_own() {
     let module = module();
     module
@@ -39,15 +40,11 @@ fn watching_a_root_follows_the_users_folders_and_the_roots_own() {
     let watched = module.watcher.watched.lock().expect("lock");
     assert_eq!(
         watched[&CatalogScope::Project(PathBuf::from(ROOT))].0,
-        vec![WatchTarget::new("/code/app/.claude", &["skills"])]
+        vec![WatchTarget::new(abs("/code/app/.claude"), &["skills"])]
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn changes_are_published_with_their_root() {
     let mut module = module();
     module
@@ -74,10 +71,6 @@ fn changes_are_published_with_their_root() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn unwatching_a_root_keeps_the_users_folders() {
     let module = module();
     module
@@ -104,10 +97,6 @@ fn unwatching_a_root_keeps_the_users_folders() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn an_unknown_root_is_not_watched() {
     let module = module();
     module
@@ -116,7 +105,7 @@ fn an_unknown_root_is_not_watched() {
     let error = module
         .handlers
         .watch_catalog
-        .handle(watch(Some("/elsewhere")))
+        .handle(watch(Some(&abs("/elsewhere"))))
         .expect_err("unknown");
     assert_eq!(
         CatalogCommandError::from(error).kind,
@@ -126,12 +115,12 @@ fn an_unknown_root_is_not_watched() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn unwatching_a_root_forgets_what_its_listing_returned() {
-    const PROJECT_SKILL: &str = "/code/app/.claude/skills/ship/SKILL.md";
+    const PROJECT_SKILL: &str = if cfg!(windows) {
+        r"C:\code\app\.claude\skills\ship\SKILL.md"
+    } else {
+        "/code/app/.claude/skills/ship/SKILL.md"
+    };
     let module = module();
     module.sources.add(
         Some(ROOT),

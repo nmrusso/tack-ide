@@ -33,7 +33,15 @@ impl RepoProfile {
         root: &Path,
     ) -> Result<PathBuf, WorkflowError> {
         let file = Self::read(source, root)?.map_or(PROFILE_FILE, |profile| profile.file);
-        Ok(root.join(file))
+        Ok(Self::file_in(root, file))
+    }
+
+    /// `file` (`/`-separated, relative) in `root`, with the system's separators
+    /// (`C:\\repo\\.tack\\workflow.toml` on Windows).
+    pub(crate) fn file_in(root: &Path, file: &str) -> PathBuf {
+        let mut path = root.to_path_buf();
+        path.extend(file.split('/').filter(|part| !part.is_empty()));
+        path
     }
 
     /// Writes a new profile at `root` (always `PROFILE_FILE`); never overwrites one.

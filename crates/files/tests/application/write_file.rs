@@ -1,13 +1,13 @@
 use files::{FilesError, ReadFileQuery, WriteFileCommand};
 
-use crate::fakes::{ROOT, at, fixture};
+use crate::fakes::{at, fixture, root};
 
 fn hash_of(fixture: &crate::fakes::Fixture, path: &str) -> String {
     let view = fixture
         .handlers
         .read_file
         .handle(ReadFileQuery {
-            root: ROOT.to_owned(),
+            root: root(),
             path: path.to_owned(),
         })
         .expect("read");
@@ -20,7 +20,7 @@ fn hash_of(fixture: &crate::fakes::Fixture, path: &str) -> String {
 /// `None`: the user chose "Overwrite".
 fn write(path: &str, content: &str, expected_hash: Option<String>) -> WriteFileCommand {
     WriteFileCommand {
-        root: ROOT.to_owned(),
+        root: root(),
         path: path.to_owned(),
         content: content.to_owned(),
         overwrite: expected_hash.is_none(),
@@ -29,10 +29,6 @@ fn write(path: &str, content: &str, expected_hash: Option<String>) -> WriteFileC
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn saves_when_the_file_is_still_the_version_read() {
     let fixture = fixture();
     fixture.fs.file(&at("a.ts"), "let a = 1;");
@@ -53,10 +49,6 @@ fn saves_when_the_file_is_still_the_version_read() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn refuses_to_save_over_a_change_made_on_disk_since_it_was_read() {
     let fixture = fixture();
     fixture.fs.file(&at("a.ts"), "let a = 1;");
@@ -78,10 +70,6 @@ fn refuses_to_save_over_a_change_made_on_disk_since_it_was_read() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_touch_without_content_change_is_not_a_conflict() {
     let fixture = fixture();
     fixture.fs.file(&at("a.ts"), "same");
@@ -98,10 +86,6 @@ fn a_touch_without_content_change_is_not_a_conflict() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn overwrite_saves_over_a_change_on_disk() {
     let fixture = fixture();
     fixture.fs.file(&at("a.ts"), "read");
@@ -121,10 +105,6 @@ fn overwrite_saves_over_a_change_on_disk() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_wrong_or_empty_expected_hash_is_a_conflict() {
     let fixture = fixture();
     fixture.fs.file(&at("a.ts"), "x");
@@ -142,10 +122,6 @@ fn a_wrong_or_empty_expected_hash_is_a_conflict() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn never_creates_a_file_nor_writes_a_folder() {
     let fixture = fixture();
     fixture.fs.dir(&at("src"));

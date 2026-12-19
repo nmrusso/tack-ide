@@ -11,7 +11,9 @@ use workflows::{
     WorkflowProjects, Worktree, WorktreeInspector,
 };
 
-pub const ROOT: &str = "/repo";
+/// The repository's root: `test_support::abs("/repo")`, as a constant (`C:\\repo` on Windows, where
+/// `/repo` is not absolute).
+pub const ROOT: &str = if cfg!(windows) { r"C:\repo" } else { "/repo" };
 
 pub const PROFILE: &str = r#"
 version = 1

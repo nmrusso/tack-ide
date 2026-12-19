@@ -10,7 +10,7 @@ use runs::{
 };
 use shared::FailureCause;
 
-use crate::fakes::{Fixture, WORKTREE, fixture};
+use crate::fakes::{Fixture, fixture, worktree};
 
 /// The I/O error of `kind` somewhere in `error`'s cause chain (held in a `FailureCause`).
 fn io_cause(error: &RunError, kind: io::ErrorKind) -> Option<&io::Error> {
@@ -32,7 +32,7 @@ fn open(fixture: &Fixture) -> PreviewView {
         .handlers
         .open_preview
         .handle(OpenPreviewCommand {
-            worktree: Some(WORKTREE.to_owned()),
+            worktree: Some(worktree()),
             run_id: None,
             url: Some("http://localhost:5173/".to_owned()),
             bounds: PreviewRectView {
@@ -47,10 +47,6 @@ fn open(fixture: &Fixture) -> PreviewView {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_snapshot_that_cannot_be_written_keeps_its_io_error() {
     let fixture = fixture();
     let preview = open(&fixture);

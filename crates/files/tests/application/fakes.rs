@@ -10,9 +10,13 @@ use files::{
     FileWatcher, FilesChanged, FilesError, ListingOptions, SystemRevealer,
 };
 use shared::BroadcastEventBus;
+use test_support::{abs, abs_path};
 
-/// The fake tree is rooted here; `/outside` is a sibling the guard must protect.
-pub const ROOT: &str = "/work/app";
+/// The fake tree is rooted here (`/work/app`, on drive `C:` on Windows); `/outside` is a sibling
+/// the guard must protect.
+pub fn root() -> String {
+    abs("/work/app")
+}
 
 #[derive(Debug, Clone)]
 pub enum Node {
@@ -21,8 +25,8 @@ pub enum Node {
     Link(PathBuf),
 }
 
-/// A filesystem in memory: folders, files and symlinks at absolute paths. Every path that is
-/// not there does not exist.
+/// A filesystem in memory: folders, files and symlinks at absolute paths (given in their Unix
+/// spelling or this system's: `test_support::abs`). Every path that is not there does not exist.
 #[derive(Default)]
 pub struct FakeFileSystem {
     nodes: Mutex<BTreeMap<PathBuf, Node>>,
@@ -38,7 +42,7 @@ impl FakeFileSystem {
         fs.clock.store(1_000, Ordering::SeqCst);
         fs.dir("/");
         fs.dir("/work");
-        fs.dir(ROOT);
+        fs.dir(&root());
         fs.dir("/outside");
         fs.file("/outside/secret.txt", "secret");
         fs
@@ -65,33 +69,30 @@ impl FakeFileSystem {
     }
 
     pub fn link(&self, path: &str, target: &str) {
-        self.insert(path, Node::Link(PathBuf::from(target)));
+        self.insert(path, Node::Link(abs_path(target)));
     }
 
     /// The ignore rules match `path` (and so everything under it).
     pub fn ignore(&self, path: &str) {
-        self.ignored
-            .lock()
-            .expect("lock")
-            .insert(PathBuf::from(path));
+        self.ignored.lock().expect("lock").insert(abs_path(path));
     }
 
     pub fn remove(&self, path: &str) {
         self.nodes
             .lock()
             .expect("lock")
-            .retain(|p, _| !p.starts_with(path));
+            .retain(|p, _| !p.starts_with(abs_path(path)));
     }
 
     pub fn exists(&self, path: &str) -> bool {
         self.nodes
             .lock()
             .expect("lock")
-            .contains_key(Path::new(path))
+            .contains_key(&abs_path(path))
     }
 
     pub fn content(&self, path: &str) -> Option<String> {
-        match self.nodes.lock().expect("lock").get(Path::new(path)) {
+        match self.nodes.lock().expect("lock").get(&abs_path(path)) {
             Some(Node::File { bytes, .. }) => Some(String::from_utf8_lossy(bytes).into_owned()),
             _ => None,
         }
@@ -99,7 +100,7 @@ impl FakeFileSystem {
 
     pub fn is_link(&self, path: &str) -> bool {
         matches!(
-            self.nodes.lock().expect("lock").get(Path::new(path)),
+            self.nodes.lock().expect("lock").get(&abs_path(path)),
             Some(Node::Link(_))
         )
     }
@@ -113,7 +114,7 @@ impl FakeFileSystem {
         self.nodes
             .lock()
             .expect("lock")
-            .insert(PathBuf::from(path), node);
+            .insert(abs_path(path), node);
     }
 
     fn tick(&self) -> u64 {
@@ -127,7 +128,7 @@ impl FakeFileSystem {
     fn resolve(&self, path: &Path) -> Result<PathBuf, FilesError> {
         let nodes = self.nodes.lock().expect("lock");
         let mut pending: VecDeque<OsString> = VecDeque::new();
-        let mut current = PathBuf::from("/");
+        let mut current = abs_path("/");
         let push_front = |pending: &mut VecDeque<OsString>, path: &Path| {
             let parts = path.components().filter_map(|c| match c {
                 Component::Normal(n) => Some(n.to_owned()),
@@ -154,7 +155,7 @@ impl FakeFileSystem {
                         return Err(Self::not_found(path));
                     }
                     if target.is_absolute() {
-                        current = PathBuf::from("/");
+                        current = abs_path("/");
                     }
                     push_front(&mut pending, target);
                 }
@@ -512,7 +513,7 @@ pub fn fixture() -> Fixture {
     }
 }
 
-/// `ROOT` joined with `relative`.
+/// The root joined with `relative` (with the system's separators).
 pub fn at(relative: &str) -> String {
-    format!("{ROOT}/{relative}")
+    abs(&format!("/work/app/{relative}"))
 }

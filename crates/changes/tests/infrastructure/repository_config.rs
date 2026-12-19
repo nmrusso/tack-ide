@@ -20,7 +20,7 @@ use changes::{
 use shared::{BroadcastEventBus, TrustedRoots};
 use test_support::{FakeTrustedRoots, git, isolated_git, trusting_everything};
 
-use crate::support::{Repo, fixture, handlers, handlers_trusting, write_in};
+use crate::support::{Repo, handlers, handlers_trusting, write_in};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -514,7 +514,11 @@ fn an_untrusted_repositorys_process_filter_does_not_run() {
 /// The module with `user.gitconfig`, next to the repository, as the user's own config.
 fn handlers_with_user_config(trusted: Arc<dyn TrustedRoots>) -> ChangesHandlers {
     ChangesHandlers::build(ChangesPorts {
-        git: cli_git_at(fixture("user_config_git.sh"), TIMEOUT, trusted),
+        git: cli_git_at(
+            test_support::fake_program_playing("user-config-git"),
+            TIMEOUT,
+            trusted,
+        ),
         watcher: git_state_watcher(),
         updated: Arc::new(BroadcastEventBus::<ChangesUpdated>::default()),
     })

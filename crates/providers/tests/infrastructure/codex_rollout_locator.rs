@@ -4,7 +4,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -14,9 +13,8 @@ use providers::wiring::{
 };
 use providers::{LocateProviderSessionQuery, ProviderKind};
 use shared::{FixedProcessEnvironment, Timestamp};
-use test_support::{ScratchDir, TIMEOUT, scratch_dir};
+use test_support::{ScratchDir, TIMEOUT, abs, abs_path, scratch_dir};
 
-const PROJECT: &str = "/work/app";
 const FIRST: &str = "0199a213-81c0-7800-8aa1-bbab2a035a53";
 const SECOND: &str = "0199a213-81c0-7800-8aa1-bbab2a035a54";
 
@@ -30,22 +28,54 @@ fn now_millis() -> i64 {
     .expect("millis fit")
 }
 
-/// `date -u` of `millis` with `format`.
+/// `millis` in UTC with `format`, whose fields are `%Y`, `%m`, `%d`, `%H`, `%M` and `%S` (as
+/// `date -u` writes them, without running it: Windows has no `date` program).
 fn utc(millis: i64, format: &str) -> String {
     let seconds = millis.div_euclid(1_000);
-    let mut date = Command::new("date");
-    date.arg("-u");
-    // GNU `date` reads the time with `-d @<seconds>`, BSD's (macOS) with `-r <seconds>`.
-    if cfg!(target_os = "linux") {
-        date.arg("-d").arg(format!("@{seconds}"));
+    let (days, time) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
+    // Days since 1970-01-01 to a civil date (Howard Hinnant's `civil_from_days`).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
     } else {
-        date.arg("-r").arg(seconds.to_string());
-    }
-    let output = date.arg(format!("+{format}")).output().expect("date runs");
-    String::from_utf8(output.stdout)
-        .expect("utf-8")
-        .trim()
-        .to_owned()
+        shifted_month - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format
+        .replace("%Y", &format!("{year:04}"))
+        .replace("%m", &format!("{month:02}"))
+        .replace("%d", &format!("{day:02}"))
+        .replace("%H", &format!("{:02}", time / 3_600))
+        .replace("%M", &format!("{:02}", time % 3_600 / 60))
+        .replace("%S", &format!("{:02}", time % 60))
+}
+
+#[test]
+fn utc_writes_dates_as_date_does() {
+    assert_eq!(utc(0, "%Y-%m-%dT%H:%M:%S"), "1970-01-01T00:00:00");
+    assert_eq!(utc(951_782_400_000, "%Y/%m/%d"), "2000/02/29");
+    assert_eq!(
+        utc(1_766_102_399_999, "%Y-%m-%dT%H:%M:%S"),
+        "2025-12-18T23:59:59"
+    );
+}
+
+/// The folder the sessions start in: absolute on this system.
+fn project() -> String {
+    abs("/work/app")
+}
+
+/// `text` as it is written inside a JSON string (a Windows path's `\` doubled).
+fn json_text(text: &str) -> String {
+    let quoted = serde_json::to_string(text).expect("JSON string");
+    quoted[1..quoted.len() - 1].to_owned()
 }
 
 /// RFC 3339 with milliseconds, UTC.
@@ -58,6 +88,7 @@ fn iso(millis: i64) -> String {
 }
 
 fn meta_line(id: &str, cwd: &str, timestamp: &str) -> String {
+    let cwd = json_text(cwd);
     format!(
         r#"{{"timestamp":"{timestamp}","type":"session_meta","payload":{{"id":"{id}","timestamp":"{timestamp}","cwd":"{cwd}","originator":"codex_cli_rs"}}}}"#
     )
@@ -139,21 +170,17 @@ fn locate(
         .locate_provider_session
         .handle(LocateProviderSessionQuery {
             kind,
-            cwd: PathBuf::from(PROJECT),
+            cwd: PathBuf::from(project()),
             started_after: Timestamp::from_millis(started_after),
             exclude: exclude.iter().map(|id| (*id).to_owned()).collect(),
         })
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn finds_the_codex_session_started_in_the_cwd_after_the_launch() {
     let sessions = Sessions::new();
     let launched = now_millis() - 5_000;
-    sessions.session(launched + 300, FIRST, PROJECT);
+    sessions.session(launched + 300, FIRST, &project());
 
     assert_eq!(sessions.locate(launched, &[]).as_deref(), Some(FIRST));
 }
@@ -162,9 +189,9 @@ fn finds_the_codex_session_started_in_the_cwd_after_the_launch() {
 fn ignores_other_folders_earlier_starts_excluded_ids_and_other_files() {
     let sessions = Sessions::new();
     let launched = now_millis() - 60_000;
-    sessions.session(launched + 100, "elsewhere", "/work/other");
-    sessions.session(launched - 10_000, "before", PROJECT);
-    sessions.session(launched + 200, "taken", PROJECT);
+    sessions.session(launched + 100, "elsewhere", &abs("/work/other"));
+    sessions.session(launched - 10_000, "before", &project());
+    sessions.session(launched + 200, "taken", &project());
     let day = sessions
         .write(launched + 300, "x", "")
         .parent()
@@ -174,7 +201,7 @@ fn ignores_other_folders_earlier_starts_excluded_ids_and_other_files() {
         day.join("notes-later.jsonl"),
         format!(
             "{}\n",
-            meta_line("not-a-rollout", PROJECT, &iso(launched + 400))
+            meta_line("not-a-rollout", &project(), &iso(launched + 400))
         ),
     )
     .expect("other file");
@@ -183,25 +210,17 @@ fn ignores_other_folders_earlier_starts_excluded_ids_and_other_files() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_earliest_matching_session_wins() {
     let sessions = Sessions::new();
     let launched = now_millis() - 60_000;
-    sessions.session(launched + 2_000, SECOND, PROJECT);
-    sessions.session(launched + 1_000, FIRST, PROJECT);
+    sessions.session(launched + 2_000, SECOND, &project());
+    sessions.session(launched + 1_000, FIRST, &project());
 
     assert_eq!(sessions.locate(launched, &[]).as_deref(), Some(FIRST));
     assert_eq!(sessions.locate(launched, &[FIRST]).as_deref(), Some(SECOND));
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_start_written_in_whole_seconds_or_with_an_offset_is_compared_correctly() {
     let sessions = Sessions::new();
     // Launched 0.9 s into a second; Codex writes that same second without milliseconds.
@@ -210,7 +229,7 @@ fn a_start_written_in_whole_seconds_or_with_an_offset_is_compared_correctly() {
     sessions.write(
         second,
         FIRST,
-        &format!("{}\n", meta_line(FIRST, PROJECT, &whole)),
+        &format!("{}\n", meta_line(FIRST, &project(), &whole)),
     );
     assert_eq!(sessions.locate(second + 900, &[]).as_deref(), Some(FIRST));
 
@@ -221,17 +240,13 @@ fn a_start_written_in_whole_seconds_or_with_an_offset_is_compared_correctly() {
     sessions.write(
         later,
         SECOND,
-        &format!("{}\n", meta_line(SECOND, PROJECT, &shifted)),
+        &format!("{}\n", meta_line(SECOND, &project(), &shifted)),
     );
     assert_eq!(sessions.locate(second, &[]).as_deref(), Some(SECOND));
     assert_eq!(sessions.locate(later + 1_000, &[]), None);
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn reads_the_older_shape_with_the_fields_at_the_top_level() {
     let sessions = Sessions::new();
     let launched = now_millis() - 5_000;
@@ -239,9 +254,10 @@ fn reads_the_older_shape_with_the_fields_at_the_top_level() {
         launched,
         FIRST,
         &format!(
-            r#"{{"id":"{FIRST}","timestamp":"{}","cwd":"{PROJECT}","instructions":null}}
+            r#"{{"id":"{FIRST}","timestamp":"{}","cwd":"{}","instructions":null}}
 "#,
-            iso(launched + 10)
+            iso(launched + 10),
+            json_text(&project())
         ),
     );
 
@@ -249,10 +265,6 @@ fn reads_the_older_shape_with_the_fields_at_the_top_level() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn reads_the_recorded_first_line_of_codex_0_169() {
     let sessions = Sessions::new();
     let launched = now_millis() - 5_000;
@@ -262,21 +274,17 @@ fn reads_the_recorded_first_line_of_codex_0_169() {
     )
     .expect("fixture")
     .replace("{TIMESTAMP}", &iso(launched + 50))
-    .replace("{CWD}", PROJECT);
+    .replace("{CWD}", &json_text(&project()));
     sessions.write(launched, FIRST, &recorded);
 
     assert_eq!(sessions.locate(launched, &[]).as_deref(), Some(FIRST));
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_half_written_or_unreadable_first_line_is_not_a_session_yet() {
     let sessions = Sessions::new();
     let launched = now_millis() - 5_000;
-    let line = meta_line(FIRST, PROJECT, &iso(launched + 10));
+    let line = meta_line(FIRST, &project(), &iso(launched + 10));
     let path = sessions.write(launched, FIRST, &line);
     assert_eq!(sessions.locate(launched, &[]), None);
 
@@ -289,10 +297,6 @@ fn a_half_written_or_unreadable_first_line_is_not_a_session_yet() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_session_in_the_previous_day_folder_is_found() {
     // Codex names day folders in local time: around midnight the file may sit one day off.
     let sessions = Sessions::new();
@@ -301,7 +305,7 @@ fn a_session_in_the_previous_day_folder_is_found() {
     fs::create_dir_all(&folder).expect("day folder");
     fs::write(
         folder.join(format!("rollout-{FIRST}.jsonl")),
-        format!("{}\n", meta_line(FIRST, PROJECT, &iso(launched + 10))),
+        format!("{}\n", meta_line(FIRST, &project(), &iso(launched + 10))),
     )
     .expect("rollout");
 
@@ -309,10 +313,6 @@ fn a_session_in_the_previous_day_folder_is_found() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn waits_for_the_file_to_appear_and_gives_up_after_its_timeout() {
     let sessions = Sessions::new();
     let launched = now_millis();
@@ -325,7 +325,7 @@ fn waits_for_the_file_to_appear_and_gives_up_after_its_timeout() {
             fs::create_dir_all(&folder).expect("day folder");
             fs::write(
                 folder.join(format!("rollout-{FIRST}.jsonl")),
-                format!("{}\n", meta_line(FIRST, PROJECT, &iso(launched + 100))),
+                format!("{}\n", meta_line(FIRST, &project(), &iso(launched + 100))),
             )
             .expect("rollout");
         })
@@ -353,7 +353,7 @@ fn waits_for_the_file_to_appear_and_gives_up_after_its_timeout() {
 fn claude_and_a_module_without_a_sessions_folder_discover_nothing_at_once() {
     let sessions = Sessions::new();
     let launched = now_millis() - 5_000;
-    sessions.session(launched + 10, FIRST, PROJECT);
+    sessions.session(launched + 10, FIRST, &project());
 
     // Waiting would take the locator's timeout, far longer than `TIMEOUT`.
     let waiting = TIMEOUT * 6;
@@ -369,10 +369,6 @@ fn claude_and_a_module_without_a_sessions_folder_discover_nothing_at_once() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn codexs_home_is_codex_home_or_the_home_dot_codex() {
     let env = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
         pairs
@@ -381,30 +377,25 @@ fn codexs_home_is_codex_home_or_the_home_dot_codex() {
             .collect()
     };
 
+    let (home, codex) = (abs("/home/someone"), abs("/opt/codex"));
+
     assert_eq!(
-        codex_home(&env(&[
-            ("HOME", "/home/someone"),
-            ("CODEX_HOME", "/opt/codex")
-        ])),
-        Some(PathBuf::from("/opt/codex"))
+        codex_home(&env(&[("HOME", &home), ("CODEX_HOME", &codex)])),
+        Some(abs_path("/opt/codex"))
     );
     assert_eq!(
-        codex_home(&env(&[("HOME", "/home/someone"), ("CODEX_HOME", "")])),
-        Some(PathBuf::from("/home/someone/.codex"))
+        codex_home(&env(&[("HOME", &home), ("CODEX_HOME", "")])),
+        Some(abs_path("/home/someone/.codex"))
     );
     assert_eq!(codex_home(&env(&[("HOME", "relative")])), None);
     assert_eq!(codex_home(&[]), None);
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_production_module_discovers_codex_sessions_in_the_folder_it_is_given() {
     let sessions = Sessions::new();
     let launched = now_millis() - 5_000;
-    sessions.session(launched + 300, FIRST, PROJECT);
+    sessions.session(launched + 300, FIRST, &project());
     let no_path = Arc::new(FixedProcessEnvironment::new(vec![(
         "PATH".to_owned(),
         String::new(),

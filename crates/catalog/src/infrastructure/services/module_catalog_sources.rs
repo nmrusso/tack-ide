@@ -28,8 +28,6 @@ const MAX_JSON_BYTES: u64 = 8 * 1024 * 1024;
 const HEADER_CHUNK: u64 = 4 * 1024;
 /// …up to this much.
 const MAX_HEADER_BYTES: u64 = 64 * 1024;
-/// Definitions are wherever their folders lead (symlinks followed): any path is inside `/`.
-const ANYWHERE: &str = "/";
 
 /// `CatalogSources` over the Files module's contract (its `FileSystem` port), the layouts of Claude Code and Codex (as found on disk,
 /// 2026-12-14):
@@ -139,7 +137,7 @@ impl ModuleCatalogSources {
     fn read_limited(&self, path: &Path, limit: u64) -> Result<String, CatalogError> {
         let bytes = self
             .files
-            .read_text_capped(Path::new(ANYWHERE), path, limit)
+            .read_text_capped(anywhere(path), path, limit)
             .map_err(|error| catalog_error(path, error))?;
         Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
@@ -171,7 +169,7 @@ impl CatalogSources for ModuleCatalogSources {
         loop {
             let head = self
                 .files
-                .read_head(Path::new(ANYWHERE), path, max)
+                .read_head(anywhere(path), path, max)
                 .map_err(|error| catalog_error(path, error))?;
             let whole_file = (head.len() as u64) < max;
             let text = String::from_utf8_lossy(&head).into_owned();
@@ -210,6 +208,12 @@ impl CatalogSources for ModuleCatalogSources {
             ],
         }
     }
+}
+
+/// The root `path` is read in: definitions are wherever their folders lead (symlinks followed),
+/// so any path is inside the root of its own file system (`/`; on Windows its drive, `C:\\`).
+fn anywhere(path: &Path) -> &Path {
+    path.ancestors().last().unwrap_or(path)
 }
 
 /// What reading `path` through the Files module failed with: missing or not a file is

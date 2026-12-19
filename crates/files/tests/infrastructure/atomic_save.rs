@@ -184,15 +184,13 @@ fn another_users_file_is_written_in_place_and_keeps_its_owner() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn saving_through_a_symlink_keeps_the_link_and_updates_its_target() {
     let scratch = Scratch::new();
     scratch.write("real/a.txt", "original");
     let link = scratch.root().join("link.txt");
-    test_support::unix::symlink("real/a.txt", &link).expect("symlink");
+    // The system's separator: Windows does not read `/` in a link's target.
+    let target = Path::new("real").join("a.txt");
+    test_support::unix::symlink(&target, &link).expect("symlink");
 
     save(&scratch, "link.txt", "new").expect("saved");
 
@@ -202,10 +200,7 @@ fn saving_through_a_symlink_keeps_the_link_and_updates_its_target() {
             .file_type()
             .is_symlink()
     );
-    assert_eq!(
-        fs::read_link(&link).expect("link target"),
-        Path::new("real/a.txt")
-    );
+    assert_eq!(fs::read_link(&link).expect("link target"), target);
     assert_eq!(scratch.read("real/a.txt").as_deref(), Some("new"));
     assert_eq!(names_in(&scratch.root().join("real")), ["a.txt"]);
 }

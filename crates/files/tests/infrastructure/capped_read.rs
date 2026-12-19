@@ -10,8 +10,11 @@ use shared::FixedProcessEnvironment;
 
 use crate::support::Scratch;
 
-/// Reads anywhere: every path is inside `/`.
-const ANYWHERE: &str = "/";
+/// Reads anywhere in the scratch's file system: every path there is inside its top folder (`/`,
+/// or on Windows the drive's root, `C:\`; a bare `/` there is the current drive's, maybe another).
+fn anywhere(scratch: &Scratch) -> &Path {
+    scratch.path().ancestors().last().expect("a top folder")
+}
 
 fn file_system() -> Arc<dyn FileSystem> {
     files::wiring::file_system_with(Arc::new(FixedProcessEnvironment::new(Vec::new())))
@@ -77,10 +80,6 @@ fn a_huge_file_is_refused_without_being_read_whole() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_path_resolving_outside_the_root_is_refused_and_any_root_contains_it() {
     let scratch = Scratch::new();
     symlink(
@@ -98,7 +97,7 @@ fn a_path_resolving_outside_the_root_is_refused_and_any_root_contains_it() {
         );
     }
     let anywhere = files
-        .read_text_capped(Path::new(ANYWHERE), &scratch.root().join("link.txt"), 1024)
+        .read_text_capped(anywhere(&scratch), &scratch.root().join("link.txt"), 1024)
         .expect("read through the link");
     assert_eq!(anywhere, b"secret");
 }

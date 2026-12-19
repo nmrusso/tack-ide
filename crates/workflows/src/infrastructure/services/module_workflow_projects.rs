@@ -47,12 +47,12 @@ impl WorkflowProjects for ModuleWorkflowProjects {
             .list_open_projects
             .handle(ListOpenProjectsQuery {});
         open.iter()
-            .find(|project| root.starts_with(resolved(Path::new(&project.root))))
+            .find(|project| shared::is_within(&root, &resolved(Path::new(&project.root))))
             .or_else(|| {
                 open.iter().find(|project| {
                     self.worktrees_of(&project.id)
                         .iter()
-                        .any(|worktree| root.starts_with(worktree))
+                        .any(|worktree| shared::is_within(&root, worktree))
                 })
             })
             .map(|project| project.id.clone())
@@ -61,5 +61,5 @@ impl WorkflowProjects for ModuleWorkflowProjects {
 
 /// `path` with its symlinks and `..` resolved; as given when it cannot be.
 fn resolved(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+    dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }

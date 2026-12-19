@@ -7,8 +7,13 @@ use catalog::{
 };
 
 use crate::fakes::{FixedRoots, module};
+use test_support::abs;
 
-const ROOT: &str = "/code/app";
+const ROOT: &str = if cfg!(windows) {
+    r"C:\code\app"
+} else {
+    "/code/app"
+};
 
 fn list(root: Option<&str>) -> ListCatalogQuery {
     ListCatalogQuery {
@@ -17,10 +22,6 @@ fn list(root: Option<&str>) -> ListCatalogQuery {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn lists_every_source_in_order_with_names_descriptions_and_invocations() {
     let module = module();
     let sources = &module.sources;
@@ -28,7 +29,7 @@ fn lists_every_source_in_order_with_names_descriptions_and_invocations() {
         None,
         CatalogItemKind::Prompt,
         CatalogSource::Codex,
-        "/home/u/.codex/prompts/draft.md",
+        &abs("/home/u/.codex/prompts/draft.md"),
         "draft",
         "Draft a PR description\n",
     );
@@ -36,7 +37,7 @@ fn lists_every_source_in_order_with_names_descriptions_and_invocations() {
         None,
         CatalogItemKind::Command,
         CatalogSource::Plugin("slack".to_owned()),
-        "/plugins/slack/commands/standup.md",
+        &abs("/plugins/slack/commands/standup.md"),
         "standup",
         "---\ndescription: Standup update\nargument-hint: [channel]\n---\nBody\n",
     );
@@ -44,7 +45,7 @@ fn lists_every_source_in_order_with_names_descriptions_and_invocations() {
         None,
         CatalogItemKind::Agent,
         CatalogSource::User,
-        "/home/u/.claude/agents/reviewer.md",
+        &abs("/home/u/.claude/agents/reviewer.md"),
         "reviewer",
         "---\nname: code-reviewer\ndescription: Reviews diffs\ntools: [Read, Grep]\n---\n",
     );
@@ -52,7 +53,7 @@ fn lists_every_source_in_order_with_names_descriptions_and_invocations() {
         Some(ROOT),
         CatalogItemKind::Skill,
         CatalogSource::Project,
-        "/code/app/.claude/skills/arch-check/SKILL.md",
+        &abs("/code/app/.claude/skills/arch-check/SKILL.md"),
         "arch-check",
         "---\nname: arch-check\ndescription: Runs the gate\n---\n# Arch check\n",
     );
@@ -90,7 +91,7 @@ fn lists_every_source_in_order_with_names_descriptions_and_invocations() {
     assert_eq!(items[0].kind, CatalogItemKindView::Skill);
     assert_eq!(
         items[0].path,
-        "/code/app/.claude/skills/arch-check/SKILL.md"
+        abs("/code/app/.claude/skills/arch-check/SKILL.md")
     );
     assert_eq!(
         items[2].source,
@@ -122,7 +123,7 @@ fn without_a_root_only_the_users_plugins_and_codex_are_listed() {
         Some(ROOT),
         CatalogItemKind::Skill,
         CatalogSource::Project,
-        "/code/app/.claude/skills/a/SKILL.md",
+        &abs("/code/app/.claude/skills/a/SKILL.md"),
         "a",
         "",
     );
@@ -130,7 +131,7 @@ fn without_a_root_only_the_users_plugins_and_codex_are_listed() {
         None,
         CatalogItemKind::Skill,
         CatalogSource::User,
-        "/home/u/.claude/skills/b/SKILL.md",
+        &abs("/home/u/.claude/skills/b/SKILL.md"),
         "b",
         "",
     );
@@ -144,17 +145,13 @@ fn without_a_root_only_the_users_plugins_and_codex_are_listed() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_skill_in_both_project_and_user_is_listed_twice_with_the_users_winning() {
     let module = module();
     module.sources.add(
         None,
         CatalogItemKind::Skill,
         CatalogSource::User,
-        "/home/u/.claude/skills/review/SKILL.md",
+        &abs("/home/u/.claude/skills/review/SKILL.md"),
         "review",
         "---\ndescription: User review\n---\n",
     );
@@ -162,7 +159,7 @@ fn a_skill_in_both_project_and_user_is_listed_twice_with_the_users_winning() {
         Some(ROOT),
         CatalogItemKind::Skill,
         CatalogSource::Project,
-        "/code/app/.claude/skills/review/SKILL.md",
+        &abs("/code/app/.claude/skills/review/SKILL.md"),
         "review",
         "---\ndescription: Project review\n---\n",
     );
@@ -178,7 +175,7 @@ fn a_skill_in_both_project_and_user_is_listed_twice_with_the_users_winning() {
         Some(ShadowingView {
             source: CatalogSourceView::User,
             kind: CatalogItemKindView::Skill,
-            path: "/home/u/.claude/skills/review/SKILL.md".to_owned(),
+            path: abs("/home/u/.claude/skills/review/SKILL.md"),
         })
     );
     assert_eq!(items[1].description, "User review");
@@ -192,13 +189,13 @@ fn an_unreadable_file_is_still_listed_by_its_location() {
         None,
         CatalogItemKind::Command,
         CatalogSource::User,
-        "/home/u/.claude/commands/gone.md",
+        &abs("/home/u/.claude/commands/gone.md"),
         "gone",
         "",
     );
     module
         .sources
-        .remove_text("/home/u/.claude/commands/gone.md");
+        .remove_text(&abs("/home/u/.claude/commands/gone.md"));
     let items = module
         .handlers
         .list_catalog
@@ -211,7 +208,7 @@ fn an_unreadable_file_is_still_listed_by_its_location() {
 #[test]
 fn a_listing_reads_only_each_definition_s_header() {
     let module = module();
-    let skill = "/home/u/.claude/skills/review/SKILL.md";
+    let skill = &abs("/home/u/.claude/skills/review/SKILL.md");
     module.sources.add(
         None,
         CatalogItemKind::Skill,
@@ -236,10 +233,6 @@ fn a_listing_reads_only_each_definition_s_header() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_relative_or_unknown_root_is_refused() {
     let module = module();
     let error = module
@@ -258,7 +251,7 @@ fn a_relative_or_unknown_root_is_refused() {
     let error = module
         .handlers
         .list_catalog
-        .handle(list(Some("/elsewhere")))
+        .handle(list(Some(&abs("/elsewhere"))))
         .expect_err("unknown");
     assert_eq!(
         CatalogCommandError::from(error).kind,
@@ -272,10 +265,6 @@ fn a_relative_or_unknown_root_is_refused() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_root_is_normalized_and_never_climbs() {
     let module = module();
     module

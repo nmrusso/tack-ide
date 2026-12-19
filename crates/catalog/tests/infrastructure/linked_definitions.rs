@@ -24,16 +24,13 @@ fn located(fixture: &Fixture, items: &[CatalogItemView]) -> Vec<(CatalogItemKind
         .map(|item| {
             let path = PathBuf::from(&item.path);
             let relative = path.strip_prefix(&folder).expect("in the project");
-            (item.kind, relative.display().to_string())
+            let parts: Vec<_> = relative.iter().map(|part| part.to_string_lossy()).collect();
+            (item.kind, parts.join("/"))
         })
         .collect()
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn link_loops_list_each_real_file_once() {
     for links in [1, 4, 16] {
         let fixture = Fixture::new();
@@ -76,10 +73,6 @@ fn link_loops_list_each_real_file_once() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn linked_folders_and_files_are_found() {
     let fixture = Fixture::new();
     let shared = |relative: &str, text: &str| fixture.scratch.write(relative, text);

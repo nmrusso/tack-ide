@@ -62,10 +62,6 @@ fn the_lock_and_the_folder_it_creates_are_private_to_the_user() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Windows file semantics (sharing, locks, special files)"
-)]
 fn a_lock_file_left_by_a_crashed_instance_does_not_block_the_next_one() {
     let scratch = scratch_dir();
     let dir = scratch.path().to_path_buf();
@@ -74,20 +70,17 @@ fn a_lock_file_left_by_a_crashed_instance_does_not_block_the_next_one() {
     fs::write(&path, "4242\n").expect("stale file");
 
     let lock = InstanceLock::acquire(&path).expect("a file nobody holds is free");
+    // Read once let go: Windows refuses reading a locked file.
+    drop(lock);
 
     assert_eq!(
         fs::read_to_string(&path).expect("readable"),
         format!("{}\n", std::process::id()),
-        "it names the process holding it"
+        "it names the process that held it"
     );
-    drop(lock);
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Windows file semantics (sharing, locks, special files)"
-)]
 fn an_existing_lock_file_is_taken_without_being_created_or_rewritten() {
     let scratch = scratch_dir();
     let path = scratch.path().join("old-app").join("instance.lock");
@@ -105,12 +98,12 @@ fn an_existing_lock_file_is_taken_without_being_created_or_rewritten() {
     let lock = InstanceLock::acquire_existing(&path).expect("nobody holds it");
 
     assert!(lock.is_some());
+    drop(lock);
     assert_eq!(
         fs::read_to_string(&path).expect("readable"),
         "4242\n",
         "the file is left as it was"
     );
-    drop(lock);
 }
 
 #[test]

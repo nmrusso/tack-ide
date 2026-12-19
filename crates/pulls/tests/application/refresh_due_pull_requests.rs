@@ -7,7 +7,7 @@ use changes::RefreshReason;
 use pulls::{
     HostAnswer, PullRequestForQuery, RefreshDuePullRequestsCommand, SyncTrackedWorktreesCommand,
 };
-use test_support::{TIMEOUT, drain, eventually};
+use test_support::{TIMEOUT, abs, drain, eventually};
 
 use crate::fakes::{LOGIN, MAIN, Module, path, pull_request, thread_is_blocked};
 
@@ -25,12 +25,12 @@ fn refresh_due(module: &Module) {
         .handle(RefreshDuePullRequestsCommand {});
 }
 
-/// `MAIN` on `main` and `LOGIN` on `login`, both tracked.
+/// `MAIN.as_str()` on `main` and `LOGIN.as_str()` on `login`, both tracked.
 fn tracking_two_branches() -> Module {
     let module = Module::new();
-    module.git.worktree(MAIN, Some("main"), None);
-    module.git.worktree(LOGIN, Some("login"), None);
-    module.locations.set(&[MAIN, LOGIN]);
+    module.git.worktree(MAIN.as_str(), Some("main"), None);
+    module.git.worktree(LOGIN.as_str(), Some("login"), None);
+    module.locations.set(&[MAIN.as_str(), LOGIN.as_str()]);
     sync(&module);
     module
 }
@@ -44,9 +44,9 @@ fn sorted(mut calls: Vec<String>) -> Vec<String> {
 fn worktrees_on_the_same_branch_are_asked_about_once_and_all_named() {
     let module = Module::new();
     let mut events = module.subscribe();
-    module.git.worktree(MAIN, Some("login"), None);
-    module.git.worktree(LOGIN, Some("login"), None);
-    module.locations.set(&[MAIN, LOGIN]);
+    module.git.worktree(MAIN.as_str(), Some("login"), None);
+    module.git.worktree(LOGIN.as_str(), Some("login"), None);
+    module.locations.set(&[MAIN.as_str(), LOGIN.as_str()]);
     module
         .host
         .answer("login", pull_request(42, "login", Vec::new()));
@@ -59,7 +59,7 @@ fn worktrees_on_the_same_branch_are_asked_about_once_and_all_named() {
     assert_eq!(announced.len(), 1);
     assert_eq!(
         announced[0].pull_request.worktrees,
-        [path(MAIN), path(LOGIN)]
+        [path(MAIN.as_str()), path(LOGIN.as_str())]
     );
 }
 
@@ -85,7 +85,9 @@ fn tracked_branches_are_asked_about_again_every_minute() {
 #[test]
 fn at_most_four_calls_are_in_flight() {
     let module = Arc::new(Module::new());
-    let roots: Vec<String> = (0..10).map(|index| format!("/work/app-{index}")).collect();
+    let roots: Vec<String> = (0..10)
+        .map(|index| abs(&format!("/work/app-{index}")))
+        .collect();
     for (index, root) in roots.iter().enumerate() {
         module
             .git
@@ -124,7 +126,9 @@ fn at_most_four_calls_are_in_flight() {
 #[test]
 fn the_cap_holds_across_entry_points() {
     let module = Arc::new(Module::new());
-    let roots: Vec<String> = (0..6).map(|index| format!("/work/app-{index}")).collect();
+    let roots: Vec<String> = (0..6)
+        .map(|index| abs(&format!("/work/app-{index}")))
+        .collect();
     for (index, root) in roots.iter().enumerate() {
         module
             .git
@@ -183,7 +187,7 @@ fn a_change_of_the_refs_asks_again_within_seconds() {
     refresh_due(&module);
     module.advance(20);
 
-    module.watcher.fire(LOGIN, &[RefreshReason::Refs]);
+    module.watcher.fire(LOGIN.as_str(), &[RefreshReason::Refs]);
     refresh_due(&module);
     assert_eq!(module.host.calls().len(), 2, "not before the push lands");
 
@@ -202,7 +206,7 @@ fn an_index_change_alone_asks_nothing() {
     refresh_due(&module);
     module.advance(20);
 
-    module.watcher.fire(LOGIN, &[RefreshReason::Index]);
+    module.watcher.fire(LOGIN.as_str(), &[RefreshReason::Index]);
     module.advance(5);
     refresh_due(&module);
 
@@ -215,27 +219,26 @@ fn a_moved_head_has_its_branch_read_again_and_asked_about() {
     refresh_due(&module);
     module.advance(20);
 
-    module.git.checkout(LOGIN, Some("signup"));
-    module.watcher.fire(LOGIN, &[RefreshReason::Head]);
+    module.git.checkout(LOGIN.as_str(), Some("signup"));
+    module.watcher.fire(LOGIN.as_str(), &[RefreshReason::Head]);
     refresh_due(&module);
 
     assert_eq!(
         module.host.calls().last().map(String::as_str),
         Some("signup")
     );
-    assert_eq!(module.host.asked_from().last(), Some(&PathBuf::from(LOGIN)));
+    assert_eq!(
+        module.host.asked_from().last(),
+        Some(&PathBuf::from(LOGIN.as_str()))
+    );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_rate_limit_leaves_the_host_alone_then_resumes() {
     let module = Module::new();
-    module.git.worktree(LOGIN, Some("login"), None);
-    module.git.worktree(MAIN, Some("main"), None);
-    module.locations.set(&[LOGIN]);
+    module.git.worktree(LOGIN.as_str(), Some("login"), None);
+    module.git.worktree(MAIN.as_str(), Some("main"), None);
+    module.locations.set(&[LOGIN.as_str()]);
     sync(&module);
     module.host.answer("login", HostAnswer::RateLimited);
 
@@ -243,14 +246,14 @@ fn a_rate_limit_leaves_the_host_alone_then_resumes() {
     assert_eq!(module.host.calls(), ["login"]);
 
     module.advance(30);
-    module.watcher.fire(LOGIN, &[RefreshReason::Refs]);
+    module.watcher.fire(LOGIN.as_str(), &[RefreshReason::Refs]);
     module.advance(15);
     refresh_due(&module);
     let asked = module
         .handlers
         .pull_request_for
         .handle(PullRequestForQuery {
-            worktree_path: MAIN.to_owned(),
+            worktree_path: MAIN.to_string(),
         });
     assert_eq!(asked, Ok(None), "nothing known, nothing asked");
     assert_eq!(module.host.calls(), ["login"]);

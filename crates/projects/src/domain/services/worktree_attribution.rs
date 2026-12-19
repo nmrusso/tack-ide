@@ -27,7 +27,7 @@ pub fn containing(path: &Path, worktrees: &[PathBuf]) -> Option<PathBuf> {
     }
     worktrees
         .iter()
-        .filter(|worktree| path.starts_with(worktree))
+        .filter(|worktree| shared::is_within(&path, worktree))
         .max_by_key(|worktree| worktree.components().count())
         .cloned()
 }
@@ -46,7 +46,7 @@ pub fn unlisted_hint(paths: &[PathBuf], worktrees: &[PathBuf]) -> Option<Unliste
     }
     normal
         .iter()
-        .any(|path| !worktrees.iter().any(|worktree| path.starts_with(worktree)))
+        .any(|path| !worktrees.iter().any(|worktree| shared::is_within(path, worktree)))
         .then_some(UnlistedWorktreeHint::OutsideEveryWorktree)
 }
 

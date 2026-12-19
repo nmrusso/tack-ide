@@ -246,10 +246,6 @@ fn repository(scratch: &ScratchDir) -> (PathBuf, PathBuf) {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn an_ended_subagents_pull_request_is_followed_until_the_user_clears_it() {
     let scratch = scratch_dir();
     let (root, worktree) = repository(&scratch);
@@ -324,10 +320,6 @@ fn running_session(app: &App, root: &Path) -> SessionId {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_sessions_pull_request_stays_followed_while_its_hooks_go_back_to_the_main_checkout() {
     let scratch = scratch_dir();
     let (root, worktree) = repository(&scratch);
@@ -360,10 +352,6 @@ fn a_sessions_pull_request_stays_followed_while_its_hooks_go_back_to_the_main_ch
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_sessions_removed_worktree_keeps_its_pull_request_from_its_repository() {
     let scratch = scratch_dir();
     let (root, worktree) = repository(&scratch);
@@ -388,10 +376,6 @@ fn a_sessions_removed_worktree_keeps_its_pull_request_from_its_repository() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn after_a_restart_a_sessions_pull_request_is_followed_again_without_any_hook() {
     let scratch = scratch_dir();
     let (root, worktree) = repository(&scratch);

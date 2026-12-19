@@ -43,10 +43,6 @@ fn feature_of(fixture: &Fixture, branch: &str, picked: Option<&str>) -> Option<S
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_feature_is_the_branch_folder_else_the_most_recent() {
     let fixture = spec_kit();
     assert_eq!(
@@ -60,10 +56,6 @@ fn the_feature_is_the_branch_folder_else_the_most_recent() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_picked_feature_wins() {
     let fixture = spec_kit();
     assert_eq!(
@@ -73,10 +65,6 @@ fn a_picked_feature_wins() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_artifacts_and_tasks_follow_the_feature() {
     let fixture = spec_kit();
     let artifacts = fixture
@@ -117,10 +105,6 @@ fn the_artifacts_and_tasks_follow_the_feature() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_picker_lists_the_features_most_recent_first() {
     let fixture = spec_kit();
     let features = fixture
@@ -147,10 +131,6 @@ fn the_picker_lists_the_features_most_recent_first() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_profile_without_features_has_no_picker() {
     let fixture = fixture();
     fixture.source.set(ROOT, PROFILE);

@@ -2,20 +2,16 @@ use std::path::PathBuf;
 
 use files::{DeleteEntryCommand, FilesError};
 
-use crate::fakes::{ROOT, at, fixture};
+use crate::fakes::{at, fixture, root};
 
 fn delete(path: &str) -> DeleteEntryCommand {
     DeleteEntryCommand {
-        root: ROOT.to_owned(),
+        root: root(),
         path: path.to_owned(),
     }
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_file_or_folder_goes_to_the_trash() {
     let fixture = fixture();
     fixture.fs.dir(&at("old"));
@@ -35,10 +31,6 @@ fn a_file_or_folder_goes_to_the_trash() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_symlink_is_trashed_itself_never_its_target() {
     let fixture = fixture();
     fixture.fs.link(&at("escape"), "/outside");
@@ -57,14 +49,10 @@ fn a_symlink_is_trashed_itself_never_its_target() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_root_itself_cannot_be_deleted() {
     let fixture = fixture();
 
-    for root in ["", ROOT, ".", "sub/..", "/work/app/"] {
+    for root in ["", &root(), ".", "sub/..", "/work/app/"] {
         if root == "sub/.." {
             fixture.fs.dir(&at("sub"));
         }
@@ -82,10 +70,6 @@ fn the_root_itself_cannot_be_deleted() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_missing_entry_is_not_found() {
     let fixture = fixture();
 

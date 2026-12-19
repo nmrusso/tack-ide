@@ -12,10 +12,6 @@ use crate::fakes::{fixture, not_found, not_running, spawned};
 const REMEMBERED_EXITS: usize = 256;
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn an_exited_terminal_is_forgotten_with_its_output_count() {
     let fixture = fixture();
     let id = spawned(&fixture);
@@ -43,15 +39,11 @@ fn an_exited_terminal_is_forgotten_with_its_output_count() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_late_call_on_an_exited_terminal_is_told_it_no_longer_runs() {
     let fixture = fixture();
     let id = spawned(&fixture);
     fixture.host.run_as(0, 100);
-    fixture.host.move_to(0, "/work");
+    fixture.host.move_to(0, &test_support::abs("/work"));
 
     fixture.host.exit(0, 0);
 
@@ -92,10 +84,6 @@ fn a_late_call_on_an_exited_terminal_is_told_it_no_longer_runs() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn only_the_latest_exits_are_remembered() {
     let fixture = fixture();
     let ids: Vec<String> = (0..=REMEMBERED_EXITS).map(|_| spawned(&fixture)).collect();
@@ -122,10 +110,6 @@ fn only_the_latest_exits_are_remembered() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_repeated_exit_report_is_ignored() {
     let mut fixture = fixture();
     let id = spawned(&fixture);
@@ -147,10 +131,6 @@ fn a_repeated_exit_report_is_ignored() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn other_terminals_keep_their_record_and_count() {
     let fixture = fixture();
     let _ended = spawned(&fixture);

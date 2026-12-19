@@ -136,7 +136,7 @@ mod anchored {
     impl Found {
         pub(super) fn at(folder: &Path) -> notify::Result<Self> {
             let failed = |error| notify::Error::io(error).add_path(folder.to_path_buf());
-            let real = fs::canonicalize(folder).map_err(failed)?;
+            let real = dunce::canonicalize(folder).map_err(failed)?;
             let device = fs::metadata(&real).map_err(failed)?.dev();
             Ok(Self { real, device })
         }

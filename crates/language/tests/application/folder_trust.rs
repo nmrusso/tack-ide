@@ -9,7 +9,7 @@ use projects::{ProjectClosed, ProjectId, ProjectOpened, ProjectTrustChanged};
 use serde_json::json;
 use shared::{BroadcastEventBus, EventBus};
 use std::time::Duration;
-use test_support::{TIMEOUT, eventually};
+use test_support::{TIMEOUT, abs, eventually};
 
 use crate::fakes::{Fixture, MAIN_RS, OTHER_ROOT, ROOT, fixture, stop_calls};
 
@@ -18,7 +18,7 @@ fn fixture_trusting(trusted: bool) -> Fixture {
     let fixture = fixture();
     fixture.trusted.revoke("/");
     if trusted {
-        fixture.trusted.trust(ROOT);
+        fixture.trusted.trust(abs(ROOT));
     }
     for program in [
         "rust-analyzer",
@@ -32,10 +32,6 @@ fn fixture_trusting(trusted: bool) -> Fixture {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_server_that_runs_workspace_code_does_not_start_in_an_untrusted_folder() {
     let fixture = fixture_trusting(false);
 
@@ -50,15 +46,11 @@ fn a_server_that_runs_workspace_code_does_not_start_in_an_untrusted_folder() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_same_folder_once_trusted_gets_its_server_and_only_that_folder() {
     let fixture = fixture_trusting(false);
     fixture.open(ROOT, "rust", MAIN_RS);
 
-    fixture.trusted.trust(ROOT);
+    fixture.trusted.trust(abs(ROOT));
 
     assert_eq!(fixture.open(ROOT, "rust", MAIN_RS)["status"], "ready");
     assert_eq!(
@@ -69,10 +61,6 @@ fn the_same_folder_once_trusted_gets_its_server_and_only_that_folder() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_server_that_only_reads_starts_in_an_untrusted_folder() {
     let fixture = fixture_trusting(false);
 
@@ -99,10 +87,6 @@ impl LanguageServerPreferences for CustomYaml {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_command_from_settings_needs_trust_whatever_the_language() {
     let mut fixture = fixture_trusting(false);
     fixture.handlers = fixture.handlers.with_preferences(Arc::new(CustomYaml));
@@ -115,13 +99,9 @@ fn a_command_from_settings_needs_trust_whatever_the_language() {
 }
 
 #[tokio::test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 async fn trust_taken_back_stops_the_servers_of_that_folder_that_need_it() {
     let fixture = fixture_trusting(true);
-    fixture.trusted.trust(OTHER_ROOT);
+    fixture.trusted.trust(abs(OTHER_ROOT));
     let revoked = fixture.ready(ROOT, "rust", MAIN_RS);
     let reading = fixture.ready(ROOT, "yaml", "/work/repo/ci.yaml");
     let elsewhere = fixture.ready(OTHER_ROOT, "rust", "/work/other/a.rs");
@@ -135,7 +115,7 @@ async fn trust_taken_back_stops_the_servers_of_that_folder_that_need_it() {
         )
         .expect("started on this runtime");
 
-    fixture.trusted.revoke(ROOT);
+    fixture.trusted.revoke(abs(ROOT));
     trust_changed.publish(ProjectTrustChanged {
         project_id: ProjectId::new(),
         trusted: false,
@@ -153,10 +133,6 @@ async fn trust_taken_back_stops_the_servers_of_that_folder_that_need_it() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn trust_taken_back_while_a_server_starts_stops_it() {
     let fixture = fixture_trusting(true);
 
@@ -164,7 +140,7 @@ fn trust_taken_back_while_a_server_starts_stops_it() {
         let held = fixture.locator.hold("rust-analyzer");
         let opening = scope.spawn(|| fixture.open(ROOT, "rust", MAIN_RS));
         held.wait_entered(1);
-        fixture.trusted.revoke(ROOT);
+        fixture.trusted.revoke(abs(ROOT));
         assert_eq!(
             fixture
                 .handlers

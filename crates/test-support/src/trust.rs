@@ -31,11 +31,12 @@ impl FakeTrustedRoots {
 }
 
 impl TrustedRoots for FakeTrustedRoots {
+    /// `/` stands for every folder, also on Windows, where no path starts with it.
     fn trusts(&self, path: &Path) -> bool {
         self.trusted
             .lock_unpoisoned()
             .iter()
-            .any(|trusted| path.starts_with(trusted))
+            .any(|trusted| trusted == Path::new("/") || path.starts_with(trusted))
     }
 
     fn distrusts(&self, path: &Path) -> bool {

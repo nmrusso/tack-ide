@@ -408,10 +408,6 @@ fn update_for(manifest: &Value, target: &str) -> (String, String) {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_release_manifest_offers_macs_the_universal_app_archive() {
     let manifest = release_manifest("1.2.0");
     let app = (
@@ -431,10 +427,6 @@ fn the_release_manifest_offers_macs_the_universal_app_archive() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_release_manifest_offers_linux_the_appimage() {
     let manifest = release_manifest("1.2.0");
     let appimage = (
@@ -448,10 +440,6 @@ fn the_release_manifest_offers_linux_the_appimage() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_release_manifest_offers_windows_the_installer() {
     let manifest = release_manifest("1.2.0");
     let setup = (
@@ -466,10 +454,6 @@ fn the_release_manifest_offers_windows_the_installer() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_release_manifest_names_the_version_notes_and_date() {
     let manifest = release_manifest("1.2.0");
 

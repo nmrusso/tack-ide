@@ -60,7 +60,10 @@ impl PortablePtyHost {
     /// How long the waiter lets the reader drain the last output after the session ended.
     const DRAIN: Duration = Duration::from_millis(250);
     const READ_BUFFER: usize = 16 * 1024;
+    #[cfg(unix)]
     const FALLBACK_SHELL: &'static str = "/bin/sh";
+    #[cfg(windows)]
+    const FALLBACK_SHELL: &'static str = "cmd.exe";
 
     pub(crate) fn new(default_shell: impl Into<String>) -> Self {
         Self {
@@ -80,7 +83,7 @@ impl PortablePtyHost {
     }
 
     /// The user's shell: `$SHELL`, else their account's (`process::user_shell`), else
-    /// `/bin/sh`.
+    /// `/bin/sh`. On Windows PowerShell 7, else Windows PowerShell, else `cmd.exe`.
     pub(crate) fn user_shell() -> String {
         process::user_shell()
             .and_then(|shell| shell.into_os_string().into_string().ok())
@@ -88,15 +91,13 @@ impl PortablePtyHost {
             .unwrap_or_else(|| Self::FALLBACK_SHELL.to_owned())
     }
 
-    fn command_for(&self, terminal: &Terminal) -> CommandBuilder {
-        let mut command = match terminal.launch() {
-            TerminalLaunch::DefaultShell => CommandBuilder::new(&self.default_shell),
-            TerminalLaunch::Program { program, args, .. } => {
-                let mut command = CommandBuilder::new(program);
-                command.args(args);
-                command
-            }
+    fn command_for(&self, terminal: &Terminal) -> Result<CommandBuilder, PtyError> {
+        let (program, args): (&str, &[String]) = match terminal.launch() {
+            TerminalLaunch::DefaultShell => (&self.default_shell, &[]),
+            TerminalLaunch::Program { program, args, .. } => (program, args),
         };
+        let mut command = CommandBuilder::new(self.startable(program, args)?);
+        command.args(args);
         if let Some(base_env) = &self.base_env {
             command.env_clear();
             for (key, value) in base_env.variables().iter() {
@@ -111,7 +112,53 @@ impl PortablePtyHost {
         command.cwd(terminal.cwd().as_path());
         command.env("TACK_SESSION_ID", terminal.session_id().to_string());
         command.env("TERM", "xterm-256color");
-        command
+        Ok(command)
+    }
+
+    /// The program to start for `program`: as given on Unix (found on the `PATH` by the PTY
+    /// library).
+    #[cfg(unix)]
+    #[expect(
+        clippy::unnecessary_wraps,
+        clippy::unused_self,
+        reason = "the same contract as on Windows, where it is looked up and may be refused"
+    )]
+    fn startable(&self, program: &str, _args: &[String]) -> Result<String, PtyError> {
+        Ok(program.to_owned())
+    }
+
+    /// On Windows, looked up here (`process::resolve_on_path`: `PATHEXT`, `Path` whatever its
+    /// case) on the processes' environment: the PTY library would take an extensionless file
+    /// first, such as the shell script npm puts beside `claude.cmd`. A batch file is refused
+    /// when an argument holds what `cmd.exe` would run (`batch_file_arguments`).
+    #[cfg(windows)]
+    fn startable(&self, program: &str, args: &[String]) -> Result<String, PtyError> {
+        use std::path::Path;
+
+        use shared::FixedProcessEnvironment;
+
+        use crate::infrastructure::services::batch_file_arguments;
+
+        let resolved = match &self.base_env {
+            Some(environment) => process::resolve_on_path(Path::new(program), environment.as_ref()),
+            None => process::resolve_on_path(
+                Path::new(program),
+                &FixedProcessEnvironment::new(Vec::new()),
+            ),
+        }
+        .map_err(|error| PtyError::Spawn(error.into()))?;
+        let resolved = resolved.to_string_lossy().into_owned();
+        if batch_file_arguments::is_batch_file(&resolved)
+            && let Some(position) = args
+                .iter()
+                .position(|argument| !batch_file_arguments::is_plain(argument))
+        {
+            return Err(PtyError::UnsafeBatchArgument {
+                program: resolved,
+                position: position + 1,
+            });
+        }
+        Ok(resolved)
     }
 
     fn with_pty<T>(
@@ -160,7 +207,7 @@ impl PtyHost for PortablePtyHost {
             .map_err(|error| PtyError::Open(error.into()))?;
         let child = pair
             .slave
-            .spawn_command(self.command_for(terminal))
+            .spawn_command(self.command_for(terminal)?)
             .map_err(|error| PtyError::Spawn(error.into()))?;
         // Only the child keeps the slave open: EOF on the master then means it is gone.
         drop(pair.slave);

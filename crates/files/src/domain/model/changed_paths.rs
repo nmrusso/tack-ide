@@ -71,73 +71,55 @@ impl ChangedPaths {
 
 #[cfg(test)]
 mod tests {
+    use test_support::{abs, abs_path};
+
     use super::*;
 
     fn changes() -> ChangedPaths {
-        ChangedPaths::new(FileRoot::new("/r").expect("absolute"))
+        ChangedPaths::new(FileRoot::new(abs("/r")).expect("absolute"))
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn nothing_recorded_is_nothing_to_report() {
         assert!(changes().take().is_none());
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn reports_each_path_once_in_order_then_starts_over() {
         let mut changes = changes();
-        changes.add(Path::new("/r/b"));
-        changes.add(Path::new("/r/a"));
-        changes.add(Path::new("/r/b"));
+        changes.add(&abs_path("/r/b"));
+        changes.add(&abs_path("/r/a"));
+        changes.add(&abs_path("/r/b"));
         let event = changes.take().expect("an event");
-        assert_eq!(event.paths, [PathBuf::from("/r/a"), PathBuf::from("/r/b")]);
+        assert_eq!(event.paths, [abs_path("/r/a"), abs_path("/r/b")]);
         assert!(changes.take().is_none());
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn drops_paths_outside_the_root_and_inside_git() {
         let mut changes = changes();
-        changes.add(Path::new("/elsewhere/a"));
-        changes.add(Path::new("/r/.git/index"));
-        changes.add(Path::new("/r/sub/.git/HEAD"));
+        changes.add(&abs_path("/elsewhere/a"));
+        changes.add(&abs_path("/r/.git/index"));
+        changes.add(&abs_path("/r/sub/.git/HEAD"));
         assert!(changes.take().is_none());
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn too_many_paths_collapse_to_the_root() {
         let mut changes = changes();
         for index in 0..=MAX_CHANGED_PATHS {
-            changes.add(&PathBuf::from(format!("/r/{index}")));
+            changes.add(&abs_path(&format!("/r/{index}")));
         }
         let event = changes.take().expect("an event");
-        assert_eq!(event.paths, [PathBuf::from("/r")]);
+        assert_eq!(event.paths, [abs_path("/r")]);
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn a_lost_track_reports_the_root() {
         let mut changes = changes();
-        changes.add(Path::new("/r/a"));
+        changes.add(&abs_path("/r/a"));
         changes.mark_everything();
-        changes.add(Path::new("/r/b"));
-        assert_eq!(changes.take().expect("event").paths, [PathBuf::from("/r")]);
+        changes.add(&abs_path("/r/b"));
+        assert_eq!(changes.take().expect("event").paths, [abs_path("/r")]);
     }
 }

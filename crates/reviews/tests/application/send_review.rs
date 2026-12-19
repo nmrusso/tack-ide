@@ -6,10 +6,6 @@ use sessions::InputDelivery;
 use crate::fakes::{SUBAGENT_WORKTREE, WORKTREE, comment_on, fixture};
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn every_unsent_comment_goes_to_the_session_as_one_message_and_is_marked_sent() {
     let mut fixture = fixture();
     fixture.add(comment_on(fixture.session, 7, "b()", "Second."));
@@ -20,7 +16,7 @@ fn every_unsent_comment_goes_to_the_session_as_one_message_and_is_marked_sent() 
     let sent = fixture
         .handlers
         .send_review
-        .handle(fixture.previewed(WORKTREE, None, Some("Looks good overall.")))
+        .handle(fixture.previewed(WORKTREE.as_str(), None, Some("Looks good overall.")))
         .expect("sent");
 
     let expected = "Code review of your changes in `/work/app`. Please apply these comments.\n\
@@ -51,7 +47,7 @@ fn every_unsent_comment_goes_to_the_session_as_one_message_and_is_marked_sent() 
     assert_eq!(sent.target, ReviewTargetView::Session);
     assert_eq!(sent.sent_at, 6_000.0);
     assert_eq!(sent.comments.len(), 2);
-    let listed = fixture.list(WORKTREE);
+    let listed = fixture.list(WORKTREE.as_str());
     assert!(
         listed
             .iter()
@@ -62,33 +58,26 @@ fn every_unsent_comment_goes_to_the_session_as_one_message_and_is_marked_sent() 
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn sent_comments_are_not_sent_again_and_an_empty_context_has_nothing_to_send() {
     let fixture = fixture();
     fixture.add(comment_on(fixture.session, 1, "x", "Once."));
     fixture
         .handlers
         .send_review
-        .handle(fixture.previewed(WORKTREE, None, None))
+        .handle(fixture.previewed(WORKTREE.as_str(), None, None))
         .expect("sent");
 
-    let again = fixture
-        .handlers
-        .send_review
-        .handle(fixture.previewed(WORKTREE, None, None));
+    let again =
+        fixture
+            .handlers
+            .send_review
+            .handle(fixture.previewed(WORKTREE.as_str(), None, None));
 
     assert_eq!(again, Err(ReviewError::NothingToSend));
     assert_eq!(fixture.sessions.sent().len(), 1);
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_working_agent_queues_it_and_the_view_says_so() {
     let fixture = fixture();
     fixture.add(comment_on(fixture.session, 1, "x", "Later."));
@@ -97,43 +86,36 @@ fn a_working_agent_queues_it_and_the_view_says_so() {
     let sent = fixture
         .handlers
         .send_review
-        .handle(fixture.previewed(WORKTREE, None, None))
+        .handle(fixture.previewed(WORKTREE.as_str(), None, None))
         .expect("sent");
 
     assert_eq!(sent.delivery, InputDeliveryView::Queued);
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_session_that_cannot_take_it_refuses_it_and_the_comments_stay_drafts() {
     let fixture = fixture();
     fixture.add(comment_on(fixture.session, 1, "x", "Hold on."));
     *fixture.sessions.refusal.lock().expect("lock") =
         Some(ReviewError::SessionUnavailable("its CLI exited".to_owned()));
 
-    let refused = fixture
-        .handlers
-        .send_review
-        .handle(fixture.previewed(WORKTREE, None, None));
+    let refused =
+        fixture
+            .handlers
+            .send_review
+            .handle(fixture.previewed(WORKTREE.as_str(), None, None));
 
     assert_eq!(
         refused,
         Err(ReviewError::SessionUnavailable("its CLI exited".to_owned()))
     );
     assert_eq!(
-        fixture.list(WORKTREE)[0].state,
+        fixture.list(WORKTREE.as_str())[0].state,
         ReviewCommentStateView::Draft
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_subagents_review_goes_to_its_parent_session_naming_it_and_its_worktree() {
     let fixture = fixture();
     fixture.subagents.known.lock().expect("lock").insert(
@@ -142,7 +124,7 @@ fn a_subagents_review_goes_to_its_parent_session_naming_it_and_its_worktree() {
     );
     let mut command = comment_on(fixture.session, 1, "x", "Why?");
     command.subagent_id = Some("a4a24bec287c0acb5".to_owned());
-    command.worktree_path = SUBAGENT_WORKTREE.to_owned();
+    command.worktree_path = SUBAGENT_WORKTREE.to_string();
     fixture.add(command);
     fixture.add(comment_on(
         fixture.session,
@@ -154,7 +136,7 @@ fn a_subagents_review_goes_to_its_parent_session_naming_it_and_its_worktree() {
     let sent = fixture
         .handlers
         .send_review
-        .handle(fixture.previewed(SUBAGENT_WORKTREE, Some("a4a24bec287c0acb5"), None))
+        .handle(fixture.previewed(SUBAGENT_WORKTREE.as_str(), Some("a4a24bec287c0acb5"), None))
         .expect("sent");
 
     let (to, message) = fixture.sessions.sent().remove(0);
@@ -181,16 +163,12 @@ fn a_subagents_review_goes_to_its_parent_session_naming_it_and_its_worktree() {
         }
     );
     assert_eq!(
-        fixture.list(WORKTREE)[0].state,
+        fixture.list(WORKTREE.as_str())[0].state,
         ReviewCommentStateView::Draft
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_preview_is_the_message_send_would_send_without_sending_it() {
     let fixture = fixture();
     fixture.add(comment_on(fixture.session, 1, "x", "Hmm."));
@@ -200,7 +178,7 @@ fn the_preview_is_the_message_send_would_send_without_sending_it() {
         .preview_review
         .handle(PreviewReviewQuery {
             session_id: fixture.session.to_string(),
-            worktree_path: WORKTREE.to_owned(),
+            worktree_path: WORKTREE.to_string(),
             subagent_id: None,
             note: Some("Note.".to_owned()),
         })
@@ -208,7 +186,7 @@ fn the_preview_is_the_message_send_would_send_without_sending_it() {
     let sent = fixture
         .handlers
         .send_review
-        .handle(fixture.previewed(WORKTREE, None, Some("Note.")))
+        .handle(fixture.previewed(WORKTREE.as_str(), None, Some("Note.")))
         .expect("sent");
 
     assert_eq!(preview.message, sent.message);
@@ -217,14 +195,10 @@ fn the_preview_is_the_message_send_would_send_without_sending_it() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_review_that_changed_since_its_preview_is_refused_and_nothing_is_sent() {
     let mut fixture = fixture();
     fixture.add(comment_on(fixture.session, 1, "x", "Seen."));
-    let outdated = fixture.previewed(WORKTREE, None, Some("Note."));
+    let outdated = fixture.previewed(WORKTREE.as_str(), None, Some("Note."));
     fixture.add(comment_on(fixture.session, 2, "y", "Not seen."));
     fixture.drain();
 
@@ -234,7 +208,7 @@ fn a_review_that_changed_since_its_preview_is_refused_and_nothing_is_sent() {
     assert!(fixture.sessions.sent().is_empty());
     assert!(
         fixture
-            .list(WORKTREE)
+            .list(WORKTREE.as_str())
             .iter()
             .all(|comment| comment.state == ReviewCommentStateView::Draft)
     );
@@ -242,14 +216,10 @@ fn a_review_that_changed_since_its_preview_is_refused_and_nothing_is_sent() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_note_other_than_the_previewed_one_is_refused() {
     let fixture = fixture();
     fixture.add(comment_on(fixture.session, 1, "x", "Hmm."));
-    let mut command = fixture.previewed(WORKTREE, None, Some("Note."));
+    let mut command = fixture.previewed(WORKTREE.as_str(), None, Some("Note."));
     command.note = Some("Another note.".to_owned());
 
     let refused = fixture.handlers.send_review.handle(command);
@@ -258,10 +228,6 @@ fn a_note_other_than_the_previewed_one_is_refused() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_preview_reports_what_the_quoted_text_holds() {
     let fixture = fixture();
     let mut comment = comment_on(fixture.session, 1, "harmless\u{202e}", "Hmm.");
@@ -273,7 +239,7 @@ fn the_preview_reports_what_the_quoted_text_holds() {
         .preview_review
         .handle(PreviewReviewQuery {
             session_id: fixture.session.to_string(),
-            worktree_path: WORKTREE.to_owned(),
+            worktree_path: WORKTREE.to_string(),
             subagent_id: None,
             note: None,
         })

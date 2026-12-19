@@ -111,6 +111,10 @@ interprocess = { version = "2.4", default-features = false }
 widestring = "1.0"
 # `tack-hook`: the random id of a permission request, from the system (no `/dev/urandom` on Windows).
 getrandom = "0.4"
+# Paths with every link followed, without Windows' `\\?\` prefix when a plain path names the same file
+# (`std::fs::canonicalize` returns that verbatim form, which git, Explorer and the user's own paths do
+# not compare with), and the same prefix taken off a path the app is given. The version Tauri links.
+dunce = "1"
 # Workflows module: profile TOML, branch → ticket regex, artifact globs.
 toml = "1"
 regex = "1"

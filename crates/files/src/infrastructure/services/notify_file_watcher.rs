@@ -137,7 +137,7 @@ impl NotifyFileWatcher {
         // (its events go there).
         let following = Arc::new(OnceLock::new());
         let real =
-            std::fs::canonicalize(root.as_path()).unwrap_or_else(|_| root.as_path().to_path_buf());
+            dunce::canonicalize(root.as_path()).unwrap_or_else(|_| root.as_path().to_path_buf());
         let follower = RootFollower {
             root: root.clone(),
             alias: PathAlias::new(root.as_path(), real),

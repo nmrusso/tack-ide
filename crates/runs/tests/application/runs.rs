@@ -9,15 +9,17 @@ use runs::{
 
 use test_support::{TIMEOUT, eventually};
 
-use crate::fakes::{Fixture, WORKTREE, fixture, fixture_with_port_wait, t};
+use crate::fakes::{Fixture, fixture, fixture_with_port_wait, t, worktree};
 
-const OTHER_WORKTREE: &str = "/work/app/.claude/worktrees/m17";
+fn other_worktree() -> String {
+    test_support::abs("/work/app/.claude/worktrees/m17")
+}
 
 fn with_dev_script(fixture: &Fixture) {
-    for worktree in [WORKTREE, OTHER_WORKTREE] {
+    for worktree in [worktree(), other_worktree()] {
         fixture
             .sources
-            .put_in(worktree, "package.json", r#"{"scripts": {"dev": "vite"}}"#);
+            .put_in(&worktree, "package.json", r#"{"scripts": {"dev": "vite"}}"#);
     }
 }
 
@@ -56,7 +58,7 @@ fn start_in(fixture: &Fixture, key: &str, worktree: &str) -> Result<RunView, Run
 }
 
 fn start(fixture: &Fixture, key: &str) -> RunView {
-    start_in(fixture, key, WORKTREE).expect("started")
+    start_in(fixture, key, &worktree()).expect("started")
 }
 
 fn runs(fixture: &Fixture) -> Vec<RunView> {
@@ -89,10 +91,6 @@ impl Collected {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_run_starts_its_command_in_a_terminal_of_the_session_in_the_worktree() {
     let mut fixture = fixture();
     with_dev_script(&fixture);
@@ -102,15 +100,23 @@ fn a_run_starts_its_command_in_a_terminal_of_the_session_in_the_worktree() {
     assert_eq!(run.status, RunStatusView::Running);
     assert_eq!(run.name, "dev");
     assert_eq!(run.configuration_key, "package:dev");
-    assert_eq!(run.worktree, WORKTREE);
+    assert_eq!(run.worktree, worktree());
     assert_eq!(run.session_id, fixture.session.to_string());
     assert_eq!(run.terminal_id.as_deref(), Some(t(1).as_str()));
     assert_eq!(run.port, None);
     assert_eq!(run.started_at, 1_000.0);
     let launch = &fixture.terminals.launches()[0];
-    assert_eq!(launch.program, "/bin/sh");
-    assert_eq!(launch.args, ["-c", "npm run dev"]);
-    assert_eq!(launch.cwd.display().to_string(), WORKTREE);
+    if cfg!(windows) {
+        assert_eq!(launch.program, "powershell.exe");
+        assert_eq!(
+            launch.args,
+            ["-NoLogo", "-NoProfile", "-Command", "npm run dev"]
+        );
+    } else {
+        assert_eq!(launch.program, "/bin/sh");
+        assert_eq!(launch.args, ["-c", "npm run dev"]);
+    }
+    assert_eq!(launch.cwd.display().to_string(), worktree());
     assert_eq!(launch.session_id, fixture.session);
     assert_eq!((launch.cols, launch.rows), (120, 30));
     let published = fixture
@@ -123,30 +129,22 @@ fn a_run_starts_its_command_in_a_terminal_of_the_session_in_the_worktree() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn one_run_per_configuration_and_worktree_several_at_once() {
     let fixture = fixture();
     with_dev_script(&fixture);
     start(&fixture, "package:dev");
 
-    let again = start_in(&fixture, "package:dev", WORKTREE);
-    let respelled = start_in(&fixture, "package:dev", &format!("{WORKTREE}/./"));
-    let elsewhere = start_in(&fixture, "package:dev", OTHER_WORKTREE);
+    let again = start_in(&fixture, "package:dev", &worktree());
+    let respelled = start_in(&fixture, "package:dev", &format!("{}/./", worktree()));
+    let elsewhere = start_in(&fixture, "package:dev", &other_worktree());
 
     assert!(matches!(again, Err(RunError::AlreadyRunning { .. })));
     assert!(matches!(respelled, Err(RunError::AlreadyRunning { .. })));
-    assert_eq!(elsewhere.expect("started").worktree, OTHER_WORKTREE);
+    assert_eq!(elsewhere.expect("started").worktree, other_worktree());
     assert_eq!(runs(&fixture).len(), 2);
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_subagent_s_run_names_it() {
     let fixture = fixture();
     with_dev_script(&fixture);
@@ -157,7 +155,7 @@ fn a_subagent_s_run_names_it() {
         .handle(StartRunCommand {
             project_id: fixture.project.to_string(),
             configuration_key: "package:dev".to_owned(),
-            worktree: OTHER_WORKTREE.to_owned(),
+            worktree: other_worktree(),
             session_id: fixture.session.to_string(),
             subagent_id: Some("a1b2c3".to_owned()),
             cols: 80,
@@ -170,14 +168,10 @@ fn a_subagent_s_run_names_it() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn an_unknown_configuration_or_a_relative_worktree_is_refused() {
     let fixture = fixture();
     assert!(matches!(
-        start_in(&fixture, "package:dev", WORKTREE),
+        start_in(&fixture, "package:dev", &worktree()),
         Err(RunError::ConfigurationNotFound(_))
     ));
     with_dev_script(&fixture);
@@ -188,17 +182,13 @@ fn an_unknown_configuration_or_a_relative_worktree_is_refused() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_default_port_when_free_else_the_next_free_one_never_another_run_s() {
     let fixture = fixture();
     let key = with_port_configuration(&fixture);
 
     let first = start(&fixture, &key);
     fixture.probe.take(5174);
-    let second = start_in(&fixture, &key, OTHER_WORKTREE).expect("started");
+    let second = start_in(&fixture, &key, &other_worktree()).expect("started");
 
     assert_eq!(first.port, Some(5173));
     assert_eq!(
@@ -212,10 +202,6 @@ fn the_default_port_when_free_else_the_next_free_one_never_another_run_s() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_url_its_output_announces_is_recorded() {
     let mut fixture = fixture();
     with_dev_script(&fixture);
@@ -243,10 +229,6 @@ fn the_url_its_output_announces_is_recorded() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_stopped_run_ends_stopped_and_one_that_exits_ends_exited() {
     let fixture = fixture();
     with_dev_script(&fixture);
@@ -284,10 +266,6 @@ fn a_stopped_run_ends_stopped_and_one_that_exits_ends_exited() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_restart_keeps_the_run_and_its_port_and_ignores_the_old_terminal() {
     // A wait no restart reaches: the port is free on the restart's second look.
     let fixture = fixture_with_port_wait(TIMEOUT);
@@ -326,10 +304,6 @@ fn a_restart_keeps_the_run_and_its_port_and_ignores_the_old_terminal() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_restart_waiting_for_its_port_takes_it_once_the_old_process_exits() {
     let fixture = fixture_with_port_wait(Duration::from_secs(5));
     let key = with_port_configuration(&fixture);
@@ -365,10 +339,6 @@ fn a_restart_waiting_for_its_port_takes_it_once_the_old_process_exits() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_restart_whose_port_stays_taken_gets_another() {
     let fixture = fixture();
     let key = with_port_configuration(&fixture);
@@ -394,10 +364,6 @@ fn a_restart_whose_port_stays_taken_gets_another() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn starting_an_ended_run_again_reuses_it() {
     let fixture = fixture();
     with_dev_script(&fixture);
@@ -412,10 +378,6 @@ fn starting_an_ended_run_again_reuses_it() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_process_that_cannot_start_leaves_the_run_failed() {
     let fixture = fixture();
     with_dev_script(&fixture);
@@ -429,10 +391,6 @@ fn a_process_that_cannot_start_leaves_the_run_failed() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn attached_output_gets_the_recent_output_then_the_live_one() {
     let fixture = fixture();
     with_dev_script(&fixture);
@@ -486,10 +444,6 @@ fn attached_output_gets_the_recent_output_then_the_live_one() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn only_an_ended_run_is_forgotten() {
     let mut fixture = fixture();
     with_dev_script(&fixture);
@@ -518,15 +472,11 @@ fn only_an_ended_run_is_forgotten() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn stop_all_stops_every_live_run_or_a_project_s() {
     let fixture = fixture();
     with_dev_script(&fixture);
     start(&fixture, "package:dev");
-    start_in(&fixture, "package:dev", OTHER_WORKTREE).expect("started");
+    start_in(&fixture, "package:dev", &other_worktree()).expect("started");
     exit(&fixture, &t(2), 0);
 
     let other_project = fixture.handlers.stop_all_runs.handle(StopAllRunsCommand {
@@ -544,15 +494,11 @@ fn stop_all_stops_every_live_run_or_a_project_s() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn stop_stop_all_and_restart_kill_the_terminal_and_go_on_when_the_kill_fails() {
     let fixture = fixture();
     with_dev_script(&fixture);
     let first = start(&fixture, "package:dev");
-    let second = start_in(&fixture, "package:dev", OTHER_WORKTREE).expect("started");
+    let second = start_in(&fixture, "package:dev", &other_worktree()).expect("started");
     *fixture.terminals.fail_kill.lock().expect("fail kill") = true;
 
     let stopping = fixture

@@ -1,19 +1,15 @@
 use files::{DuplicateEntryCommand, FilesError};
 
-use crate::fakes::{ROOT, at, fixture};
+use crate::fakes::{at, fixture, root};
 
 fn duplicate(path: &str) -> DuplicateEntryCommand {
     DuplicateEntryCommand {
-        root: ROOT.to_owned(),
+        root: root(),
         path: path.to_owned(),
     }
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn copies_a_file_next_to_itself_with_a_copy_name() {
     let fixture = fixture();
     fixture.fs.file(&at("a.txt"), "a");
@@ -39,10 +35,6 @@ fn copies_a_file_next_to_itself_with_a_copy_name() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn copies_a_folder_with_its_content() {
     let fixture = fixture();
     fixture.fs.dir(&at("lib.d"));
@@ -62,10 +54,6 @@ fn copies_a_folder_with_its_content() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_root_cannot_be_duplicated() {
     let fixture = fixture();
 

@@ -35,7 +35,7 @@ impl ScratchDir {
     }
 
     fn from(dir: TempDir) -> Self {
-        let path = dir.path().canonicalize().expect("canonical scratch dir");
+        let path = dunce::canonicalize(dir.path()).expect("canonical scratch dir");
         Self { _dir: dir, path }
     }
 }

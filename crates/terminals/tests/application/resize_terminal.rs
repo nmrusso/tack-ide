@@ -11,10 +11,6 @@ fn resize(terminal_id: &str, cols: u16, rows: u16) -> ResizeTerminalCommand {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn gives_the_pty_the_new_cols_and_rows() {
     let fixture = fixture();
     let id = spawned(&fixture);
@@ -36,10 +32,6 @@ fn gives_the_pty_the_new_cols_and_rows() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn rejects_an_invalid_size() {
     let fixture = fixture();
     let id = spawned(&fixture);
@@ -54,10 +46,6 @@ fn rejects_an_invalid_size() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn an_exited_terminal_is_not_running() {
     let fixture = fixture();
     let id = spawned(&fixture);

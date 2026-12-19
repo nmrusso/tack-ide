@@ -54,7 +54,7 @@ impl ListSessionFoldersHandler {
         let in_root = self
             .projects
             .open_project_root(session.project_id())
-            .is_some_and(|root| folder.starts_with(root));
+            .is_some_and(|root| shared::is_within(folder, &root));
         in_root
             || self
                 .worktrees

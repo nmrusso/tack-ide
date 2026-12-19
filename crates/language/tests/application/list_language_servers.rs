@@ -1,12 +1,9 @@
 use language::ListLanguageServersQuery;
+use test_support::abs;
 
 use crate::fakes::{MAIN_RS, OTHER_ROOT, ROOT, fixture};
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn lists_the_live_servers_oldest_first_with_their_documents() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -36,17 +33,17 @@ fn lists_the_live_servers_oldest_first_with_their_documents() {
         vec![
             (
                 rust.to_string(),
-                ROOT.to_owned(),
+                abs(ROOT),
                 "rust-analyzer".to_owned(),
                 vec!["rust".to_owned()],
-                vec![MAIN_RS.to_owned()],
+                vec![abs(MAIN_RS)],
             ),
             (
                 json.to_string(),
-                OTHER_ROOT.to_owned(),
+                abs(OTHER_ROOT),
                 "vscode-json-language-server".to_owned(),
                 vec!["json".to_owned(), "jsonc".to_owned()],
-                vec!["/work/other/tsconfig.json".to_owned()],
+                vec![abs("/work/other/tsconfig.json")],
             ),
         ]
     );

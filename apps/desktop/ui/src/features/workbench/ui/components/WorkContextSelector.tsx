@@ -13,7 +13,7 @@ import { sessionLabel, useSessionsStore } from "@/features/sessions";
 import { cn } from "@/shared/lib/utils";
 import { StatusDot } from "@/shared/ui/atoms/status-dot";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/atoms/select";
-import { baseName } from "@/shared/lib/paths";
+import { baseName, pathKey } from "@/shared/lib/paths";
 import { useActiveWorktrees } from "../stores/activeContext";
 import { useLocationOrigin } from "../hooks/locationOrigin";
 
@@ -23,7 +23,7 @@ const AUTO = "auto";
 function distinct(worktrees: readonly ProjectWorktree[]): ProjectWorktree[] {
   const seen = new Set<string>();
   return worktrees.filter((worktree) => {
-    const key = worktree.path.replace(/\/$/, "");
+    const key = pathKey(worktree.path);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

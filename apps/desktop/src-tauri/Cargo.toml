@@ -16,6 +16,8 @@ name = "tack_ide_lib"
 tauri-build = { workspace = true, features = [] }
 
 [dependencies]
+# Canonical paths without `\\?\` on Windows.
+dunce.workspace = true
 shared.workspace = true
 storage.workspace = true
 # The login-shell probe runs as a `BoundedCommand` (its whole group killed past its timeout).

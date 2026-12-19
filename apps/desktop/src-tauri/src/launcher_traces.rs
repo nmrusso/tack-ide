@@ -12,6 +12,8 @@
 
 use std::path::{Path, PathBuf};
 
+use shared::is_same_variable;
+
 /// Set by every package manager for the scripts it runs.
 const PACKAGE_SCRIPT_MARK: &str = "npm_lifecycle_event";
 /// Set by `cargo run`.
@@ -45,7 +47,11 @@ pub fn without_launcher_traces(
     variables: Vec<(String, String)>,
     app_dir: Option<&Path>,
 ) -> Vec<(String, String)> {
-    let has = |mark: &str| variables.iter().any(|(name, _)| name == mark);
+    let has = |mark: &str| {
+        variables
+            .iter()
+            .any(|(name, _)| is_same_variable(name, mark))
+    };
     let package_script = has(PACKAGE_SCRIPT_MARK);
     let cargo_run = has(CARGO_RUN_MARK);
     variables
@@ -55,14 +61,21 @@ pub fn without_launcher_traces(
                 || cargo_run && is_one_of(name, &CARGO_RUN_NAMES, &CARGO_RUN_PREFIXES))
         })
         .filter_map(|(name, value)| {
-            let value = match name.as_str() {
-                "PATH" if package_script => without_folders(&value, is_package_script_bin)?,
-                "NODE_PATH" if package_script => without_folders(&value, is_pnpm_store)?,
-                "LD_LIBRARY_PATH" if cargo_run => {
-                    without_folders(&value, |folder| is_build_folder(folder, app_dir))?
-                }
-                "GST_PLUGIN_PATH" if cargo_run => without_folders(&value, is_tauri_cache)?,
-                _ => value,
+            let is = |variable: &str| is_same_variable(&name, variable);
+            let value = if is("PATH") && (package_script || cfg!(windows) && cargo_run) {
+                // On Windows `cargo run` puts its build folders on `PATH` (no `LD_LIBRARY_PATH`).
+                without_folders(&value, |folder| {
+                    package_script && is_package_script_bin(folder)
+                        || cfg!(windows) && cargo_run && is_build_folder(folder, app_dir)
+                })?
+            } else if package_script && is("NODE_PATH") {
+                without_folders(&value, is_pnpm_store)?
+            } else if cargo_run && is("LD_LIBRARY_PATH") {
+                without_folders(&value, |folder| is_build_folder(folder, app_dir))?
+            } else if cargo_run && is("GST_PLUGIN_PATH") {
+                without_folders(&value, is_tauri_cache)?
+            } else {
+                value
             };
             Some((name, value))
         })

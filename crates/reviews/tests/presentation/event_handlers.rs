@@ -10,15 +10,11 @@ use reviews::wiring::{ReviewCommentStore, ReviewHandlers, ReviewPorts};
 use reviews::{ReviewCommentStateView, ReviewCommentsChanged, ReviewError, WorktreeFiles};
 use sessions::SessionId;
 use shared::{BroadcastEventBus, EventBus, FixedClock, Timestamp};
-use test_support::{TIMEOUT, eventually};
+use test_support::{TIMEOUT, abs_path, eventually};
 
 use crate::fakes::{FakeSessions, FakeSubagents, WORKTREE, comment_on, fixture};
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn updated_changes_of_a_worktree_re_anchor_its_drafts() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -32,16 +28,18 @@ fn updated_changes_of_a_worktree_re_anchor_its_drafts() {
         .start_event_handlers(&updates)
         .expect("started on the test's runtime");
     fixture.add(comment_on(fixture.session, 1, "a", "x"));
-    fixture.files.put(WORKTREE, "src/lib.rs", Some("b\n"));
+    fixture
+        .files
+        .put(WORKTREE.as_str(), "src/lib.rs", Some("b\n"));
 
     updates.publish(ChangesUpdated {
-        root: PathBuf::from(WORKTREE),
-        repository: PathBuf::from("/work/app/.git"),
+        root: PathBuf::from(WORKTREE.as_str()),
+        repository: abs_path("/work/app/.git"),
         reasons: vec![RefreshReason::WorkingTree],
     });
 
     assert!(eventually(TIMEOUT, || {
-        fixture.list(WORKTREE)[0].state == ReviewCommentStateView::Outdated
+        fixture.list(WORKTREE.as_str())[0].state == ReviewCommentStateView::Outdated
     }));
 }
 
@@ -69,10 +67,6 @@ impl WorktreeFiles for HeldFiles {
 }
 
 #[tokio::test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 async fn re_anchoring_runs_off_the_async_workers() {
     let (answer, answered) = mpsc::channel();
     let files = Arc::new(HeldFiles {
@@ -105,8 +99,8 @@ async fn re_anchoring_runs_off_the_async_workers() {
     let worker = std::thread::current().id();
 
     updates.publish(ChangesUpdated {
-        root: PathBuf::from(WORKTREE),
-        repository: PathBuf::from("/work/app/.git"),
+        root: PathBuf::from(WORKTREE.as_str()),
+        repository: abs_path("/work/app/.git"),
         reasons: vec![RefreshReason::WorkingTree],
     });
     // The re-anchoring blocks reading until this test (on the only async worker) answers: run

@@ -12,9 +12,9 @@ pub fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/infrastructure/fixtures")
 }
 
-/// The fake `gh`.
+/// The fake `gh` (`test_support`'s fake program in its `gh` role).
 pub fn fake_gh() -> PathBuf {
-    fixtures().join("bin/gh")
+    test_support::fake_program_playing("gh")
 }
 
 /// A worktree folder the fake `gh` runs in and reads its answers from; removed on drop.
@@ -87,5 +87,9 @@ pub fn host_without_path(program: PathBuf, timeout: Duration) -> Arc<dyn CodeHos
 
 /// The production adapter over the fake `gh`.
 pub fn host() -> Arc<dyn CodeHost> {
-    host_at(fake_gh(), "/usr/bin:/bin", Duration::from_secs(10))
+    host_at(
+        fake_gh(),
+        &test_support::system_search_path(),
+        Duration::from_secs(10),
+    )
 }

@@ -16,7 +16,7 @@ use terminals::{TerminalExited, TerminalId};
 
 use crate::fakes::{
     APP_PORT, FakeHost, FakePreviewFiles, FakeProbe, FakePrompt, FakeSources, FakeSubagents,
-    FakeTerminals, WORKTREE,
+    FakeTerminals, worktree,
 };
 use test_support::{TIMEOUT, eventually};
 
@@ -107,7 +107,7 @@ fn start_a_run(handlers: &RunHandlers) -> String {
         .handle(StartRunCommand {
             project_id: project,
             configuration_key: key,
-            worktree: WORKTREE.to_owned(),
+            worktree: worktree(),
             session_id: SessionId::new().to_string(),
             subagent_id: None,
             cols: 80,
@@ -119,10 +119,6 @@ fn start_a_run(handlers: &RunHandlers) -> String {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_slow_exit_handler_runs_off_the_async_worker_and_does_not_delay_another_subscriber() {
     // One async worker: the test's own task. A handler run on it would block the test.
     let runtime = tokio::runtime::Builder::new_current_thread()

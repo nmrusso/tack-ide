@@ -113,24 +113,26 @@ fn a_file_that_is_missing_or_is_no_cache_means_no_models() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Windows file semantics (sharing, locks, special files)"
-)]
-fn a_huge_file_a_folder_or_a_fifo_is_not_read() {
+fn a_huge_file_or_a_folder_is_not_read() {
     let huge = CodexHome::with(cache(&[entry("first", "First", "list", 1)]));
+    // Opened to write, not only to append: Windows grows a file only with write access.
     let file = fs::OpenOptions::new()
-        .append(true)
+        .write(true)
         .open(huge.cache())
         .expect("open");
     // Sparse: past the limit without writing it.
     file.set_len(5 * 1024 * 1024).expect("grown");
+    drop(file);
     assert!(huge.codex().is_empty());
 
     let folder = CodexHome::new();
     fs::create_dir(folder.cache()).expect("folder");
     assert!(folder.codex().is_empty());
+}
 
+#[test]
+#[cfg_attr(not(unix), ignore = "Unix only: a FIFO (`mkfifo`)")]
+fn a_fifo_is_not_read() {
     // Without a writer, opening it to read would wait forever.
     let fifo = CodexHome::new();
     let made = Command::new("mkfifo").arg(fifo.cache()).status();

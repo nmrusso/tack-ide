@@ -1,3 +1,5 @@
+use test_support::{abs, abs_path};
+
 use super::*;
 use crate::domain::model::activity_hook::{ActivityHook, HookRun};
 use crate::domain::types::claude_hook::ClaudeHook;
@@ -7,8 +9,8 @@ const SESSION_ID: &str = "01890a5d-ac96-774b-bcce-b302099a8057";
 fn claude(session_id: Option<&str>, name: Option<&str>) -> Result<PlannedLaunch, ProviderError> {
     new_session(
         ProviderKind::Claude,
-        PathBuf::from("/usr/bin/claude"),
-        PathBuf::from("/home/someone/project"),
+        abs_path("/usr/bin/claude"),
+        abs_path("/home/someone/project"),
         session_id,
         name,
         None,
@@ -18,8 +20,8 @@ fn claude(session_id: Option<&str>, name: Option<&str>) -> Result<PlannedLaunch,
 /// A hook Claude runs through a shell, whatever the platform.
 fn hook() -> ActivityHook {
     ActivityHook::new(
-        PathBuf::from("/opt/tack ide/tack-hook"),
-        PathBuf::from("/run/user/1000/tack-ide/hooks.sock"),
+        abs_path("/opt/tack ide/tack-hook"),
+        abs_path("/run/user/1000/tack-ide/hooks.sock"),
     )
     .expect("valid hook")
     .run_as(HookRun::Shell)
@@ -33,8 +35,8 @@ fn absolute(unix: &str, windows: &str) -> PathBuf {
 fn claude_with_hooks(name: Option<&str>) -> PlannedLaunch {
     new_session(
         ProviderKind::Claude,
-        PathBuf::from("/usr/bin/claude"),
-        PathBuf::from("/home/someone/project"),
+        abs_path("/usr/bin/claude"),
+        abs_path("/home/someone/project"),
         Some(SESSION_ID),
         name,
         Some(&hook()),
@@ -45,8 +47,8 @@ fn claude_with_hooks(name: Option<&str>) -> PlannedLaunch {
 fn codex(session_id: Option<&str>, name: Option<&str>) -> Result<PlannedLaunch, ProviderError> {
     new_session(
         ProviderKind::Codex,
-        PathBuf::from("/usr/bin/codex"),
-        PathBuf::from("/home/someone/project"),
+        abs_path("/usr/bin/codex"),
+        abs_path("/home/someone/project"),
         session_id,
         name,
         None,
@@ -54,17 +56,13 @@ fn codex(session_id: Option<&str>, name: Option<&str>) -> Result<PlannedLaunch, 
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn claude_runs_with_the_apps_session_id_and_the_name() {
     let launch = claude(Some(SESSION_ID), Some("Fix login")).expect("planned");
 
     assert_eq!(
         launch,
         PlannedLaunch {
-            program: PathBuf::from("/usr/bin/claude"),
+            program: abs_path("/usr/bin/claude"),
             args: vec![
                 "--session-id".to_owned(),
                 SESSION_ID.to_owned(),
@@ -72,16 +70,12 @@ fn claude_runs_with_the_apps_session_id_and_the_name() {
                 "Fix login".to_owned(),
             ],
             env: Vec::new(),
-            cwd: PathBuf::from("/home/someone/project"),
+            cwd: abs_path("/home/someone/project"),
         }
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn claude_without_a_name_gets_only_the_session_id() {
     let launch = claude(Some(SESSION_ID), None).expect("planned");
 
@@ -89,10 +83,6 @@ fn claude_without_a_name_gets_only_the_session_id() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_blank_name_is_left_out_and_a_name_is_trimmed() {
     let blank = claude(Some(SESSION_ID), Some("   ")).expect("planned");
     assert_eq!(blank.args, ["--session-id", SESSION_ID]);
@@ -105,10 +95,6 @@ fn a_blank_name_is_left_out_and_a_name_is_trimmed() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_session_id_is_written_in_canonical_form() {
     let launch = claude(Some("01890A5D-AC96-774B-BCCE-B302099A8057"), None).expect("planned");
 
@@ -116,10 +102,6 @@ fn the_session_id_is_written_in_canonical_form() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn claude_needs_a_session_id() {
     assert_eq!(
         claude(None, Some("x")),
@@ -128,10 +110,6 @@ fn claude_needs_a_session_id() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn claude_rejects_a_session_id_that_is_not_a_uuid() {
     assert_eq!(
         claude(Some("not-a-uuid"), None),
@@ -140,24 +118,16 @@ fn claude_rejects_a_session_id_that_is_not_a_uuid() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn codex_runs_plain_and_ignores_the_name() {
     let launch = codex(None, Some("Fix login")).expect("planned");
 
-    assert_eq!(launch.program, PathBuf::from("/usr/bin/codex"));
+    assert_eq!(launch.program, abs_path("/usr/bin/codex"));
     assert!(launch.args.is_empty());
     assert!(launch.env.is_empty());
-    assert_eq!(launch.cwd, PathBuf::from("/home/someone/project"));
+    assert_eq!(launch.cwd, abs_path("/home/someone/project"));
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn codex_does_not_take_a_session_id() {
     assert_eq!(
         codex(Some(SESSION_ID), None),
@@ -169,7 +139,7 @@ fn codex_does_not_take_a_session_id() {
 fn rejects_a_relative_working_directory() {
     let result = new_session(
         ProviderKind::Codex,
-        PathBuf::from("/usr/bin/codex"),
+        abs_path("/usr/bin/codex"),
         PathBuf::from("project"),
         None,
         None,
@@ -191,8 +161,8 @@ fn resume(
 ) -> Result<PlannedLaunch, ProviderError> {
     resume_session(
         kind,
-        PathBuf::from(format!("/usr/bin/{}", kind.binary_name())),
-        PathBuf::from("/home/someone/project"),
+        abs_path(&format!("/usr/bin/{}", kind.binary_name())),
+        abs_path("/home/someone/project"),
         session_id,
         name,
         None,
@@ -200,17 +170,13 @@ fn resume(
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn claude_resumes_its_session_by_id_with_the_name() {
     let launch = resume(ProviderKind::Claude, SESSION_ID, Some(" Fix login ")).expect("planned");
 
     assert_eq!(
         launch,
         PlannedLaunch {
-            program: PathBuf::from("/usr/bin/claude"),
+            program: abs_path("/usr/bin/claude"),
             args: vec![
                 "--resume".to_owned(),
                 SESSION_ID.to_owned(),
@@ -218,16 +184,12 @@ fn claude_resumes_its_session_by_id_with_the_name() {
                 "Fix login".to_owned(),
             ],
             env: Vec::new(),
-            cwd: PathBuf::from("/home/someone/project"),
+            cwd: abs_path("/home/someone/project"),
         }
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn claude_resumes_without_a_name_and_rejects_an_id_that_is_not_a_uuid() {
     let launch = resume(ProviderKind::Claude, SESSION_ID, Some("  ")).expect("planned");
     assert_eq!(launch.args, ["--resume", SESSION_ID]);
@@ -239,10 +201,6 @@ fn claude_resumes_without_a_name_and_rejects_an_id_that_is_not_a_uuid() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn codex_resumes_with_its_subcommand_and_ignores_the_name() {
     let launch = resume(
         ProviderKind::Codex,
@@ -251,7 +209,7 @@ fn codex_resumes_with_its_subcommand_and_ignores_the_name() {
     )
     .expect("planned");
 
-    assert_eq!(launch.program, PathBuf::from("/usr/bin/codex"));
+    assert_eq!(launch.program, abs_path("/usr/bin/codex"));
     assert_eq!(
         launch.args,
         ["resume", "0199a213-81c0-7800-8aa1-bbab2a035a53"]
@@ -259,10 +217,6 @@ fn codex_resumes_with_its_subcommand_and_ignores_the_name() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn codex_needs_an_id_to_resume() {
     assert_eq!(
         resume(ProviderKind::Codex, "  ", None),
@@ -271,17 +225,13 @@ fn codex_needs_an_id_to_resume() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn plan_picks_new_or_resume_and_resume_needs_an_id() {
     let plan = |mode, session_id| {
         plan(
             mode,
             ProviderKind::Claude,
-            PathBuf::from("/usr/bin/claude"),
-            PathBuf::from("/home/someone/project"),
+            abs_path("/usr/bin/claude"),
+            abs_path("/home/someone/project"),
             session_id,
             None,
             None,
@@ -308,7 +258,7 @@ fn plan_picks_new_or_resume_and_resume_needs_an_id() {
 fn resuming_rejects_a_relative_working_directory() {
     let result = resume_session(
         ProviderKind::Codex,
-        PathBuf::from("/usr/bin/codex"),
+        abs_path("/usr/bin/codex"),
         PathBuf::from("project"),
         "id",
         None,
@@ -324,10 +274,6 @@ fn resuming_rejects_a_relative_working_directory() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn claude_with_hooks_gets_the_hook_settings_after_its_other_arguments() {
     let launch = claude_with_hooks(Some("Fix login"));
 
@@ -345,10 +291,6 @@ fn claude_with_hooks_gets_the_hook_settings_after_its_other_arguments() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_hook_settings_run_the_hook_program_on_every_subscribed_event() {
     let launch = claude_with_hooks(None);
     let settings: Value =
@@ -369,7 +311,7 @@ fn the_hook_settings_run_the_hook_program_on_every_subscribed_event() {
             &serde_json::json!([{
                 "hooks": [{
                     "type": "command",
-                    "command": "'/opt/tack ide/tack-hook' claude",
+                    "command": format!("'{}' claude", abs("/opt/tack ide/tack-hook")),
                     "timeout": HOOK_TIMEOUT_SECS,
                 }]
             }]),
@@ -380,10 +322,6 @@ fn the_hook_settings_run_the_hook_program_on_every_subscribed_event() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_permission_request_hook_matches_every_tool_and_may_wait_for_the_user() {
     let launch = claude_with_hooks(None);
     let settings: Value =
@@ -395,7 +333,7 @@ fn a_permission_request_hook_matches_every_tool_and_may_wait_for_the_user() {
             "matcher": "*",
             "hooks": [{
                 "type": "command",
-                "command": "'/opt/tack ide/tack-hook' claude",
+                "command": format!("'{}' claude", abs("/opt/tack ide/tack-hook")),
                 "timeout": DECISION_HOOK_TIMEOUT_SECS,
             }]
         }])
@@ -450,10 +388,6 @@ fn without_a_shell_the_hook_settings_give_the_program_and_its_provider_apart() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn claude_with_hooks_gets_the_hook_socket_in_its_environment() {
     let launch = claude_with_hooks(None);
 
@@ -461,21 +395,32 @@ fn claude_with_hooks_gets_the_hook_socket_in_its_environment() {
         launch.env,
         [(
             "TACK_HOOK_SOCKET".to_owned(),
-            "/run/user/1000/tack-ide/hooks.sock".to_owned()
+            abs("/run/user/1000/tack-ide/hooks.sock")
         )]
     );
 }
 
+/// Codex's `notify` setting for the hook at `/opt/tack ide/tack-hook`, or at `windows` (the same
+/// path on drive `C:`, its backslashes escaped for TOML) on Windows.
+fn notify_of(windows: &str) -> String {
+    let program = if cfg!(windows) {
+        windows
+    } else {
+        "/opt/tack ide/tack-hook"
+    };
+    format!(r#"notify=["{program}", "codex"]"#)
+}
+
 fn codex_with_hooks(program: &str) -> PlannedLaunch {
     let hook = ActivityHook::new(
-        PathBuf::from(program),
-        PathBuf::from("/run/user/1000/tack-ide/hooks.sock"),
+        abs_path(program),
+        abs_path("/run/user/1000/tack-ide/hooks.sock"),
     )
     .expect("valid hook");
     new_session(
         ProviderKind::Codex,
-        PathBuf::from("/usr/bin/codex"),
-        PathBuf::from("/home/someone/project"),
+        abs_path("/usr/bin/codex"),
+        abs_path("/home/someone/project"),
         None,
         None,
         Some(&hook),
@@ -484,66 +429,58 @@ fn codex_with_hooks(program: &str) -> PlannedLaunch {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn codex_with_hooks_notifies_the_hook_program_with_its_provider() {
     let launch = codex_with_hooks("/opt/tack ide/tack-hook");
 
     assert_eq!(
         launch.args,
-        ["-c", r#"notify=["/opt/tack ide/tack-hook", "codex"]"#]
+        ["-c", &notify_of(r"C:\\opt\\tack ide\\tack-hook")]
     );
     assert_eq!(
         launch.env,
         [(
             "TACK_HOOK_SOCKET".to_owned(),
-            "/run/user/1000/tack-ide/hooks.sock".to_owned()
+            abs("/run/user/1000/tack-ide/hooks.sock")
         )]
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_notify_program_is_a_valid_toml_string_whatever_its_path() {
     let launch = codex_with_hooks(r#"/home/o"neil/a\b/tack-hook"#);
 
     assert_eq!(
         launch.args[1],
-        r#"notify=["/home/o\"neil/a\\b/tack-hook", "codex"]"#
+        if cfg!(windows) {
+            r#"notify=["C:\\home\\o\"neil\\a\\b\\tack-hook", "codex"]"#
+        } else {
+            r#"notify=["/home/o\"neil/a\\b/tack-hook", "codex"]"#
+        }
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn control_characters_in_the_notify_program_are_escaped() {
     let launch = codex_with_hooks("/opt/a\tb/tack-hook");
 
     assert_eq!(
         launch.args[1],
-        r#"notify=["/opt/a\u0009b/tack-hook", "codex"]"#
+        if cfg!(windows) {
+            r#"notify=["C:\\opt\\a\u0009b\\tack-hook", "codex"]"#
+        } else {
+            r#"notify=["/opt/a\u0009b/tack-hook", "codex"]"#
+        }
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_resumed_session_reports_its_activity_too() {
     let hook = hook();
     let resume = |kind, session_id| {
         resume_session(
             kind,
-            PathBuf::from(format!("/usr/bin/{}", ProviderKind::binary_name(kind))),
-            PathBuf::from("/home/someone/project"),
+            abs_path(&format!("/usr/bin/{}", ProviderKind::binary_name(kind))),
+            abs_path("/home/someone/project"),
             session_id,
             None,
             Some(&hook),
@@ -560,7 +497,7 @@ fn a_resumed_session_reports_its_activity_too() {
         codex.args,
         [
             "-c",
-            r#"notify=["/opt/tack ide/tack-hook", "codex"]"#,
+            &notify_of(r"C:\\opt\\tack ide\\tack-hook"),
             "resume",
             "0199a213-81c0-7800-8aa1-bbab2a035a53"
         ]

@@ -52,7 +52,7 @@ impl WorktreeWatcher for NotifyWorktreeWatcher {
         // The follower adds the registry to the watcher, which is built after the debouncer
         // (its events go there).
         let following = Arc::new(OnceLock::new());
-        let real = std::fs::canonicalize(repository).unwrap_or_else(|_| repository.to_path_buf());
+        let real = dunce::canonicalize(repository).unwrap_or_else(|_| repository.to_path_buf());
         let follower = Follower {
             project_id,
             repository: PathAlias::new(repository, real),

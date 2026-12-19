@@ -5,8 +5,13 @@ use crate::support::{Fixture, list, module};
 /// Three plugins installed for the user (one enabled, one disabled, one enabled only by the
 /// project) and one installed for the project alone.
 fn installed(fixture: &Fixture) {
-    let cache = fixture.home_path(".claude/plugins/cache");
-    let project = fixture.project_root();
+    // `/`-separated in the JSON text, which a Windows path's `\` would break (an escape).
+    let cache = fixture
+        .home_path(".claude/plugins/cache")
+        .display()
+        .to_string()
+        .replace('\\', "/");
+    let project = fixture.project_root().replace('\\', "/");
     fixture.write_home(
         ".claude/plugins/installed_plugins.json",
         &format!(
@@ -22,8 +27,7 @@ fn installed(fixture: &Fixture) {
     "local@company": [ {{ "scope": "local", "projectPath": "{project}", "installPath": "{cache}/company/local/0.1.0" }} ],
     "broken@x": [ {{ "scope": "user" }} ]
   }}
-}}"#,
-            cache = cache.display()
+}}"#
         ),
     );
     fixture.write_home(
@@ -68,10 +72,6 @@ fn plugin_items(items: &[catalog::CatalogItemView]) -> Vec<(String, CatalogItemK
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn enabled_plugins_are_listed_namespaced_from_their_latest_install() {
     let fixture = Fixture::new();
     installed(&fixture);
@@ -95,10 +95,6 @@ fn enabled_plugins_are_listed_namespaced_from_their_latest_install() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_project_enables_its_own_plugins_and_sees_its_local_installs() {
     let fixture = Fixture::new();
     installed(&fixture);

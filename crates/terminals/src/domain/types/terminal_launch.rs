@@ -1,7 +1,8 @@
 /// What a terminal runs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum TerminalLaunch {
-    /// The user's login shell (`$SHELL`, `/bin/sh` when unset), resolved by the PTY host; the
+    /// The user's login shell (`$SHELL`, `/bin/sh` when unset; PowerShell on Windows), resolved
+    /// by the PTY host; the
     /// shell chosen in Settings takes its place at spawn (`with_chosen_shell`).
     #[default]
     DefaultShell,

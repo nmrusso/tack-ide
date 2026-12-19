@@ -3,6 +3,7 @@ import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/rea
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { MarkdownContent } from "@/features/files";
+import { joinPath } from "@/shared/lib/paths";
 import { cn } from "@/shared/lib/utils";
 import { InlineDiff } from "@/shared/ui/molecules/inline-diff";
 import {
@@ -40,12 +41,15 @@ function Caption({ children, className }: { children: string; className?: string
 }
 
 /** Markdown of a prompt or a message, its links resolved under the subagent's folder. */
+/** The document a subagent's Markdown is read as, in its root: its links resolve from there. */
+const SUBAGENT_DOCUMENT = "subagent.md";
+
 export function TimelineMarkdown({ text, target }: { text: string; target: MarkdownTarget }) {
   return (
     <div className="text-sm text-foreground [&_.markdown-body]:text-sm">
       <MarkdownContent
         source={text}
-        documentPath={`${target.root.replace(/\/$/, "")}/subagent.md`}
+        documentPath={joinPath(target.root, SUBAGENT_DOCUMENT)}
         root={target.root}
         onOpenFile={target.onOpenFile}
       />

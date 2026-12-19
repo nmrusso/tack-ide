@@ -4,8 +4,13 @@ use catalog::{
 };
 
 use crate::fakes::{Module, module};
+use test_support::abs;
 
-const SKILL: &str = "/home/u/.claude/skills/review/SKILL.md";
+const SKILL: &str = if cfg!(windows) {
+    r"C:\home\u\.claude\skills\review\SKILL.md"
+} else {
+    "/home/u/.claude/skills/review/SKILL.md"
+};
 
 fn listed() -> Module {
     let module = module();
@@ -32,10 +37,6 @@ fn read(path: &str) -> ReadCatalogItemQuery {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_listed_item_is_read_as_frontmatter_and_body() {
     let module = listed();
     let document = module
@@ -61,10 +62,6 @@ fn a_listed_item_is_read_as_frontmatter_and_body() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_current_text_is_read() {
     let module = listed();
     module.sources.set_text(SKILL, "edited\n");
@@ -78,17 +75,13 @@ fn the_current_text_is_read() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn only_listed_paths_can_be_read() {
     let module = listed();
-    module.sources.set_text("/etc/secret.md", "no");
+    module.sources.set_text(&abs("/etc/secret.md"), "no");
     let error = module
         .handlers
         .read_catalog_item
-        .handle(read("/etc/secret.md"))
+        .handle(read(&abs("/etc/secret.md")))
         .expect_err("not listed");
     assert_eq!(
         CatalogCommandError::from(error).kind,
@@ -106,10 +99,6 @@ fn only_listed_paths_can_be_read() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_listed_item_deleted_since_is_not_found() {
     let module = listed();
     module.sources.remove_text(SKILL);

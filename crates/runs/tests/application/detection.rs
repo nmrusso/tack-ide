@@ -8,7 +8,7 @@ use std::time::Duration;
 use test_support::{TIMEOUT, eventually, logged};
 
 use crate::configurations::{keys, list};
-use crate::fakes::{Fixture, WORKTREE, fixture};
+use crate::fakes::{Fixture, fixture, worktree};
 
 fn cargo_package(fixture: &Fixture, dir: &str, name: &str) {
     fixture.sources.put(
@@ -27,10 +27,6 @@ fn workspace(fixture: &Fixture, members: &[String]) {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_member_is_read_once_however_often_and_however_it_is_named() {
     let fixture = fixture();
     let mut members = vec!["m".to_owned(); 10_000];
@@ -39,7 +35,7 @@ fn a_member_is_read_once_however_often_and_however_it_is_named() {
     cargo_package(&fixture, "m", "m");
     fixture.sources.link("linked", "m");
 
-    let configurations = list(&fixture, Some(WORKTREE));
+    let configurations = list(&fixture, Some(worktree().as_str()));
 
     assert_eq!(keys(&configurations), ["cargo:m/m"]);
     assert_eq!(fixture.sources.times_read("m/Cargo.toml"), 1);
@@ -47,10 +43,6 @@ fn a_member_is_read_once_however_often_and_however_it_is_named() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_javascript_package_is_read_once_whatever_globs_and_links_reach_it() {
     let fixture = fixture();
     fixture.sources.put(
@@ -62,7 +54,7 @@ fn a_javascript_package_is_read_once_whatever_globs_and_links_reach_it() {
         .put("apps/web/package.json", r#"{"scripts": {"dev": "x"}}"#);
     fixture.sources.link("linked", "apps/web");
 
-    let configurations = list(&fixture, Some(WORKTREE));
+    let configurations = list(&fixture, Some(worktree().as_str()));
 
     assert_eq!(keys(&configurations), ["package@apps/web:dev"]);
     assert_eq!(fixture.sources.times_read("apps/web/package.json"), 1);
@@ -71,10 +63,6 @@ fn a_javascript_package_is_read_once_whatever_globs_and_links_reach_it() {
 /// Javascript and Cargo packages share the limit; what was found before it is listed, and the
 /// log says something was left out.
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_thousand_packages_are_read_at_most() {
     let fixture = fixture();
     fixture
@@ -90,7 +78,7 @@ fn a_thousand_packages_are_read_at_most() {
     workspace(&fixture, &["crates/*".to_owned()]);
     fixture.sources.put("Makefile", "serve:\n");
 
-    let (configurations, log) = logged(|| list(&fixture, Some(WORKTREE)));
+    let (configurations, log) = logged(|| list(&fixture, Some(worktree().as_str())));
 
     let keys = keys(&configurations);
     assert_eq!(keys.len(), 1_001);
@@ -106,10 +94,6 @@ fn a_thousand_packages_are_read_at_most() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn manifests_are_read_until_their_bytes_add_up() {
     let fixture = fixture();
     workspace(&fixture, &["crates/*".to_owned()]);
@@ -125,17 +109,13 @@ fn manifests_are_read_until_their_bytes_add_up() {
         );
     }
 
-    let (configurations, log) = logged(|| list(&fixture, Some(WORKTREE)));
+    let (configurations, log) = logged(|| list(&fixture, Some(worktree().as_str())));
 
     assert_eq!(configurations.len(), 16);
     assert!(log.contains("bytes of manifests"), "{log}");
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn five_thousand_scripts_are_listed_at_most() {
     let fixture = fixture();
     fixture
@@ -149,7 +129,7 @@ fn five_thousand_scripts_are_listed_at_most() {
             .put(&format!("packages/p{n:02}/package.json"), &manifest);
     }
 
-    let (configurations, log) = logged(|| list(&fixture, Some(WORKTREE)));
+    let (configurations, log) = logged(|| list(&fixture, Some(worktree().as_str())));
 
     assert_eq!(configurations.len(), 5_000);
     assert_eq!(configurations[499].key, "package@packages/p00:s499");
@@ -164,10 +144,6 @@ fn five_thousand_scripts_are_listed_at_most() {
 
 /// A repository with Cargo and pnpm packages of every ordinary kind.
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_realistic_workspace_is_listed_whole_and_in_order() {
     let fixture = fixture();
     let sources = &fixture.sources;
@@ -220,7 +196,7 @@ fn a_realistic_workspace_is_listed_whole_and_in_order() {
         .sources
         .put("Makefile", ".PHONY: up\nup: deps\ndeps:\n");
 
-    let (configurations, log) = logged(|| list(&fixture, Some(WORKTREE)));
+    let (configurations, log) = logged(|| list(&fixture, Some(worktree().as_str())));
 
     assert_eq!(
         keys(&configurations),
@@ -273,7 +249,7 @@ fn a_worktree_listed_while_it_is_scanned_is_not_scanned_twice() {
     *fixture.sources.gate.lock().expect("gate") = Some(gate.clone());
 
     std::thread::scope(|scope| {
-        let first = scope.spawn(|| list(&fixture, Some(WORKTREE)));
+        let first = scope.spawn(|| list(&fixture, Some(worktree().as_str())));
         gate.wait();
         let (to, task) = mpsc::channel();
         let second = scope.spawn({
@@ -281,7 +257,7 @@ fn a_worktree_listed_while_it_is_scanned_is_not_scanned_twice() {
             move || {
                 let task = fs::read_link("/proc/thread-self").expect("task");
                 to.send(task.display().to_string()).expect("sent");
-                list(fixture, Some(WORKTREE))
+                list(fixture, Some(worktree().as_str()))
             }
         });
         let task = task.recv().expect("started");
@@ -298,5 +274,8 @@ fn a_worktree_listed_while_it_is_scanned_is_not_scanned_twice() {
     fixture
         .sources
         .put("package.json", r#"{"scripts": {"start": "x"}}"#);
-    assert_eq!(keys(&list(&fixture, Some(WORKTREE))), ["package:start"]);
+    assert_eq!(
+        keys(&list(&fixture, Some(worktree().as_str()))),
+        ["package:start"]
+    );
 }

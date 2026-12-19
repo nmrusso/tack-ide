@@ -207,7 +207,7 @@ pub fn session_id() -> SessionId {
 pub fn start_command() -> StartTerminalCommand {
     StartTerminalCommand {
         session_id: session_id(),
-        cwd: "/tmp".to_owned(),
+        cwd: test_support::abs("/tmp"),
         cols: 80,
         rows: 24,
         launch: TerminalLaunch::DefaultShell,

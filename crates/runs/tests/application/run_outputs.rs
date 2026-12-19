@@ -5,7 +5,7 @@ use std::time::Duration;
 use runs::{AttachRunOutputCommand, ListRunsQuery, RunOutput, StartRunCommand};
 use shared::OutputFlow;
 
-use crate::fakes::{Fixture, WORKTREE, fixture, t};
+use crate::fakes::{Fixture, fixture, t, worktree};
 
 /// How much recent output a run keeps (TECHNICAL: the last 512 KiB are replayed).
 const RECENT: usize = 512 * 1024;
@@ -26,10 +26,6 @@ fn line(i: usize) -> String {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_view_attaching_after_more_than_the_limit_gets_the_tail_in_one_piece() {
     let fixture = fixture();
     fixture
@@ -41,7 +37,7 @@ fn a_view_attaching_after_more_than_the_limit_gets_the_tail_in_one_piece() {
         .handle(StartRunCommand {
             project_id: fixture.project.to_string(),
             configuration_key: "package:dev".to_owned(),
-            worktree: WORKTREE.to_owned(),
+            worktree: worktree(),
             session_id: fixture.session.to_string(),
             subagent_id: None,
             cols: 80,
@@ -127,7 +123,7 @@ fn streaming(fixture: &Fixture, view: &Arc<View>) -> String {
         .handle(StartRunCommand {
             project_id: fixture.project.to_string(),
             configuration_key: "package:dev".to_owned(),
-            worktree: WORKTREE.to_owned(),
+            worktree: worktree(),
             session_id: fixture.session.to_string(),
             subagent_id: None,
             cols: 80,
@@ -164,10 +160,6 @@ fn print(fixture: &Fixture, text: &str) -> mpsc::Receiver<()> {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_run_viewed_again_lets_go_of_the_view_it_waited_for_and_loses_nothing() {
     let fixture = fixture();
     let stalled = View::new(true);
@@ -197,10 +189,6 @@ fn a_run_viewed_again_lets_go_of_the_view_it_waited_for_and_loses_nothing() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_run_that_ends_while_its_output_waits_leaves_all_of_it() {
     let fixture = fixture();
     let view = View::new(true);

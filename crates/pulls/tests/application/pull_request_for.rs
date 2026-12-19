@@ -10,9 +10,9 @@ use pulls::{
     RefreshPullRequestCommand, ReviewDecisionView, SyncTrackedWorktreesCommand,
 };
 use shared::KnownRoots;
-use test_support::drain;
+use test_support::{abs, drain};
 
-use crate::fakes::{LOGIN, MAIN, Module, check, pull_request};
+use crate::fakes::{LOGIN, LOGIN_SRC, MAIN, Module, check, pull_request};
 
 fn query(folder: &str) -> PullRequestForQuery {
     PullRequestForQuery {
@@ -21,16 +21,12 @@ fn query(folder: &str) -> PullRequestForQuery {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn answers_the_pull_request_of_the_branch_the_worktree_is_on() {
     let module = Module::new();
-    module.git.worktree(LOGIN, Some("login"), None);
+    module.git.worktree(LOGIN.as_str(), Some("login"), None);
     module
         .git
-        .locate_at(&format!("{LOGIN}/src"), LOGIN, FakeGit::REPO);
+        .locate_at(LOGIN_SRC.as_str(), LOGIN.as_str(), FakeGit::REPO);
     module.host.answer(
         "login",
         pull_request(
@@ -46,7 +42,7 @@ fn answers_the_pull_request_of_the_branch_the_worktree_is_on() {
     let view = module
         .handlers
         .pull_request_for
-        .handle(query(&format!("{LOGIN}/src")))
+        .handle(query(LOGIN_SRC.as_str()))
         .expect("answered")
         .expect("known");
 
@@ -64,22 +60,18 @@ fn answers_the_pull_request_of_the_branch_the_worktree_is_on() {
     assert_eq!(status.checks_summary.total, 2);
     assert_eq!(status.checks[0].name, "test");
     assert_eq!(status.checks[0].state, CheckStateView::Failing);
-    assert_eq!(module.host.asked_from(), [Path::new(LOGIN)]);
+    assert_eq!(module.host.asked_from(), [Path::new(LOGIN.as_str())]);
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_branch_without_pull_request_is_known_with_no_status() {
     let module = Module::new();
-    module.git.worktree(MAIN, Some("main"), None);
+    module.git.worktree(MAIN.as_str(), Some("main"), None);
 
     let view = module
         .handlers
         .pull_request_for
-        .handle(query(MAIN))
+        .handle(query(MAIN.as_str()))
         .expect("answered")
         .expect("known");
 
@@ -88,16 +80,18 @@ fn a_branch_without_pull_request_is_known_with_no_status() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_folder_outside_git_or_a_detached_head_has_none_and_the_host_is_not_asked() {
     let module = Module::new();
-    module.git.worktree(LOGIN, None, None);
+    module.git.worktree(LOGIN.as_str(), None, None);
 
-    let detached = module.handlers.pull_request_for.handle(query(LOGIN));
-    let outside = module.handlers.pull_request_for.handle(query("/tmp/notes"));
+    let detached = module
+        .handlers
+        .pull_request_for
+        .handle(query(LOGIN.as_str()));
+    let outside = module
+        .handlers
+        .pull_request_for
+        .handle(query(&abs("/tmp/notes")));
 
     assert_eq!(detached, Ok(None));
     assert_eq!(outside, Ok(None));
@@ -105,13 +99,9 @@ fn a_folder_outside_git_or_a_detached_head_has_none_and_the_host_is_not_asked() 
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn what_was_asked_less_than_a_minute_ago_is_answered_from_memory() {
     let module = Module::new();
-    module.git.worktree(LOGIN, Some("login"), None);
+    module.git.worktree(LOGIN.as_str(), Some("login"), None);
     module
         .host
         .answer("login", pull_request(42, "login", Vec::new()));
@@ -119,13 +109,13 @@ fn what_was_asked_less_than_a_minute_ago_is_answered_from_memory() {
     module
         .handlers
         .pull_request_for
-        .handle(query(LOGIN))
+        .handle(query(LOGIN.as_str()))
         .expect("first");
     module.advance(59);
     module
         .handlers
         .pull_request_for
-        .handle(query(LOGIN))
+        .handle(query(LOGIN.as_str()))
         .expect("memory");
     assert_eq!(module.host.calls(), ["login"]);
 
@@ -133,16 +123,12 @@ fn what_was_asked_less_than_a_minute_ago_is_answered_from_memory() {
     module
         .handlers
         .pull_request_for
-        .handle(query(LOGIN))
+        .handle(query(LOGIN.as_str()))
         .expect("again");
     assert_eq!(module.host.calls(), ["login", "login"]);
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn an_unavailable_host_is_an_availability_not_a_failure() {
     for availability in [
         HostAvailability::GhMissing,
@@ -150,7 +136,7 @@ fn an_unavailable_host_is_an_availability_not_a_failure() {
         HostAvailability::UnsupportedRemote,
     ] {
         let module = Module::new();
-        module.git.worktree(LOGIN, Some("login"), None);
+        module.git.worktree(LOGIN.as_str(), Some("login"), None);
         module
             .host
             .answer("login", HostAnswer::Unavailable(availability));
@@ -158,7 +144,7 @@ fn an_unavailable_host_is_an_availability_not_a_failure() {
         let view = module
             .handlers
             .pull_request_for
-            .handle(query(LOGIN))
+            .handle(query(LOGIN.as_str()))
             .expect("not a failure")
             .expect("known");
 
@@ -168,32 +154,27 @@ fn an_unavailable_host_is_an_availability_not_a_failure() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_host_that_failed_before_ever_answering_leaves_it_unknown() {
     let module = Module::new();
-    module.git.worktree(LOGIN, Some("login"), None);
+    module.git.worktree(LOGIN.as_str(), Some("login"), None);
     module
         .host
         .answer("login", HostAnswer::Failed("network down".to_owned()));
 
     assert_eq!(
-        module.handlers.pull_request_for.handle(query(LOGIN)),
+        module
+            .handlers
+            .pull_request_for
+            .handle(query(LOGIN.as_str())),
         Ok(None)
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn news_is_announced_once() {
     let module = Module::new();
     let mut events = module.subscribe();
-    module.git.worktree(LOGIN, Some("login"), None);
+    module.git.worktree(LOGIN.as_str(), Some("login"), None);
     module
         .host
         .answer("login", pull_request(42, "login", Vec::new()));
@@ -201,13 +182,13 @@ fn news_is_announced_once() {
     module
         .handlers
         .pull_request_for
-        .handle(query(LOGIN))
+        .handle(query(LOGIN.as_str()))
         .expect("first");
     module.advance(60);
     module
         .handlers
         .pull_request_for
-        .handle(query(LOGIN))
+        .handle(query(LOGIN.as_str()))
         .expect("same");
 
     let announced = drain(&mut events);
@@ -218,14 +199,10 @@ fn news_is_announced_once() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn askers_of_the_same_branch_at_the_same_time_share_one_call() {
     let module = Arc::new(Module::new());
-    module.git.worktree(MAIN, Some("login"), None);
-    module.git.worktree(LOGIN, Some("login"), None);
+    module.git.worktree(MAIN.as_str(), Some("login"), None);
+    module.git.worktree(LOGIN.as_str(), Some("login"), None);
     module
         .host
         .answer("login", pull_request(42, "login", Vec::new()));
@@ -235,7 +212,7 @@ fn askers_of_the_same_branch_at_the_same_time_share_one_call() {
         clippy::needless_collect,
         reason = "every asker must be running before the host answers"
     )]
-    let askers: Vec<_> = [MAIN, LOGIN, LOGIN]
+    let askers: Vec<_> = [MAIN.as_str(), LOGIN.as_str(), LOGIN.as_str()]
         .into_iter()
         .map(|folder| {
             let module = module.clone();
@@ -276,37 +253,31 @@ impl KnownRoots for Only {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn once_restricted_only_known_folders_are_served() {
     let module = Module::new();
-    module.git.worktree(LOGIN, Some("login"), None);
-    module.handlers.restrict_roots_to(Arc::new(Only(MAIN)));
+    module.git.worktree(LOGIN.as_str(), Some("login"), None);
+    module
+        .handlers
+        .restrict_roots_to(Arc::new(Only(MAIN.as_str())));
 
     assert!(
         module
             .handlers
             .pull_request_for
-            .handle(query(LOGIN))
+            .handle(query(LOGIN.as_str()))
             .is_ok()
     );
     assert_eq!(
-        module.handlers.pull_request_for.handle(query("/etc")),
-        Err(PullsError::UnknownRoot("/etc".to_owned()))
+        module.handlers.pull_request_for.handle(query(&abs("/etc"))),
+        Err(PullsError::UnknownRoot(abs("/etc")))
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_tracked_worktree_that_was_removed_keeps_the_pull_request_of_its_branch() {
     let module = Module::new();
-    module.git.worktree(LOGIN, Some("login"), None);
-    module.locations.set(&[LOGIN]);
+    module.git.worktree(LOGIN.as_str(), Some("login"), None);
+    module.locations.set(&[LOGIN.as_str()]);
     module
         .host
         .answer("login", pull_request(42, "login", Vec::new()));
@@ -323,9 +294,9 @@ fn a_tracked_worktree_that_was_removed_keeps_the_pull_request_of_its_branch() {
     track(&module);
 
     // Removing a worktree takes its `HEAD` away.
-    module.git.remove_worktree(LOGIN);
-    module.watcher.fire(LOGIN, &[RefreshReason::Head]);
-    module.locations.set_ended(&[], &[LOGIN]);
+    module.git.remove_worktree(LOGIN.as_str());
+    module.watcher.fire(LOGIN.as_str(), &[RefreshReason::Head]);
+    module.locations.set_ended(&[], &[LOGIN.as_str()]);
     module.advance(300);
     track(&module);
     module.advance(300);
@@ -335,16 +306,16 @@ fn a_tracked_worktree_that_was_removed_keeps_the_pull_request_of_its_branch() {
     let view = module
         .handlers
         .pull_request_for
-        .handle(query(LOGIN))
+        .handle(query(LOGIN.as_str()))
         .expect("answered")
         .expect("known");
-    assert_eq!(view.worktrees, [LOGIN]);
+    assert_eq!(view.worktrees, [LOGIN.as_str()]);
     assert_eq!(view.status.map(|status| status.number), Some(42));
     let refreshed = module
         .handlers
         .refresh_pull_request
         .handle(RefreshPullRequestCommand {
-            worktree_path: LOGIN.to_owned(),
+            worktree_path: LOGIN.to_string(),
         });
     assert!(refreshed.expect("answered").is_some());
     assert_eq!(module.host.calls().len(), 4);

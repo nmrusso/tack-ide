@@ -57,10 +57,16 @@ impl ProjectFiles for ModuleProjectFiles {
 
     fn file_in_root(&self, root: &Path, path: &str) -> Result<String, AssistError> {
         let file = self.existing_file(root, path)?;
+        // `/`-separated on every system, as the UI names a file of the root (`src/lib.rs`).
         file.strip_prefix(root)
             .ok()
-            .and_then(Path::to_str)
-            .map(str::to_owned)
+            .and_then(|relative| {
+                relative
+                    .components()
+                    .map(|part| part.as_os_str().to_str())
+                    .collect::<Option<Vec<_>>>()
+            })
+            .map(|parts| parts.join("/"))
             .ok_or_else(|| AssistError::OutsideRoot(path.to_owned()))
     }
 

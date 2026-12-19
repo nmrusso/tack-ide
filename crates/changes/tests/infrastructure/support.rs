@@ -84,9 +84,3 @@ pub fn handlers() -> ChangesHandlers {
 pub fn handlers_trusting(trusted: Arc<dyn TrustedRoots>) -> ChangesHandlers {
     ChangesHandlers::new(trusted)
 }
-
-pub fn fixture(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/infrastructure/fixtures")
-        .join(name)
-}

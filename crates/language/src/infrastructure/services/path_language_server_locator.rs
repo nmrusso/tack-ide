@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use process::resolve_on_path;
 use shared::ProcessEnvironment;
 
 use crate::application::ports::language_server_locator::LanguageServerLocator;
@@ -22,16 +23,14 @@ impl LanguageServerLocator for PathLanguageServerLocator {
         if program.is_empty() {
             return None;
         }
-        if program.contains('/') {
+        let path = Path::new(program);
+        if path.components().count() > 1 {
             // A configured path: only an absolute one is meaningful (the app's cwd is not).
-            let path = Path::new(program);
             return (path.is_absolute() && is_executable_file(path)).then(|| path.to_path_buf());
         }
-        std::env::split_paths(&self.environment.path())
-            // Relative entries (and the empty one, meaning ".") depend on the app's cwd: skipped.
-            .filter(|dir| dir.is_absolute())
-            .map(|dir| dir.join(program))
-            .find(|candidate| is_executable_file(candidate))
+        // Relative entries of the search path (and the empty one, meaning ".") depend on the
+        // app's cwd: skipped. On Windows, `PATHEXT` names it (`typescript-language-server.cmd`).
+        resolve_on_path(path, self.environment.as_ref()).ok()
     }
 }
 

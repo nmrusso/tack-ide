@@ -7,7 +7,7 @@ use runs::{
 };
 use serde_json::json;
 
-use crate::fakes::{Fixture, WORKTREE, fixture, t};
+use crate::fakes::{Fixture, fixture, t, worktree};
 
 fn rect(width: f64, height: f64) -> PreviewRectView {
     PreviewRectView {
@@ -20,7 +20,7 @@ fn rect(width: f64, height: f64) -> PreviewRectView {
 
 fn open_url(fixture: &Fixture, url: &str) -> Result<PreviewView, RunError> {
     fixture.handlers.open_preview.handle(OpenPreviewCommand {
-        worktree: Some(WORKTREE.to_owned()),
+        worktree: Some(worktree()),
         run_id: None,
         url: Some(url.to_owned()),
         bounds: rect(800.0, 600.0),
@@ -43,7 +43,7 @@ fn running_app(fixture: &Fixture) -> String {
         .handle(StartRunCommand {
             project_id: fixture.project.to_string(),
             configuration_key: "package:dev".to_owned(),
-            worktree: WORKTREE.to_owned(),
+            worktree: worktree(),
             session_id: fixture.session.to_string(),
             subagent_id: None,
             cols: 80,
@@ -97,10 +97,6 @@ fn element_payload() -> serde_json::Value {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_run_s_preview_opens_on_its_url_with_its_worktree_s_profile() {
     let fixture = fixture();
     let run_id = running_app(&fixture);
@@ -119,11 +115,11 @@ fn a_run_s_preview_opens_on_its_url_with_its_worktree_s_profile() {
 
     assert_eq!(preview.url, "http://localhost:5173/");
     assert_eq!(preview.run_id.as_deref(), Some(run_id.as_str()));
-    assert_eq!(preview.worktree.as_deref(), Some(WORKTREE));
+    assert_eq!(preview.worktree.as_deref(), Some(worktree().as_str()));
     let spec = fixture.host.opened.lock().unwrap()[0].clone();
     assert_eq!(
         spec.profile_dir.display().to_string(),
-        "/data/profiles/work/app"
+        test_support::abs("/data/profiles/work/app")
     );
     assert_eq!(spec.bounds.width(), 800.0);
     assert!(spec.visible);
@@ -151,10 +147,6 @@ fn a_run_s_preview_opens_on_its_url_with_its_worktree_s_profile() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_preview_only_shows_loopback_pages_never_the_app_itself() {
     let fixture = fixture();
     for url in [
@@ -172,10 +164,6 @@ fn a_preview_only_shows_loopback_pages_never_the_app_itself() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_run_without_a_url_has_no_preview_yet() {
     let fixture = fixture();
     fixture
@@ -187,7 +175,7 @@ fn a_run_without_a_url_has_no_preview_yet() {
         .handle(StartRunCommand {
             project_id: fixture.project.to_string(),
             configuration_key: "package:dev".to_owned(),
-            worktree: WORKTREE.to_owned(),
+            worktree: worktree(),
             session_id: fixture.session.to_string(),
             subagent_id: None,
             cols: 80,
@@ -207,10 +195,6 @@ fn a_run_without_a_url_has_no_preview_yet() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn suspended_previews_hide_and_the_visible_ones_come_back() {
     let fixture = fixture();
     let shown = open(&fixture);
@@ -260,10 +244,6 @@ fn suspended_previews_hide_and_the_visible_ones_come_back() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_preview_moves_and_navigates_on_loopback_only() {
     let fixture = fixture();
     let preview = open(&fixture);
@@ -326,10 +306,6 @@ fn a_preview_moves_and_navigates_on_loopback_only() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_picked_element_is_captured_natively_and_published() {
     let mut fixture = fixture();
     let preview = open(&fixture);
@@ -349,7 +325,7 @@ fn a_picked_element_is_captured_natively_and_published() {
     };
     assert_eq!(
         picked.snapshot.as_ref().map(|p| p.display().to_string()),
-        Some("/data/snapshots/1.png".to_owned())
+        Some(test_support::abs("/data/snapshots/1.png"))
     );
     let PreviewPick::Element { element, url } = picked.pick else {
         panic!("an element");
@@ -370,10 +346,6 @@ fn a_picked_element_is_captured_natively_and_published() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_preview_says_whether_its_page_can_be_captured() {
     let fixture = fixture();
     assert!(open(&fixture).can_capture);
@@ -387,10 +359,6 @@ fn a_preview_says_whether_its_page_can_be_captured() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn without_snapshots_a_mark_is_published_without_its_image() {
     let mut fixture = fixture();
     fixture
@@ -419,10 +387,6 @@ fn without_snapshots_a_mark_is_published_without_its_image() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_page_cannot_push_picks_by_itself() {
     let mut fixture = fixture();
     let preview = open(&fixture);
@@ -434,10 +398,6 @@ fn a_page_cannot_push_picks_by_itself() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn malformed_or_huge_picks_are_refused() {
     let fixture = fixture();
     let preview = open(&fixture);
@@ -473,10 +433,6 @@ fn malformed_or_huge_picks_are_refused() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_region_is_captured_and_a_cancel_is_published_without_one() {
     let mut fixture = fixture();
     let preview = open(&fixture);
@@ -504,10 +460,6 @@ fn a_region_is_captured_and_a_cancel_is_published_without_one() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn picking_stops_on_request() {
     let fixture = fixture();
     let preview = open(&fixture);
@@ -529,10 +481,6 @@ fn picking_stops_on_request() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_capture_is_saved_and_readable_only_from_the_snapshots() {
     let fixture = fixture();
     let preview = open(&fixture);
@@ -552,8 +500,8 @@ fn a_capture_is_saved_and_readable_only_from_the_snapshots() {
         rect: rect(0.0, 10.0),
     });
 
-    assert_eq!(visible.path, "/data/snapshots/1.png");
-    assert_eq!(page.path, "/data/snapshots/2.png");
+    assert_eq!(visible.path, test_support::abs("/data/snapshots/1.png"));
+    assert_eq!(page.path, test_support::abs("/data/snapshots/2.png"));
     assert!(matches!(empty, Err(RunError::InvalidPick(_))));
     let read = |path: &str| {
         fixture
@@ -568,16 +516,12 @@ fn a_capture_is_saved_and_readable_only_from_the_snapshots() {
         Some("data:image/png;base64,iVBORw==")
     );
     assert!(matches!(
-        read("/etc/passwd"),
+        read(&test_support::abs("/etc/passwd")),
         Err(RunError::NotASnapshot(_))
     ));
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn previews_close_one_by_one_or_all_at_once() {
     let fixture = fixture();
     let first = open(&fixture);

@@ -25,10 +25,6 @@ fn io_cause(error: &WorkflowError, kind: io::ErrorKind) -> Option<&io::Error> {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_profile_that_cannot_be_read_keeps_its_io_error() {
     let fixture = fixture();
     fixture.source.fail_with(io::ErrorKind::PermissionDenied);
@@ -53,10 +49,6 @@ fn a_profile_that_cannot_be_read_keeps_its_io_error() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_document_that_cannot_be_read_keeps_its_io_error() {
     let fixture = with_profile();
     fixture.files.fail_with(io::ErrorKind::PermissionDenied);

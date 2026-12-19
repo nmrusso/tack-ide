@@ -121,17 +121,13 @@ mod tests {
         Terminal::started(
             TerminalId::new(),
             SessionId::new(),
-            WorkingDirectory::new("/tmp").expect("absolute"),
+            WorkingDirectory::new(test_support::abs("/tmp")).expect("absolute"),
             TerminalLaunch::DefaultShell,
             TerminalSize::new(80, 24).expect("valid size"),
         )
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn a_started_terminal_is_running() {
         let terminal = terminal();
         assert!(terminal.is_running());
@@ -142,10 +138,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn marking_it_exited_records_the_code_and_yields_the_event() {
         let mut terminal = terminal();
         let event = terminal.mark_exited(3);
@@ -162,10 +154,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn the_first_exit_wins() {
         let mut terminal = terminal();
         terminal.mark_exited(0);
@@ -174,10 +162,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn an_exited_terminal_takes_no_input_and_no_resize() {
         let mut terminal = terminal();
         terminal.mark_exited(0);

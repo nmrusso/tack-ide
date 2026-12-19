@@ -1,9 +1,9 @@
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use changes::{ChangeStatus, ChangesError, FileStatus, Git, OpenedWorktree, Revision};
-use shared::FailureCause;
+use shared::{AbsolutePath, FailureCause};
 
 use crate::application::ports::worktree_inspector::WorktreeInspector;
 use crate::domain::model::worktree::Worktree;
@@ -38,7 +38,7 @@ impl WorktreeInspector for ModuleWorktreeInspector {
                 .into_iter()
                 .filter(|worktree| !worktree.bare)
                 .map(|worktree| Worktree {
-                    path: worktree.root,
+                    path: spelled_as_the_app_does(worktree.root),
                     branch: worktree.branch,
                     is_main: worktree.main,
                 })
@@ -112,6 +112,15 @@ impl ModuleWorktreeInspector {
         }
         Ok(None)
     }
+}
+
+/// A worktree's folder as git lists it, spelled as the app spells a folder it is given
+/// (`AbsolutePath`): git on Windows writes `C:/a/b`, the app `C:\\a\\b`. As it is when it is no
+/// such path.
+fn spelled_as_the_app_does(root: PathBuf) -> PathBuf {
+    root.to_str()
+        .and_then(|text| AbsolutePath::parse(text).ok())
+        .map_or(root, AbsolutePath::into_path_buf)
 }
 
 /// What git refuses to answer is `nothing`; git that cannot run or hangs is an error.

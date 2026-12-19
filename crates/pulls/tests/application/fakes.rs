@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, LazyLock, Mutex};
 use std::time::Duration;
 
 use changes::wiring::{FakeGit, FakeGitStateWatcher};
@@ -12,10 +12,13 @@ use pulls::{
     PullRequestState, PullRequestStatus, ReviewDecision, WorkLocation, WorkLocations,
 };
 use shared::{BroadcastEventBus, EventBus, EventSubscription, FixedClock, MutexExt, Timestamp};
-use test_support::{TIMEOUT, eventually};
+use test_support::{TIMEOUT, abs, eventually};
 
-pub const MAIN: &str = "/work/app";
-pub const LOGIN: &str = "/work/app/.claude/worktrees/login";
+pub static MAIN: LazyLock<String> = LazyLock::new(|| abs("/work/app"));
+pub static LOGIN: LazyLock<String> = LazyLock::new(|| abs("/work/app/.claude/worktrees/login"));
+/// A folder inside `LOGIN`.
+pub static LOGIN_SRC: LazyLock<String> =
+    LazyLock::new(|| abs("/work/app/.claude/worktrees/login/src"));
 
 pub fn path(text: &str) -> PathBuf {
     PathBuf::from(text)

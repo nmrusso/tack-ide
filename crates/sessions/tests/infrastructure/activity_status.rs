@@ -32,7 +32,7 @@ fn tracking() -> (App, HookSocket) {
 
 fn tracking_with(timings: ActivityTimings) -> (App, HookSocket) {
     let hooks = HookSocket::start();
-    let mut app = App::start_with("fake_claude_interactive.sh", timings);
+    let mut app = App::start_with("claude-interactive", timings);
     {
         let _runtime = tauri::async_runtime::handle().inner().enter();
         app.sessions

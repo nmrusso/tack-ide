@@ -12,7 +12,7 @@ pub(crate) struct FsDirectoryInspector;
 impl DirectoryInspector for FsDirectoryInspector {
     fn canonical_directory(&self, path: &Path) -> Result<PathBuf, ProjectError> {
         let shown = path.display().to_string();
-        let canonical = fs::canonicalize(path).map_err(|error| failure(&shown, &error))?;
+        let canonical = dunce::canonicalize(path).map_err(|error| failure(&shown, &error))?;
         let metadata = fs::metadata(&canonical).map_err(|error| failure(&shown, &error))?;
         if metadata.is_dir() {
             Ok(canonical)

@@ -37,7 +37,7 @@ impl FindFilesHandler {
         let mut scored: Vec<(i64, String, FileMatchView)> = files
             .iter()
             .filter_map(|path| {
-                let relative = root.relative(path)?.to_string_lossy().into_owned();
+                let relative = root.relative_text(path)?;
                 let score = fuzzy_file_matcher::score(&query.query, &relative)?;
                 let name = path.file_name()?.to_string_lossy().into_owned();
                 let view = FileMatchView {

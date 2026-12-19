@@ -3,7 +3,7 @@ use runs::{
     PreviewRectView, RunError, SendPreviewAnnotationsCommand, SnapshotAreaView,
 };
 
-use crate::fakes::{Fixture, WORKTREE, fixture};
+use crate::fakes::{Fixture, fixture, worktree};
 
 /// A snapshot the app saved; its path.
 fn snapshot(fixture: &Fixture) -> String {
@@ -11,7 +11,7 @@ fn snapshot(fixture: &Fixture) -> String {
         .handlers
         .open_preview
         .handle(OpenPreviewCommand {
-            worktree: Some(WORKTREE.to_owned()),
+            worktree: Some(worktree()),
             run_id: None,
             url: Some("http://localhost:5173/".to_owned()),
             bounds: PreviewRectView {
@@ -57,17 +57,13 @@ fn send(
         .handle(SendPreviewAnnotationsCommand {
             session_id: fixture.session.to_string(),
             subagent_id: subagent.map(str::to_owned),
-            worktree: Some(WORKTREE.to_owned()),
+            worktree: Some(worktree()),
             annotations,
             note: None,
         })
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn annotations_are_typed_into_the_session_s_prompt_with_their_snapshots() {
     let fixture = fixture();
     let image = snapshot(&fixture);
@@ -94,31 +90,24 @@ fn annotations_are_typed_into_the_session_s_prompt_with_their_snapshots() {
             .contains("Element: `main > button.primary` (120×32 px)")
     );
     assert!(sent.message.contains("Note: make it red"));
-    assert!(sent.message.contains("Worktree: /work/app"));
+    assert!(sent.message.contains(&format!("Worktree: {}", worktree())));
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_subagent_s_annotations_go_to_its_session_naming_it() {
     let fixture = fixture();
 
     let sent = send(&fixture, Some("a1b2"), vec![annotation(None, "too wide")]).expect("sent");
 
-    assert!(sent.message.contains(
+    assert!(sent.message.contains(&format!(
         "This is about the work of subagent ui-feature-builder (\"Build the run panel\", id a1b2) \
-         in worktree /work/app"
-    ));
+         in worktree {}",
+        worktree()
+    )));
     assert_eq!(fixture.prompt.typed.lock().unwrap()[0].0, fixture.session);
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn only_snapshots_the_app_saved_are_sent() {
     let fixture = fixture();
 
@@ -126,7 +115,7 @@ fn only_snapshots_the_app_saved_are_sent() {
         &fixture,
         None,
         vec![annotation(
-            Some("/home/user/.ssh/id_rsa.png".to_owned()),
+            Some(test_support::abs("/home/user/.ssh/id_rsa.png")),
             "x",
         )],
     );
@@ -136,10 +125,6 @@ fn only_snapshots_the_app_saved_are_sent() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn nothing_to_send_and_a_busy_session_are_reported() {
     let fixture = fixture();
     assert!(matches!(

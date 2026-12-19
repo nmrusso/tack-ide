@@ -15,10 +15,6 @@ fn summary(items: &[CatalogItemView]) -> Vec<(CatalogSourceView, CatalogItemKind
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_users_skills_commands_and_agents_are_found() {
     let fixture = Fixture::new();
     fixture.write_home(
@@ -95,10 +91,6 @@ fn the_users_skills_commands_and_agents_are_found() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn users_skills_and_projects_commands_and_agents_win() {
     let fixture = Fixture::new();
     fixture.write_home(
@@ -177,15 +169,13 @@ fn users_skills_and_projects_commands_and_agents_win() {
             None,
             Some(
                 fixture
-                    .project()
-                    .join(".claude/commands/ship.md")
+                    .project_path(".claude/commands/ship.md")
                     .display()
                     .to_string()
             ),
             Some(
                 fixture
-                    .project()
-                    .join(".claude/agents/helper.md")
+                    .project_path(".claude/agents/helper.md")
                     .display()
                     .to_string()
             ),
@@ -253,10 +243,6 @@ fn nothing_is_found_in_an_empty_home() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_definition_is_listed_from_its_header_however_long_its_body() {
     let fixture = Fixture::new();
     let body = "Long reference text.\n".repeat(100_000);
@@ -276,10 +262,6 @@ fn a_definition_is_listed_from_its_header_however_long_its_body() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_listed_file_is_read_and_a_huge_one_is_refused() {
     let fixture = Fixture::new();
     fixture.write_home(

@@ -5,7 +5,9 @@ import { initI18n, resolveLanguage } from "@/shared/i18n";
 import { DiffWindow, isDiffWindow } from "@/features/changes";
 import { CHANGES_SLOTS } from "@/features/workbench";
 import { hostKeyPlatform } from "@/shared/adapters/hostKeyPlatform";
+import { hostPathStyle } from "@/shared/adapters/hostPathStyle";
 import { renderErrorLog } from "@/shared/adapters/renderErrorLog";
+import { setPathStyle } from "@/shared/lib/paths";
 import { setKeyPlatform } from "@/shared/shortcuts";
 import { resources } from "./i18n/resources";
 import { AppBoundary } from "./AppBoundary";
@@ -19,6 +21,8 @@ if (!root) throw new Error("#root element missing");
 async function start(target: HTMLElement): Promise<void> {
   // The app's keys and their hints follow the system's convention (⌘ on macOS), decided once, here.
   setKeyPlatform(hostKeyPlatform());
+  // So do paths (drives, `\` and no case on Windows), decided once, here.
+  setPathStyle(hostPathStyle());
   await useAppSettingsStore.getState().load();
   await initI18n(resolveLanguage(selectUiLanguage(useAppSettingsStore.getState())), resources);
   // The popped-out diff's window (`#diff-window`) loads the same UI and shows only the diff.

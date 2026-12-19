@@ -85,6 +85,8 @@ worktree, instantly. Fixing something in an agent's worktree is one click.
 | File tree             | Custom virtualized tree with `@tanstack/react-virtual`          | Thousands of nodes without stutter; lazy loading per folder.            |
 | Filesystem (Rust)     | `ignore` (respects `.gitignore`), `notify` (watcher), `trash` (delete to the trash), `rustix` (operations relative to open folders, Unix), `windows-sys` (the Win32 open flags `FolderHandle` uses on Windows; constants only) | Fast listing, live changes.                       |
 | Git and GitHub        | The `git` CLI only (no libgit2), `gh` for pull requests and CI  | The user's own git config and credentials; one adapter per tool.        |
+| Child processes       | `crates/process` (PATH lookup, with `PATHEXT` on Windows, bounded runs with a deadline, process groups via `nix`, a session of its own via the `setsid` program on Linux and `perl`'s `POSIX::setsid` on macOS, the process table via `/proc` on Linux and `libproc` on macOS; on Windows, for now, the child alone and no process table) | A short CLI call ends by its deadline; a long-lived child is stopped with everything it started. |
+| Tests                 | `cargo test` (+ `tokio::test`, dev-only helpers in `crates/test-support`; one Rust fake program, `tack-fake`, plays the CLIs, `git`, `gh` and a language server on every OS), Vitest + Testing Library |                                     |
 | Child processes       | `crates/process` (PATH lookup, bounded runs with a deadline, process groups via `nix`, a session of its own via the `setsid` program on Linux and `perl`'s `POSIX::setsid` on macOS, the process table via `/proc` on Linux and `libproc` on macOS; on Windows a job object per child (`win32job`: closing it ends every process in it) started without a console window, and the process table through `sysinfo`) | A short CLI call ends by its deadline; a long-lived child is stopped with everything it started. |
 | Tests                 | `cargo test` (+ `tokio::test`, dev-only helpers in `crates/test-support`), Vitest + Testing Library |                                     |
 
@@ -128,6 +130,7 @@ Hexagonal architecture + DDD, expressed in Rust.
 | Command errors           | Each module's presentation declares its `{ kind, message }` error with `shared::command_error!` (`SessionCommandError`, `SessionErrorKind`). A module error's `Display` describes only itself; its cause travels through `source()`, and the message renders the whole chain once (`shared::error_chain`). A failed command is logged once, at its boundary (`.report_failure()` on its result). |
 | Transactions             | Local SQLite, a single writer: explicit transaction in the repository when an operation touches more than one table. No generic unit of work. |
 | Validation               | Validation in value object constructors (`SessionName::new`) + `application/validations` for input rules.      |
+| Paths                    | Inputs are parsed into `shared::AbsolutePath` (the one key of a folder or file: `.`, repeated and trailing separators dropped; on Windows also `\\` separators, the drive upper case and `\\?\` taken off when a plain path names the same file) or `shared::RelativePath` (inside a root, never `..`, kept `/`-separated; on Windows `\\` separates too and a `:` is refused, a drive or a file's alternate stream). A relative path is joined component by component (`RelativePath::resolve`), so a built path has the system's separators. Canonical paths come from `dunce::canonicalize`, never `std::fs::canonicalize`, whose Windows form (`\\?\C:\\…`) git, Explorer and the user's own paths do not compare with. Whether a path is a folder or inside it is `shared::is_within` (`is_same_path` for one file): component by component, without case on Windows. Tests name folders that need not exist with `test_support::abs("/work/app")` (`C:\\work\\app` on Windows). |
 | Tests location           | Integration tests in `crates/<module>/tests/` mirroring the layers; **inline unit tests** (`#[cfg(test)]`) allowed only in `domain` (Rust idiom, can access `pub(crate)`), inline or, when they outgrow the file, in a sibling `<name>/tests.rs` that `<name>.rs` declares as `#[cfg(test)] mod tests;`. Shared test helpers (scratch dirs, waiting without fixed sleeps, isolated git, migrated databases) live in `crates/test-support`. A test of something that exists on Linux only (inotify, `/proc`) is ignored elsewhere by name, `#[cfg_attr(not(target_os = "linux"), ignore = "<why>")]`, never passed silently. |
 | Free functions           | A file holds one main type named after it, **or** the module-level functions of one stateless concept (pure rules, a parser, an event handler, a gateway); never a unit struct used as a namespace. Callers name the module: `port_allocator::choose(..)`, `on_terminal_exited::start(..)`. |
 | Event handlers           | `presentation/event_handlers/on_<event>.rs`: a module-level `start(subscription, handler…)` that subscribes (`EventSubscription::spawn_subscriber`, the handler runs on the blocking pool) and, per event, builds **one** command and calls its handler. |
@@ -383,6 +386,13 @@ own too ("Save for later"): a set of kind `single`.
 - Ending a terminal ends its process session: the shell and every job it started, background
   ones in their own process groups included, found in the process table
   (`process::process_table::session_members`: `/proc` on Linux, `libproc` and `getsid` on macOS)
+  and signalled while the shell is a zombie (its pid still reserved). Windows has no sessions: for
+  now the shell's tree is ended with `taskkill /T /F` (what it started and left behind is not).
+- The user's shell (`process::user_shell`): `$SHELL`, else the account's; on Windows PowerShell
+  7 (`pwsh` on the `Path`), else Windows PowerShell (`%SystemRoot%\System32\WindowsPowerShell\
+  v1.0\powershell.exe`), else `%ComSpec%` (`cmd.exe`). Settings' shell, when set, comes first.
+  On Windows a program is looked up on the base environment's `Path` with `PATHEXT` before it is
+  given to the PTY (see Provider).
   and signalled while the shell is a zombie (its pid still reserved). Windows has no sessions: the
   shell is put in a job object of its own as soon as ConPTY started it (what it starts joins it);
   ending the terminal closes the job, which ends every process in it, and waits up to the grace for
@@ -405,6 +415,21 @@ own too ("Save for later"): a set of kind `single`.
   with the folders CLIs are usually installed in added after it (`process::usual_bin_folders`:
   `~/.local/bin`, the package managers' and the version managers', and on macOS Homebrew's
   `/opt/homebrew/{bin,sbin}` and `/usr/local/bin`, which an app opened from Finder lacks).
+- **On Windows** no login shell sets the environment up: Explorer starts every app with the
+  user's variables, so the user's environment is the app's own, without the launcher traces, with
+  the usual folders added after its `Path` (`AppEnvironment`, read at once and never cached):
+  `%USERPROFILE%\.local\bin` (Claude Code's native installer), `%APPDATA%\npm`, pnpm's, Bun's,
+  Cargo's, Deno's, Volta's, Scoop's, mise's, WinGet's links, Git's `cmd` and the GitHub CLI's
+  folder, nodejs (or nvm's link). Settings' shell is for terminals only there. Variable names are
+  matched in any case (`Path` is `PATH`: `shared::variable_value`). A bare name is looked up with
+  `PATHEXT`, kept to what can be started without a shell (`.com`, `.exe`, `.bat`, `.cmd`, in its
+  order): folder by folder, so `claude` is `claude.cmd` in npm's folder; never the extensionless
+  `sh` shim npm writes next to it, a `.ps1` or a `.js`. A `.cmd` is run through `cmd.exe` by
+  `std::process::Command`, which escapes its arguments for it (Rust ≥ 1.77.2); a PTY cannot
+  (`portable-pty` quotes for C programs only), so a batch file is started there only when every
+  argument is plain (letters, digits and `-_.,:;=/\+@#$*?~'[]{}`, no `%`, `!`, `^`, `&`, `|`, `<`,
+  `>`, `"`, `(`, `)` nor control characters); otherwise the terminal fails to start, naming the
+  argument (`PtyError::UnsafeBatchArgument`).
 - **`launch_plan`** (domain service): builds the command for *new* or *resume*:
 
 | Provider | New                                                                  | Resume                     |
@@ -1096,6 +1121,12 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
 - **Bridge**: messages pass through untouched; the bridge only frames them (`Content-Length`) and
   watches the lifecycle (it remembers the `initialize` result so a reconnecting editor gets no second
   handshake, and stops a server with `shutdown` + `exit` before killing its process group).
+- **Document URIs** (`features/language/domain/documentUri`): a path's `file://` URI is percent-encoded
+  per component (`/a b/c.ts` → `file:///a%20b/c.ts`); on Windows it is written as VS Code writes it, the
+  drive lower case with its colon escaped (`C:\a\b.ts` → `file:///c%3A/a/b.ts`), a share as the host. A
+  server may answer with another spelling (`file:///C:/a/b.ts`): on Windows the editor rewrites every
+  `file://` URI of a server's message to its own before lsp-client reads it (`withEditorFileUris`), since
+  lsp-client keys documents by URI; a URI read back gives the backend's path (`C:\a\b.ts`).
 - **Documentation is untrusted**: servers copy it from comments in the repository. The client renders it
   through `sanitizeDocumentation` (DOMPurify with an allow-list: text structure, code with its highlighting
   classes, lists, tables, http(s) links), and a click on one of its links opens the browser.
@@ -1400,7 +1431,7 @@ kind = "doc"
 - **What it does**: run the project's program (dev server, binary, `make` target, Compose stack) from
   the app, per worktree, and see its output next to the session that works on it.
 - **`RunConfiguration`** (per project): `key`, `name` (1–100 chars), `command` (a shell command,
-  `/bin/sh -c`), `cwd` (relative to the worktree, no `..`), `env` (≤ 100 variables), `port?`
+  `/bin/sh -c`; on Windows `powershell.exe -NoLogo -NoProfile -Command`), `cwd` (relative to the worktree, no `..`), `env` (≤ 100 variables), `port?`
   (`{var, default_port}`), `url_pattern?` (a regex; its first group, else its match, is the URL),
   `origin: user | package | cargo | make | compose`.
   - **Detected** in the context's worktree (`run_detector`, `workspace_detector`, `cargo_detector`, pure): `package.json` scripts (run with
@@ -1916,6 +1947,14 @@ UI rules:
   registry's `setKeyPlatform`); nothing else asks the system. A key pressed with `⌘` sends no release on
   macOS, so with `⌘` down a press is fresh unless the webview flags it a repeat, and releasing `⌘` forgets
   the keys pressed with it.
+- **Paths** (`shared/lib/paths`): every path the UI joins, splits, compares or shows goes through it
+  (`joinPath`, `baseName`, `parentOf`, `isInside`, `relativeTo`, `isSamePath`, `pathKey`, `trimmedPath`,
+  `renamedPath`), never a `/` of its own. Its style is decided once, at startup, like the keys (`main.tsx`
+  reads the webview's user agent through `shared/adapters/hostPathStyle` and calls `setPathStyle`):
+  `posix` on Linux and macOS; `windows` on Windows, where a path is rooted at a drive (`C:\`) or a share,
+  `\` and `/` separate alike, the paths it builds use `\` (the backend's spelling) and the case never
+  matters. Paths relative to a folder (the backend's, `relativeTo`'s) are `/`-separated everywhere. Tests
+  start POSIX (`shared/testing/setup.ts`); a test of Windows sets it.
 - **macOS menu bar** (`app_menu.rs`, Linux has none): the app menu (About, Services, Hide, Hide Others,
   Show All, Quit `⌘Q`), Edit (Undo, Redo, Cut, Copy, Paste, Select All: without them a WKWebView's `⌘C`,
   `⌘V`, `⌘Z`, `⌘A` do nothing in inputs and editors) and Window (Minimize, Zoom, Full Screen). It replaces
@@ -2375,7 +2414,7 @@ described.
 
 | Area                         | Limitation                                                                                   |
 | ---------------------------- | -------------------------------------------------------------------------------------------- |
-| Platform                     | **Linux** released; macOS and Windows being ported (§1.2): the previews' snapshots, native keys and response guard are WebKitGTK's (Linux only, §3.5 Preview). On Windows, for now: Claude Code's hooks need 2.1.139 or later there (they run without a shell); a process's start time is known to the second, so one started less than a second after a resource sample counts no CPU until the next (§3.5 Resources). |
+| Platform                     | **Linux** released; macOS and Windows being ported (§1.2): the previews' snapshots, native keys and response guard are WebKitGTK's (Linux only, §3.5 Preview). On Windows, for now: Claude Code's hooks need 2.1.139 or later there (they run without a shell); a process's start time is known to the second, so one started less than a second after a resource sample counts no CPU until the next (§3.5 Resources); the case of a path is ignored where folders are compared (known roots, worktrees, trust) and in the UI, while what is keyed by its exact path (an open file, a watcher's event) takes the spelling Windows gives (§3.2 Paths). |
 | Processes                    | No daemon: closing the app stops every CLI, terminal, run and language server. A session comes back as its **conversation** (`--resume` / `resume <id>`), not as its process; runs are not restored (§1.2, §4.2, Runs). |
 | Codex status                 | Codex reports through `notify` only: no permission decisions (the Inbox lists a waiting Codex session as "open session" only), and terminal output activity is the fallback for Working / Idle. Its hooks rarely name a folder, so its location is polled from its process's folder (§3.5 Provider, Inbox). |
 | Codex resume                 | A Codex session whose id was never bound (no `thread-id` from `notify` and no matching rollout file) cannot be resumed; it can only be restarted fresh (§3.5 Session, Provider). |

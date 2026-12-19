@@ -31,16 +31,29 @@ impl Fixture {
     }
 
     pub fn home_path(&self, relative: &str) -> PathBuf {
-        self.scratch.path().join(format!("home/{relative}"))
+        under(&self.scratch.path().join("home"), relative)
     }
 
     pub fn project(&self) -> PathBuf {
         self.scratch.path().join("project")
     }
 
+    /// `relative` (`/`-separated) in the project, as the module spells it.
+    pub fn project_path(&self, relative: &str) -> PathBuf {
+        under(&self.project(), relative)
+    }
+
     pub fn project_root(&self) -> String {
         self.project().display().to_string()
     }
+}
+
+/// `relative` (`/`-separated) under `folder`, joined part by part: the system's separators, as
+/// the module joins the paths it lists (`C:\\…\\home\\.claude\\skills` on Windows).
+fn under(folder: &Path, relative: &str) -> PathBuf {
+    let mut path = folder.to_path_buf();
+    path.extend(relative.split('/'));
+    path
 }
 
 pub struct Module {

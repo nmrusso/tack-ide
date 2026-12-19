@@ -77,7 +77,7 @@ fn value<'a>(entry: &'a str, key: &str) -> Option<&'a str> {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    ignore = "Unix only: the development desktop entry is a freedesktop file, for Linux"
 )]
 fn the_development_entry_names_the_app_id_and_the_development_build() {
     let home = scratch_dir();
@@ -103,7 +103,7 @@ fn the_development_entry_names_the_app_id_and_the_development_build() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    ignore = "Unix only: the development desktop entry is a freedesktop file, for Linux"
 )]
 fn removing_the_development_entry_leaves_nothing_behind() {
     let home = scratch_dir();

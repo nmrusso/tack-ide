@@ -54,6 +54,47 @@ Same lines as PLAN.md (S1–S8).
 - T1: Tauri's mock runtime links Common Controls 6 on Windows; the crates whose tests use it
   (`resources`, `sessions`, `terminals`) embed the manifest that asks for it in their test programs
   (`build.rs`, linker arguments only, no new crate).
+- T4: on Windows the user's environment is the app's own (`AppEnvironment`): Explorer starts every
+  app with the user's variables, as a new terminal gets them, so no shell is asked and nothing is
+  cached; the usual folders of CLIs (Claude Code's `%USERPROFILE%\.local\bin`, npm's
+  `%APPDATA%\npm`, the package and version managers', Git's, the GitHub CLI's, nodejs) are added
+  after its `Path`. Settings' shell is for terminals only there.
+- T4: variable names are compared in any case on Windows (`shared::is_same_variable`,
+  `variable_value`): `Path` is `PATH`, in the lookup, the overlays, the launcher traces, the git
+  environment and the bounded runs. `HOME` falls back to `USERPROFILE` for Codex's home and git's
+  global config.
+- T4: `PATHEXT` is kept to `.com`, `.exe`, `.bat` and `.cmd` (in its order): what `CreateProcess`
+  and `std` can start without a shell. The lookup goes folder by folder, so the first folder that
+  has the program wins, whatever its extension; an extensionless file (npm's `sh` shim) is never
+  taken, nor a `.ps1` or `.js`. A name that already has one of those extensions is taken as is.
+- T4: batch files and BatBadBut: `std::process::Command` (Rust ≥ 1.77.2, the workspace has 1.95)
+  runs a `.cmd`/`.bat` through `cmd.exe` and escapes its arguments for it (refusing what it cannot),
+  so the bounded runs (`git`, `gh`, `--version`, assist) need nothing more. `portable-pty` only
+  quotes for C programs, so the PTY resolves the program itself on Windows and refuses a batch file
+  whose arguments are not plain (`PtyError::UnsafeBatchArgument`). For T3: Claude's
+  `--settings <json>` and Codex's `-c notify=[…]` hold `"`, so with `claude.cmd`/`codex.cmd` the
+  hook settings must reach the CLI through a file, or the session will not start.
+- T4: the terminal's default shell on Windows is PowerShell 7 (`pwsh` on the `Path`), else Windows
+  PowerShell, else `%ComSpec%`, else `cmd.exe`. Runs use `powershell.exe -NoLogo -NoProfile
+  -Command` there: simple commands (`pnpm run dev`, `exit 3`, `;`) read alike, but a command that
+  reads its port writes `$env:PORT` there, not `$PORT`.
+- T4: the tests' fake programs are one std-only Rust program (`crates/test-support/fakes`, built by
+  test-support's `build.rs` with `$RUSTC`, also a `[[bin]]` so clippy and fmt see it) that plays
+  the role it is installed as: on Unix a symlink to a hard link named after its role (a copy could
+  be "text file busy" while another test thread writes one), on Windows a copy `name.exe` with a
+  `name.role` file next to it. Roles: the CLIs' version and session fakes, the assist CLI, `gh`,
+  `git` recorders, a language server (the old `fake_lsp.py`), and `steps`, a tiny script runner
+  for what `sh -c` did. No new dependency.
+- T4: what stays ignored on Windows and why: shell-typed PTY tests (`/bin/sh` driven by typed
+  commands; ConPTY redraws what a program prints, so their byte counts do not hold) are "Unix
+  only", and Windows' default shell has a test of its own; a session leader (`setsid`), `exec >&-`
+  and the login shell's environment are Unix only; what kills a tree or a background job is T2;
+  the raw-input session test stays T4 (the fake would need the console API to read raw, and
+  `unsafe` is forbidden). The PTY tests that wait for a process to end (a terminal's program, a
+  session's CLI, a run) are ported to the fake programs but hung on the Windows runner (ConPTY's
+  end, the terminals' session end): T2's, labelled so. `trusting_everything` (test-support)
+  trusts `/` as every folder, also on Windows, where no path starts with it.
+
 - T2: a process the app starts on Windows goes in a job object of its own that ends everything in it
   when closed (`win32job`, a safe API over the `windows` crate the tree already links; `process-wrap`
   was set aside: it brings another `windows` version, and its job-aware wait waits for the whole job,
@@ -179,3 +220,39 @@ Same lines as PLAN.md (S1–S8).
   `windows-preview.yml` (a push to `windows-port` or `desktop-ports`), which installs the installer
   silently on the runner, checks the install folder, the bundle mark and the `HKCU` registration, and
   uninstalls it. The release's gate runs on Windows too.
+- T5: canonical paths come from `dunce::canonicalize` (the crate Tauri already links), never
+  `std::fs::canonicalize`, whose Windows form (`\\?\C:\…`) git refuses ("could not create leading
+  directories", read as a host name), a POSIX `sh` mangles (its `?` is a glob) and the user's own paths
+  never equal. `dunce` drops the prefix only when a plain path names the same file (no reserved name, no
+  path over `MAX_PATH`).
+- T5: `shared::AbsolutePath` is the one key on Windows too: separators made `\`, the drive upper case,
+  `\\?\` taken off (`dunce::simplified`, pure), so `c:/work/app`, `\\?\C:\work\app` and
+  `C:\work\app\` key alike. Git prints `C:/…`: paths read from it go through it. A `RelativePath` splits
+  on `\` too on Windows (`..\x` climbs there and is refused) and refuses a `:` in any component (a drive
+  would replace the root when joined, a stream names another file's data); it resolves component by
+  component, so built paths have the system's separators.
+- T5: case is ignored where folders are compared (`shared::is_within`, `is_same_path`: component by
+  component, Unicode lower case on Windows, exact elsewhere): known roots, worktree attribution, folder
+  trust, followed worktrees, file roots, session folders, workflow projects, path aliases. What is keyed by
+  its exact path (an open file, a watcher's event) keeps the spelling Windows gives, which is the same
+  wherever the app canonicalizes.
+- T5: the UI's paths go through `shared/lib/paths`, its style decided once at startup from the webview's
+  user agent (`hostPathStyle`, as `hostKeyPlatform`): on Windows a drive or a share is the root, `\` and
+  `/` separate alike, built paths use `\`, case is ignored. Relative paths stay `/`-separated everywhere,
+  as the backend sends them (git does too on Windows).
+- T5: document URIs on Windows are VS Code's (`file:///c%3A/a/b.ts`), what most servers expect; a server
+  that answers `file:///C:/a/b.ts` (rust-analyzer's `url`) is rewritten to the editor's spelling before
+  lsp-client, which keys documents by URI, reads it (`withEditorFileUris`, keys of a workspace edit
+  included).
+- T5: tests name folders that need not exist with `test_support::abs("/work/app")` (`C:\work\app` on
+  Windows); a TOML or JSON fixture writes a Windows path as a literal string or with `/` (`\U` is an
+  escape there).
+- T5: Windows file semantics met by the tests and handled: a locked file cannot be read by another handle
+  (the instance-lock tests read once it is let go); a folder that holds an open file cannot be renamed, so
+  the old build's data moves with its lock let go on Windows (an old build starting meanwhile holds its
+  files open, and the move is refused then); append-only access cannot grow a file; a folder's times are set
+  through a handle opened with backup semantics. FIFOs and endless devices do not exist there: those tests
+  are Unix only.
+- T5: the 11 language tests that "crashed the test program" on Windows were a test bug: a fake's gate
+  asserted while holding its mutex, so a failure (the opens failed on `/work/repo`) poisoned it, and its
+  `Drop` panicked while unwinding: an abort (`0xc0000409`). The gate now survives a poisoned lock.

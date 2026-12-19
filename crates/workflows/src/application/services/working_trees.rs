@@ -55,7 +55,7 @@ impl WorkingTrees {
             .into_iter()
             .map(|worktree| worktree.path)
             .collect();
-        if !roots.iter().any(|known| known == root) {
+        if !roots.iter().any(|known| shared::is_same_path(known, root)) {
             roots.insert(0, root.to_path_buf());
         }
         roots

@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 use test_support::unix::symlink;
@@ -282,19 +282,14 @@ fn a_profile_that_links_out_of_the_root_is_refused() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_profile_that_links_to_a_file_of_the_root_is_read() {
     let scratch = scratch_dir();
     scratch.write("docs/profile.toml", SDD_PROFILE);
     scratch.folder(".tack");
-    symlink(
-        "../docs/profile.toml",
-        scratch.path().join(".tack/workflow.toml"),
-    )
-    .expect("link");
+    // The target with the system's separators: Windows does not follow a link whose relative
+    // target is `/`-separated.
+    let target: PathBuf = ["..", "docs", "profile.toml"].iter().collect();
+    symlink(target, scratch.path().join(".tack/workflow.toml")).expect("link");
     assert_eq!(resolve(&scratch).ok(), Some(Some("SDD".to_owned())));
 }
 
@@ -336,7 +331,7 @@ const CHILD_MEMORY_KIB: u32 = 1024 * 1024;
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T5: Windows file semantics (sharing, locks, special files)"
+    ignore = "Unix only: Windows has no endless device (`/dev/zero`) a file can link to, nor `/bin/sh`"
 )]
 fn a_profile_that_links_to_an_endless_device_is_refused() {
     // The memory is bounded on Linux only: macOS has no `ulimit -v`. Elsewhere the child still

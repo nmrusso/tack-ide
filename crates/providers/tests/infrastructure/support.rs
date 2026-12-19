@@ -2,7 +2,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
-use test_support::unix::symlink;
 
 use providers::wiring::{ProviderHandlers, ProviderPorts, binary_locator};
 use serde_json::Value;
@@ -24,17 +23,10 @@ impl BinDir {
         self.0.path()
     }
 
-    /// Puts the fixture script `fixture` on this dir as `name`.
-    ///
-    /// A symlink to a committed script, not a freshly written one: executing a file another
-    /// test thread may still hold open for writing fails with "text file busy".
-    pub fn link(&self, name: &str, fixture: &str) -> PathBuf {
-        let target = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/infrastructure/fixtures")
-            .join(fixture);
-        let link = self.path().join(name);
-        symlink(target, &link).expect("fixture link");
-        link
+    /// Installs the fake program playing `role` (`test_support::fake_program`) on this dir as
+    /// `name` (`name.exe` on Windows).
+    pub fn install(&self, name: &str, role: &str) -> PathBuf {
+        test_support::fake_program(self.path(), name, role)
     }
 
     /// A regular, non-executable file named `name`.

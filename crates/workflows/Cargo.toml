@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Canonical paths without `\\?\` on Windows.
+dunce.workspace = true
 shared.workspace = true
 # Files and git through the Files and Changes modules' contracts.
 files.workspace = true

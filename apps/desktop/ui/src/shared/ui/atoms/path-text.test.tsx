@@ -22,6 +22,14 @@ describe("splitForMiddleTruncation", () => {
   it("keeps an absolute path's root with its first folder", () => {
     expect(splitForMiddleTruncation("/home/dev/code/acme")).toEqual({ head: "/home/", middle: "dev/code/", tail: "acme" });
   });
+
+  it("cuts a Windows path at its backslashes, its drive with its first folder", () => {
+    expect(splitForMiddleTruncation("C:\\Users\\dev\\code\\acme")).toEqual({
+      head: "C:\\Users\\",
+      middle: "dev\\code\\",
+      tail: "acme",
+    });
+  });
 });
 
 describe("PathText", () => {

@@ -32,10 +32,10 @@ fn covering<'a>(
     let worktrees = scope
         .worktrees
         .iter()
-        .filter(|worktree| !scope.root.starts_with(worktree));
+        .filter(|worktree| !shared::is_within(&scope.root, worktree));
     std::iter::once((&scope.root, true))
         .chain(worktrees.map(|worktree| (worktree, false)))
-        .filter(|(covered, _)| folder.starts_with(covered))
+        .filter(|(covered, _)| shared::is_within(folder, covered))
         .map(|(covered, is_root)| (covered.components().count(), is_root))
 }
 

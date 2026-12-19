@@ -24,10 +24,6 @@ fn is_unknown(error: Option<WorkflowError>) -> bool {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_root_that_is_no_open_project_nor_session_folder_is_refused() {
     let fixture = with_profile();
     fixture
@@ -72,10 +68,6 @@ fn a_root_that_is_no_open_project_nor_session_folder_is_refused() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_known_root_is_served_and_any_root_can_still_be_unwatched() {
     let fixture = with_profile();
     fixture.handlers.restrict_roots_to(Arc::new(Only(ROOT)));

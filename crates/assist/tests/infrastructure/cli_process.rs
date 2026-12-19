@@ -26,7 +26,7 @@ fn reaped(pid: i32) -> bool {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
 )]
 fn a_supervisor_that_ends_before_reaping_kills_and_reaps_the_cli() {
     let fake = FakeRun::new();

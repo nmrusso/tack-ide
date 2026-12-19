@@ -76,7 +76,7 @@ impl FolderId {
     /// The folder at `path`; `None` when it is not one.
     #[cfg(not(unix))]
     fn of(path: &Path) -> Option<Self> {
-        let real_path = fs::canonicalize(path).ok()?;
+        let real_path = dunce::canonicalize(path).ok()?;
         real_path.is_dir().then_some(Self { real_path })
     }
 }
@@ -101,7 +101,7 @@ impl EntryWatches {
     pub(crate) fn new(root: &Path, entries: BTreeSet<OsString>, limits: WatchLimits) -> Self {
         Self {
             root: root.to_path_buf(),
-            real_root: fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf()),
+            real_root: dunce::canonicalize(root).unwrap_or_else(|_| root.to_path_buf()),
             limits,
             state: Mutex::new(State {
                 entries,
@@ -323,7 +323,7 @@ impl Walk<'_> {
 
     /// An entry that is, or leads to, a folder of the root: one of its own, whatever its size.
     fn is_inside_the_root(&self, entry: &Path) -> bool {
-        fs::canonicalize(entry).is_ok_and(|folder| folder.starts_with(&self.watches.real_root))
+        dunce::canonicalize(entry).is_ok_and(|folder| folder.starts_with(&self.watches.real_root))
     }
 
     fn run(&mut self) {

@@ -235,7 +235,10 @@ impl BoundedCommand {
     /// The value `name` has for the command: as set or removed here, else the app's own (none
     /// once [`environment`](Self::environment) replaced it).
     fn variable(&self, name: &str) -> Option<OsString> {
-        match self.command.get_envs().find(|(set, _)| *set == name) {
+        match self.command.get_envs().find(|(set, _)| {
+            set.to_str()
+                .is_some_and(|set| shared::is_same_variable(set, name))
+        }) {
             Some((_, value)) => value.map(OsStr::to_os_string),
             None if self.replaced_environment => None,
             None => std::env::var_os(name),

@@ -11,14 +11,14 @@ use providers::{ProviderKind, ProviderKindView};
 use serde_json::json;
 use shared::KnownRoots;
 
-use test_support::drain;
+use test_support::{abs, drain};
 
 use crate::fakes::{FakeFiles, ROOT, TWO_MINUTES, World};
 
 pub fn edit(instruction: &str) -> StartAssistCommand {
     StartAssistCommand {
         mode: AssistModeView::Edit,
-        root: ROOT.to_owned(),
+        root: ROOT.to_string(),
         file_path: "src/lib.rs".to_owned(),
         language: Some("rust".to_owned()),
         target: AssistTargetView::Selection {
@@ -65,10 +65,6 @@ fn markers_of(prompt: &str) -> (String, String) {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn an_edit_runs_read_only_context_on_the_settings_provider_in_the_root() {
     let world = World::new();
     world.preferences.set(AssistantDefaults {
@@ -83,7 +79,7 @@ fn an_edit_runs_read_only_context_on_the_settings_provider_in_the_root() {
     assert_eq!(started.request_id.len(), 36, "a uuid");
     assert!(world.codex.runs().is_empty());
     let run = world.claude.last_run();
-    assert_eq!(run.cwd, PathBuf::from(ROOT));
+    assert_eq!(run.cwd, PathBuf::from(ROOT.as_str()));
     assert_eq!(run.model.as_deref(), Some("haiku"));
     assert!(!run.loads_project_context());
     assert_eq!(run.timeout, Duration::from_secs(45));
@@ -101,10 +97,6 @@ fn an_edit_runs_read_only_context_on_the_settings_provider_in_the_root() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_project_context_loads_only_in_a_trusted_root_whatever_settings_say() {
     let world = World::new();
     assert!(AssistantDefaults::default().load_project_context);
@@ -112,7 +104,7 @@ fn the_project_context_loads_only_in_a_trusted_root_whatever_settings_say() {
     assert!(world.claude.last_run().loads_project_context(), "trusted");
 
     world.trusted.revoke("/");
-    world.trusted.trust("/work/other");
+    world.trusted.trust(abs("/work/other"));
     for provider in [ProviderKindView::Claude, ProviderKindView::Codex] {
         start(
             &world,
@@ -125,7 +117,7 @@ fn the_project_context_loads_only_in_a_trusted_root_whatever_settings_say() {
     assert!(!world.claude.last_run().loads_project_context());
     assert!(!world.codex.last_run().loads_project_context());
 
-    world.trusted.trust(ROOT);
+    world.trusted.trust(ROOT.as_str());
     start(&world, edit("x"));
     assert!(
         world.claude.last_run().loads_project_context(),
@@ -134,10 +126,6 @@ fn the_project_context_loads_only_in_a_trusted_root_whatever_settings_say() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_request_can_override_provider_and_model_and_each_provider_has_its_model() {
     let world = World::new();
     world.preferences.set(AssistantDefaults {
@@ -176,10 +164,6 @@ fn the_request_can_override_provider_and_model_and_each_provider_has_its_model()
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn progress_streams_with_the_request_id_and_an_edit_ends_with_the_code_between_the_markers() {
     let world = World::new();
     let mut progress = world.progress();
@@ -220,10 +204,6 @@ fn progress_streams_with_the_request_id_and_an_edit_ends_with_the_code_between_t
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn an_edit_answer_without_the_markers_is_bad_output() {
     let world = World::new();
     let mut progress = world.progress();
@@ -241,10 +221,6 @@ fn an_edit_answer_without_the_markers_is_bad_output() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_question_ends_with_markdown() {
     let world = World::new();
     let mut progress = world.progress();
@@ -276,10 +252,6 @@ fn a_question_ends_with_markdown() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn an_engine_failure_is_published_and_nothing_after_the_last_step() {
     let world = World::new();
     let mut progress = world.progress();
@@ -302,10 +274,6 @@ fn an_engine_failure_is_published_and_nothing_after_the_last_step() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_cli_that_cannot_start_refuses_the_request_and_nothing_is_published() {
     let world = World::new();
     let mut progress = world.progress();
@@ -334,10 +302,6 @@ fn a_cli_that_cannot_start_refuses_the_request_and_nothing_is_published() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn mentioned_files_are_read_once_from_the_root_and_given_as_context() {
     let world = World::new();
 
@@ -363,10 +327,6 @@ fn mentioned_files_are_read_once_from_the_root_and_given_as_context() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_mention_that_is_missing_binary_outside_or_too_many_refuses_the_request() {
     let files = FakeFiles::with(&[("src/lib.rs", "fn main() {}\n")]);
     files.binary("logo.png");
@@ -396,19 +356,15 @@ fn a_mention_that_is_missing_binary_outside_or_too_many_refuses_the_request() {
     assert!(world.claude.runs().is_empty());
 }
 
-struct Only(&'static str);
+struct Only(String);
 
 impl KnownRoots for Only {
     fn contains(&self, path: &Path) -> bool {
-        path.starts_with(self.0)
+        path.starts_with(&self.0)
     }
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_root_must_be_absolute_known_and_hold_the_file() {
     let world = World::new();
 
@@ -439,7 +395,7 @@ fn the_root_must_be_absolute_known_and_hold_the_file() {
 
     world
         .handlers
-        .restrict_roots_to(Arc::new(Only("/elsewhere")));
+        .restrict_roots_to(Arc::new(Only(abs("/elsewhere"))));
     assert!(matches!(
         refused(&world, edit("x")),
         AssistError::UnknownRoot(_)
@@ -448,10 +404,6 @@ fn the_root_must_be_absolute_known_and_hold_the_file() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_blank_instruction_or_a_flag_as_model_is_refused_before_anything_runs() {
     let world = World::new();
 
@@ -467,10 +419,6 @@ fn a_blank_instruction_or_a_flag_as_model_is_refused_before_anything_runs() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_follow_up_gives_the_previous_attempt() {
     let world = World::new();
 

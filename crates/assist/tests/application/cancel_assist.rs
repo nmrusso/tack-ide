@@ -13,10 +13,6 @@ use crate::fakes::World;
 use crate::start_assist::edit;
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn cancelling_a_running_request_asks_its_run_to_stop() {
     let world = World::new();
     let mut progress = world.progress();
@@ -48,10 +44,6 @@ fn cancelling_a_running_request_asks_its_run_to_stop() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn cancelling_a_finished_or_unknown_request_does_nothing_and_a_malformed_id_is_refused() {
     let world = World::new();
     let started = world
@@ -82,10 +74,6 @@ fn cancelling_a_finished_or_unknown_request_does_nothing_and_a_malformed_id_is_r
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn cancelling_all_stops_every_running_request() {
     let world = World::new();
     for _ in 0..2 {
@@ -119,10 +107,6 @@ fn cancelling_all_stops_every_running_request() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn cancelling_all_returns_once_every_run_ended() {
     let world = World::new();
     let mut progress = world.progress();
@@ -166,10 +150,6 @@ fn cancelling_all_returns_once_every_run_ended() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn cancelling_all_wakes_when_the_last_run_ends() {
     let world = World::new();
     for provider in [ProviderKindView::Claude, ProviderKindView::Codex] {

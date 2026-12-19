@@ -1,13 +1,12 @@
-import { baseName } from "@/shared/lib/paths";
+import { baseName, isInside, trimmedPath } from "@/shared/lib/paths";
 import type { ProjectWorktree } from "./types";
 
 /** The worktree `path` is in (the deepest one: a linked worktree inside the main one wins). */
 export function worktreeContaining(worktrees: readonly ProjectWorktree[], path: string): ProjectWorktree | undefined {
   let found: ProjectWorktree | undefined;
   for (const worktree of worktrees) {
-    const root = worktree.path.replace(/\/$/, "");
-    const inside = path === root || path.startsWith(`${root}/`);
-    if (inside && (!found || root.length > found.path.length)) found = worktree;
+    const root = trimmedPath(worktree.path);
+    if (isInside(root, path) && (!found || root.length > trimmedPath(found.path).length)) found = worktree;
   }
   return found;
 }

@@ -5,7 +5,8 @@
 //! cause a module error keeps as its `source` (`FailureCause`), the event bus port (`EventBus`)
 //! with its tokio broadcast implementation, the clock port (`Clock`) with a system and a fixed
 //! implementation, and the process environment port
-//! (`ProcessEnvironment`: what processes started for the user get) with a fixed one, the one
+//! (`ProcessEnvironment`: what processes started for the user get) with a fixed one and the one
+//! rule for its variables' names (`is_same_variable`: no case on Windows), the one
 //! command error shape (`command_error!`: the `{ kind, message }` struct the UI receives, a
 //! `CommandError`), the one place a failed Tauri command is logged (`report_command_failure`:
 //! WARN, DEBUG for the kinds that are expected answers, `CommandFailureKind`), called once at the
@@ -15,7 +16,9 @@
 //! only there may something run the folder's own code by itself), and the path value objects every module
 //! validates its inputs with under one normalization rule (`RelativePath`, which never leaves its
 //! root, and `AbsolutePath`, the one key of a worktree; `PathError` says why a text is neither),
-//! and `PathAlias`, a folder's given and real spellings (a watcher on macOS reports the real one).
+//! and `PathAlias`, a folder's given and real spellings (a watcher on macOS reports the real one),
+//! and how two paths compare as the system compares them (`is_same_path`, `is_within`: no case on
+//! Windows).
 //!
 //! It also holds the one implementation of each concurrency pattern the modules share: an event
 //! subscriber whose handlers run on the blocking pool (`EventSubscription::spawn_subscriber`,
@@ -57,6 +60,7 @@ pub use debounce::debounce_windows::DebounceWindows;
 pub use debounce::debouncer::Debouncer;
 pub use environment::fixed_process_environment::FixedProcessEnvironment;
 pub use environment::process_environment::ProcessEnvironment;
+pub use environment::variable_name::{is_same_variable, variable_value};
 pub use errors::error_chain::error_chain;
 pub use errors::failure_cause::FailureCause;
 pub use errors::shared_error::SharedError;
@@ -74,6 +78,7 @@ pub use output::output_flows::OutputFlows;
 pub use output::output_tail::OutputTail;
 pub use paths::absolute_path::AbsolutePath;
 pub use paths::path_alias::PathAlias;
+pub use paths::path_comparison::{is_same_path, is_within};
 pub use paths::path_error::PathError;
 pub use paths::relative_path::RelativePath;
 pub use roots::known_roots::KnownRoots;

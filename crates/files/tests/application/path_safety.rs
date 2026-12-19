@@ -6,7 +6,7 @@ use files::{
     MoveEntryCommand, ReadFileQuery, RenameEntryCommand, WriteFileCommand,
 };
 
-use crate::fakes::{Fixture, ROOT, at, fixture};
+use crate::fakes::{Fixture, at, fixture, root};
 
 fn guarded() -> Fixture {
     let fixture = fixture();
@@ -34,20 +34,16 @@ fn is_outside(result: Result<impl std::fmt::Debug, FilesError>) -> bool {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn files_outside_cannot_be_read_or_written() {
     let fixture = guarded();
     for path in ESCAPES {
         let read = fixture.handlers.read_file.handle(ReadFileQuery {
-            root: ROOT.to_owned(),
+            root: root(),
             path: path.to_owned(),
         });
         assert!(is_outside(read), "read {path}");
         let write = fixture.handlers.write_file.handle(WriteFileCommand {
-            root: ROOT.to_owned(),
+            root: root(),
             path: path.to_owned(),
             content: "pwned".to_owned(),
             expected_hash: String::new(),
@@ -63,22 +59,18 @@ fn files_outside_cannot_be_read_or_written() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn folders_outside_cannot_be_listed_or_created_in() {
     let fixture = guarded();
     for path in ["..", "/outside", "escape", "../app-old"] {
         let list = fixture.handlers.list_directory.handle(ListDirectoryQuery {
-            root: ROOT.to_owned(),
+            root: root(),
             path: path.to_owned(),
             show_hidden: true,
             show_ignored: true,
         });
         assert!(is_outside(list), "list {path}");
         let create = fixture.handlers.create_file.handle(CreateFileCommand {
-            root: ROOT.to_owned(),
+            root: root(),
             parent: path.to_owned(),
             name: "x.txt".to_owned(),
         });
@@ -88,10 +80,6 @@ fn folders_outside_cannot_be_listed_or_created_in() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn entries_outside_cannot_be_renamed_moved_duplicated_or_deleted() {
     let fixture = guarded();
     let before = fixture.fs.snapshot();
@@ -102,13 +90,13 @@ fn entries_outside_cannot_be_renamed_moved_duplicated_or_deleted() {
         "/work/app-old/x.txt",
     ] {
         let rename = fixture.handlers.rename_entry.handle(RenameEntryCommand {
-            root: ROOT.to_owned(),
+            root: root(),
             path: path.to_owned(),
             new_name: "y.txt".to_owned(),
         });
         assert!(is_outside(rename), "rename {path}");
         let moved = fixture.handlers.move_entry.handle(MoveEntryCommand {
-            root: ROOT.to_owned(),
+            root: root(),
             path: path.to_owned(),
             target_dir: "src".to_owned(),
         });
@@ -117,12 +105,12 @@ fn entries_outside_cannot_be_renamed_moved_duplicated_or_deleted() {
             .handlers
             .duplicate_entry
             .handle(DuplicateEntryCommand {
-                root: ROOT.to_owned(),
+                root: root(),
                 path: path.to_owned(),
             });
         assert!(is_outside(duplicated), "duplicate {path}");
         let deleted = fixture.handlers.delete_entry.handle(DeleteEntryCommand {
-            root: ROOT.to_owned(),
+            root: root(),
             path: path.to_owned(),
         });
         assert!(is_outside(deleted), "delete {path}");
@@ -131,15 +119,11 @@ fn entries_outside_cannot_be_renamed_moved_duplicated_or_deleted() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn nothing_can_be_moved_out_of_the_root() {
     let fixture = guarded();
     for target in ["..", "/outside", "escape", "/work/app-old"] {
         let moved = fixture.handlers.move_entry.handle(MoveEntryCommand {
-            root: ROOT.to_owned(),
+            root: root(),
             path: "src/a.rs".to_owned(),
             target_dir: target.to_owned(),
         });

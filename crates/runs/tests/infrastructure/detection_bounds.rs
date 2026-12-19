@@ -345,10 +345,6 @@ fn many_large_manifests_stop_at_the_total_read() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn manifests_and_folders_outside_the_root_are_not_read() {
     let outside = scratch_dir();
     outside.write("package.json", r#"{"scripts": {"outside": "x"}}"#);
@@ -363,8 +359,9 @@ fn manifests_and_folders_outside_the_root_are_not_read() {
     );
     root.write(
         "Cargo.toml",
+        // The absolute member as a literal string: a Windows path's `\` is no escape there.
         format!(
-            "[workspace]\nmembers = [\"linked\", \"../{name}\", \"{}\", \"inside\"]\n",
+            "[workspace]\nmembers = [\"linked\", \"../{name}\", '{}', \"inside\"]\n",
             outside.path().display()
         ),
     );

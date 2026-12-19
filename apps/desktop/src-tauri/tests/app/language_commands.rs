@@ -7,7 +7,7 @@
     reason = "test helpers outside `#[test]` fns fail loudly on broken setup"
 )]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use language::wiring::{LanguageConfig, LanguageHandlers};
@@ -24,7 +24,7 @@ use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use test_support::{FakeTrustedRoots, trusting_everything};
 
 /// The test's own environment with `fixtures` first on its `PATH`: the fake server is found
-/// there, the `python3` it runs with on the rest.
+/// there.
 fn environment_finding(fixtures: &Path) -> Arc<dyn ProcessEnvironment> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let path = std::env::join_paths(
@@ -35,10 +35,18 @@ fn environment_finding(fixtures: &Path) -> Arc<dyn ProcessEnvironment> {
     .expect("UTF-8 PATH");
     let variables = std::env::vars_os()
         .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
-        .filter(|(name, _)| name != "PATH")
+        .filter(|(name, _)| !shared::is_same_variable(name, "PATH"))
         .chain(std::iter::once(("PATH".to_owned(), path)))
         .collect();
     Arc::new(FixedProcessEnvironment::new(variables))
+}
+
+/// The folder of the fake language server (`test_support`'s fake program in its `lsp` role).
+fn fake_server_dir() -> PathBuf {
+    test_support::fake_program_playing("lsp")
+        .parent()
+        .expect("its folder")
+        .to_path_buf()
 }
 
 fn app_window() -> WebviewWindow<MockRuntime> {
@@ -49,7 +57,7 @@ fn app_window_trusting(trusted: Arc<FakeTrustedRoots>) -> WebviewWindow<MockRunt
     let catalog = LanguageServerCatalog::empty()
         .with_server(LanguageServerSpec::new(
             vec![LanguageId::new("fake").expect("id")],
-            "fake_lsp.py",
+            "tack-fake",
             Vec::new(),
             "",
         ))
@@ -59,8 +67,7 @@ fn app_window_trusting(trusted: Arc<FakeTrustedRoots>) -> WebviewWindow<MockRunt
             Vec::new(),
             "npm install -g ghost-language-server",
         ));
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../crates/language/tests/infrastructure/fixtures");
+    let fixtures = fake_server_dir();
     let handlers = specta_builder::<MockRuntime>();
     let app = mock_builder()
         .manage(shared::OutputFlows::default())
@@ -98,7 +105,7 @@ fn invoke(window: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Re
 }
 
 fn open(window: &WebviewWindow<MockRuntime>, language: &str) -> Value {
-    let root = std::env::temp_dir().canonicalize().expect("temp dir");
+    let root = dunce::canonicalize(std::env::temp_dir()).expect("temp dir");
     invoke(
         window,
         "open_language_document",
@@ -114,10 +121,6 @@ fn open(window: &WebviewWindow<MockRuntime>, language: &str) -> Value {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: the trusted folder is not recognized through `\\\\?\\` paths; its fake server is a script (T4)"
-)]
 fn opens_connects_sends_closes_and_stops_a_server() {
     let window = app_window();
 
@@ -158,10 +161,6 @@ fn opens_connects_sends_closes_and_stops_a_server() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: the trusted folder is not recognized through `\\\\?\\` paths; its fake server is a script (T4)"
-)]
 fn a_missing_server_is_reported_with_its_install_command() {
     let window = app_window();
 
@@ -186,7 +185,7 @@ fn an_untrusted_folder_is_reported_and_starts_nothing() {
 
     assert_eq!(
         opened,
-        json!({ "status": "untrusted", "languageId": "fake", "program": "fake_lsp.py" })
+        json!({ "status": "untrusted", "languageId": "fake", "program": "tack-fake" })
     );
     let listed = invoke(&window, "list_language_servers", json!({})).expect("listed");
     assert_eq!(listed, json!([]));

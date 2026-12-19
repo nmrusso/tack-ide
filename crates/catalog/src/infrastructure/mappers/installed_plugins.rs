@@ -22,7 +22,7 @@ impl PluginInstall {
     pub(crate) fn applies_to(&self, root: Option<&Path>) -> bool {
         match &self.project {
             None => true,
-            Some(project) => root.is_some_and(|root| root == project),
+            Some(project) => root.is_some_and(|root| shared::is_same_path(root, project)),
         }
     }
 }

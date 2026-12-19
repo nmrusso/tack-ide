@@ -36,9 +36,11 @@ impl Scratch {
         self.path().join("outside")
     }
 
-    /// `relative` under the root, as a string.
+    /// `relative` (`/`-separated) under the root, as a string with the system's separators.
     pub fn at(&self, relative: &str) -> String {
-        self.root().join(relative).display().to_string()
+        let mut path = self.root();
+        path.extend(Path::new(relative).components());
+        path.display().to_string()
     }
 
     /// Writes `content` to `relative` under the root, creating its folders.

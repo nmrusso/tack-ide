@@ -17,10 +17,6 @@ fn bridge_without_check() -> Bridge {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn building_the_handlers_starts_no_unused_server_check() {
     let bridge = bridge_without_check();
     let (id, client) = bridge.start();
@@ -34,10 +30,6 @@ fn building_the_handlers_starts_no_unused_server_check() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn the_started_check_stops_a_server_whose_grace_ran_out() {
     let bridge = bridge_without_check();
     let (id, client) = bridge.start();
@@ -54,10 +46,6 @@ fn the_started_check_stops_a_server_whose_grace_ran_out() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn a_stopped_check_stops_no_more_servers() {
     let bridge = bridge_without_check();
     let check = bridge

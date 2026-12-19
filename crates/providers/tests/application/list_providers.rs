@@ -1,15 +1,10 @@
-use std::path::PathBuf;
-
 use providers::VersionProbeError;
 use serde_json::json;
+use test_support::{abs, abs_path};
 
 use crate::fakes::{fixture, list};
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn lists_every_provider_with_its_path_and_version() {
     let fixture = fixture();
     fixture
@@ -24,7 +19,7 @@ fn lists_every_provider_with_its_path_and_version() {
                 "kind": "claude",
                 "status": {
                     "state": "available",
-                    "binaryPath": "/fake/bin/claude",
+                    "binaryPath": abs("/fake/bin/claude"),
                     "version": "2.1.346 (Claude Code)",
                 },
                 "cliCompatibility": { "state": "tested", "testedRange": "2.1.x" },
@@ -33,7 +28,7 @@ fn lists_every_provider_with_its_path_and_version() {
                 "kind": "codex",
                 "status": {
                     "state": "available",
-                    "binaryPath": "/fake/bin/codex",
+                    "binaryPath": abs("/fake/bin/codex"),
                     "version": "codex-cli 0.169.0",
                 },
                 "cliCompatibility": { "state": "tested", "testedRange": "0.169.x" },
@@ -60,15 +55,11 @@ fn a_provider_not_on_path_is_not_installed_and_never_asked_its_version() {
     assert_eq!(providers[1]["status"]["state"], json!("available"));
     assert_eq!(
         fixture.locator.version_calls(),
-        [PathBuf::from("/fake/bin/codex")]
+        [abs_path("/fake/bin/codex")]
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn a_provider_whose_version_times_out_or_fails_is_unresponsive() {
     let fixture = fixture();
     fixture.locator.install(
@@ -87,12 +78,12 @@ fn a_provider_whose_version_times_out_or_fails_is_unresponsive() {
         vec![
             json!({
                 "kind": "claude",
-                "status": { "state": "unresponsive", "binaryPath": "/fake/bin/claude" },
+                "status": { "state": "unresponsive", "binaryPath": abs("/fake/bin/claude") },
                 "cliCompatibility": { "state": "unknown", "testedRange": "2.1.x" },
             }),
             json!({
                 "kind": "codex",
-                "status": { "state": "unresponsive", "binaryPath": "/fake/bin/codex" },
+                "status": { "state": "unresponsive", "binaryPath": abs("/fake/bin/codex") },
                 "cliCompatibility": { "state": "unknown", "testedRange": "0.169.x" },
             }),
         ]

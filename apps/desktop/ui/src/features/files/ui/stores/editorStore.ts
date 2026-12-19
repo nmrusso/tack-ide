@@ -247,7 +247,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           kept.push(file);
           continue;
         }
-        const path = to + file.path.slice(from.replace(/\/$/, "").length);
+        const path = renamedPath(file.path, from, to) ?? file.path;
         // Already open there: this one stays rather than showing the same file twice.
         if (!find(path)) moved.set(file.path, path);
       }

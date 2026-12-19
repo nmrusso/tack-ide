@@ -1,5 +1,5 @@
-//! The `gh` adapter against a fake `gh` (`fixtures/bin/gh`) answering recorded JSON. Never the
-//! real GitHub.
+//! The `gh` adapter against a fake `gh` (`test_support`'s fake program) answering recorded
+//! JSON. Never the real GitHub.
 
 #![expect(
     clippy::expect_used,

@@ -65,7 +65,9 @@ pub fn repo(files: &[(&str, &str)]) -> ScratchDir {
 
 /// Adds a linked worktree on a new `branch` at `<repo>/.worktrees/<branch>`.
 pub fn add_worktree(repo: &ScratchDir, branch: &str) -> PathBuf {
-    let path = repo.path().join(format!(".worktrees/{branch}"));
+    // Joined part by part, so the path has the system's separators, as git lists it.
+    let mut path = repo.path().join(".worktrees");
+    path.extend(branch.split('/'));
     git(
         repo.path(),
         &[

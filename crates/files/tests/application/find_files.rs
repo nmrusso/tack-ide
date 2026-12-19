@@ -1,10 +1,10 @@
 use files::FindFilesQuery;
 
-use crate::fakes::{ROOT, at, fixture};
+use crate::fakes::{at, fixture, root};
 
 fn find(query: &str, limit: u32) -> FindFilesQuery {
     FindFilesQuery {
-        root: ROOT.to_owned(),
+        root: root(),
         query: query.to_owned(),
         limit,
         show_hidden: false,
@@ -27,10 +27,6 @@ fn tree() -> crate::fakes::Fixture {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn best_matches_come_first_with_their_relative_path() {
     let fixture = tree();
 
@@ -47,10 +43,6 @@ fn best_matches_come_first_with_their_relative_path() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn ignored_and_hidden_files_are_left_out_unless_asked() {
     let fixture = tree();
     let mut query = find("main", 0);
@@ -79,10 +71,6 @@ fn ignored_and_hidden_files_are_left_out_unless_asked() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn results_are_capped() {
     let fixture = tree();
 
@@ -96,10 +84,6 @@ fn results_are_capped() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn no_match_is_an_empty_list() {
     let fixture = tree();
 

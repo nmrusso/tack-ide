@@ -13,7 +13,7 @@ use sessions::{InputDelivery, SessionId};
 use shared::BroadcastEventBus;
 use storage::Database;
 use test_support::{
-    close_database, fixed_clock, open_migrated_database, reopen_newer_than_app, scratch_dir,
+    abs, close_database, fixed_clock, open_migrated_database, reopen_newer_than_app, scratch_dir,
 };
 
 use crate::support::{previewed, seed_session};
@@ -71,7 +71,7 @@ fn add(handlers: &ReviewHandlers, session: SessionId) -> reviews::ReviewCommentV
         .handle(AddReviewCommentCommand {
             session_id: session.to_string(),
             subagent_id: Some("a4a24bec287c0acb5".to_owned()),
-            worktree_path: "/work/app/.claude/worktrees/t1".to_owned(),
+            worktree_path: abs("/work/app/.claude/worktrees/t1"),
             file: "src/lib.rs".to_owned(),
             side: DiffSideView::Old,
             start_line: 4,
@@ -87,16 +87,12 @@ fn list(handlers: &ReviewHandlers, session: SessionId) -> Vec<reviews::ReviewCom
         .list_review_comments
         .handle(ListReviewCommentsQuery {
             session_id: session.to_string(),
-            worktree_path: "/work/app/.claude/worktrees/t1".to_owned(),
+            worktree_path: abs("/work/app/.claude/worktrees/t1"),
         })
         .expect("listed")
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn comments_their_edits_and_their_sending_survive_a_restart() {
     let scratch = scratch_dir();
     let (session, project) = (SessionId::new(), ProjectId::new());
@@ -110,7 +106,7 @@ fn comments_their_edits_and_their_sending_survive_a_restart() {
             &handlers,
             PreviewReviewQuery {
                 session_id: session.to_string(),
-                worktree_path: "/work/app/.claude/worktrees/t1".to_owned(),
+                worktree_path: abs("/work/app/.claude/worktrees/t1"),
                 subagent_id: None,
                 note: None,
             },
@@ -146,10 +142,6 @@ fn comments_their_edits_and_their_sending_survive_a_restart() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_read_only_database_refuses_new_comments() {
     let scratch = scratch_dir();
     let (session, project) = (SessionId::new(), ProjectId::new());
@@ -163,7 +155,7 @@ fn a_read_only_database_refuses_new_comments() {
         .handle(AddReviewCommentCommand {
             session_id: session.to_string(),
             subagent_id: None,
-            worktree_path: "/work/app".to_owned(),
+            worktree_path: abs("/work/app"),
             file: "a.rs".to_owned(),
             side: DiffSideView::New,
             start_line: 1,

@@ -1,6 +1,8 @@
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
+use crate::paths::path_comparison::is_within;
+
 /// A folder as the app names it (`given`) and as the system resolves it (`real`, every link
 /// followed): they differ when the path goes through a link, as `/var` and `/tmp` do on macOS
 /// (`/private/var`, `/private/tmp`). A file watcher reports the real one on macOS (FSEvents) and
@@ -31,7 +33,7 @@ impl PathAlias {
     /// `path` spelled from the given folder: one under the real folder is moved under the given
     /// one; any other is returned as it is.
     pub fn to_given<'a>(&self, path: &'a Path) -> Cow<'a, Path> {
-        if self.real == self.given || path.starts_with(&self.given) {
+        if self.real == self.given || is_within(path, &self.given) {
             return Cow::Borrowed(path);
         }
         match path.strip_prefix(&self.real) {
@@ -43,7 +45,7 @@ impl PathAlias {
 
     /// Whether `path` is the folder or under it, in either spelling.
     pub fn contains(&self, path: &Path) -> bool {
-        path.starts_with(&self.given) || path.starts_with(&self.real)
+        is_within(path, &self.given) || is_within(path, &self.real)
     }
 }
 

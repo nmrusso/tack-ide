@@ -2,7 +2,7 @@ import { closeReferencePanel, LSPClient, type LSPClientExtension } from "@codemi
 import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { LanguageServerOutput } from "@/bindings";
-import { fileUri, pathFromUri } from "../../domain/documentUri";
+import { fileUri, pathFromUri, withEditorFileUris } from "../../domain/documentUri";
 import type { LanguageBackend, LanguageDocument } from "../../domain/types";
 import { isLanguageCommandError } from "../languageApi";
 import { sanitizeDocumentation } from "./documentationHtml";
@@ -178,7 +178,7 @@ export class LanguageServerConnection {
   /** Output of `serverId`'s channel; output of an older server is ignored. */
   receive(serverId: string, output: LanguageServerOutput): void {
     if (serverId !== this.serverId) return;
-    if (output.kind === "message") this.transport.deliver(output.message);
+    if (output.kind === "message") this.transport.deliver(withEditorFileUris(output.message));
     else this.serverGone();
   }
 

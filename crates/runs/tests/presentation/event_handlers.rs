@@ -3,13 +3,9 @@ use shared::{BroadcastEventBus, EventBus};
 use terminals::{TerminalExited, TerminalId};
 use test_support::{TIMEOUT, eventually};
 
-use crate::fakes::{WORKTREE, fixture};
+use crate::fakes::{fixture, worktree};
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_run_s_terminal_that_exits_ends_the_run() {
     let runtime = tauri::async_runtime::handle();
     let _subscribers_run_on = runtime.inner().enter();
@@ -40,7 +36,7 @@ fn a_run_s_terminal_that_exits_ends_the_run() {
         .handle(StartRunCommand {
             project_id: fixture.project.to_string(),
             configuration_key: key,
-            worktree: WORKTREE.to_owned(),
+            worktree: worktree(),
             session_id: fixture.session.to_string(),
             subagent_id: None,
             cols: 80,

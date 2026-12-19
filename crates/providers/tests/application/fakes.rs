@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use providers::wiring::{ProviderHandlers, ProviderPorts};
 use providers::{BinaryLocator, VersionProbeError};
 use serde_json::Value;
+use test_support::abs_path;
 
 /// How a fake `--version` fails (an error is not `Clone`: it is built at each probe).
 pub type ProbeFailure = fn() -> VersionProbeError;
@@ -20,7 +21,7 @@ pub struct FakeLocator {
 impl FakeLocator {
     /// `program` installed at `/fake/bin/<program>`, answering `version`.
     pub fn install(&self, program: &str, version: Result<&str, ProbeFailure>) -> PathBuf {
-        let path = PathBuf::from("/fake/bin").join(program);
+        let path = abs_path("/fake/bin").join(program);
         self.binaries
             .lock()
             .expect("lock")

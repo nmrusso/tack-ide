@@ -2,14 +2,13 @@ use std::error::Error;
 use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use test_support::unix::symlink;
 
 use assist::wiring::claude_headless;
 use assist::{AssistError, AssistFailureKind, EngineEvent, EngineRun, RootTrust};
 
 use test_support::{TIMEOUT, scratch_dir};
 
-use crate::support::{FakeRun, Recorder, alive, fake_cli, gone};
+use crate::support::{FakeRun, Recorder, alive, fake_cli, gone, path_with, system_path};
 
 const MINUTE: Duration = Duration::from_secs(60);
 
@@ -29,10 +28,6 @@ fn start(fake: &FakeRun, scenario: &str, stderr: &str, exit: i32, run: EngineRun
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn it_runs_read_only_in_the_root_with_the_prompt_on_stdin_and_streams_until_the_result() {
     let fake = FakeRun::new();
 
@@ -90,10 +85,6 @@ fn it_runs_read_only_in_the_root_with_the_prompt_on_stdin_and_streams_until_the_
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn it_gets_the_login_environment_without_agent_session_variables() {
     let fake = FakeRun::new();
 
@@ -108,17 +99,13 @@ fn it_gets_the_login_environment_without_agent_session_variables() {
 
     let env = fake.env();
     assert!(env.contains(&"USER_LOGIN_VARIABLE=kept".to_owned()));
-    assert!(env.contains(&"PATH=/usr/bin:/bin".to_owned()));
+    assert!(env.contains(&format!("PATH={}", system_path())));
     assert!(env.contains(&"NO_COLOR=1".to_owned()));
     assert!(!env.iter().any(|line| line.starts_with("CLAUDECODE=")));
     assert!(!env.iter().any(|line| line.starts_with("TACK_SESSION_ID=")));
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn the_git_it_runs_gets_the_git_config_pins() {
     let fake = FakeRun::new();
 
@@ -144,10 +131,6 @@ fn the_git_it_runs_gets_the_git_config_pins() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn without_project_context_it_runs_in_safe_mode_and_a_model_is_passed() {
     let fake = FakeRun::new();
     let run = EngineRun {
@@ -168,10 +151,6 @@ fn without_project_context_it_runs_in_safe_mode_and_a_model_is_passed() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn text_streams_as_it_comes_before_the_result() {
     let fake = FakeRun::new();
 
@@ -186,10 +165,6 @@ fn text_streams_as_it_comes_before_the_result() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn complete_messages_give_the_text_when_there_are_no_deltas_and_subagents_and_noise_are_ignored() {
     let fake = FakeRun::new();
 
@@ -216,10 +191,6 @@ fn complete_messages_give_the_text_when_there_are_no_deltas_and_subagents_and_no
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn not_logged_in_rate_limited_and_execution_errors_say_what_happened() {
     let fake = FakeRun::new();
 
@@ -263,10 +234,6 @@ fn not_logged_in_rate_limited_and_execution_errors_say_what_happened() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn a_cli_that_exits_without_a_result_fails_with_what_it_said() {
     let fake = FakeRun::new();
     let recorder = Recorder::default();
@@ -295,7 +262,7 @@ fn a_cli_that_exits_without_a_result_fails_with_what_it_said() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
 )]
 fn a_cli_that_cannot_be_spawned_keeps_the_io_error_as_its_cause() {
     let fake = FakeRun::new();
@@ -325,10 +292,6 @@ fn a_cli_that_cannot_be_spawned_keeps_the_io_error_as_its_cause() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
-)]
 fn a_missing_cli_does_not_start_and_a_bare_name_is_found_on_the_login_path() {
     let fake = FakeRun::new();
     let empty = scratch_dir();
@@ -348,8 +311,8 @@ fn a_missing_cli_does_not_start_and_a_bare_name_is_found_on_the_login_path() {
     assert!(missing.message.contains("`claude`"));
 
     let bin = scratch_dir();
-    symlink(fake_cli(), bin.path().join("claude")).expect("symlink");
-    let path = format!("{}:/usr/bin:/bin", bin.path().display());
+    test_support::fake_program(bin.path(), "claude", "assist-cli");
+    let path = path_with(bin.path());
     let recorder = Recorder::default();
     claude_headless(
         PathBuf::from("claude"),
@@ -364,17 +327,14 @@ fn a_missing_cli_does_not_start_and_a_bare_name_is_found_on_the_login_path() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: the environment is read the Unix way (login shell, `:` in PATH)"
-)]
 fn a_login_environment_without_a_path_falls_back_to_the_apps_own() {
     let fake = FakeRun::new();
     let recorder = Recorder::default();
 
-    // `true` is on the app's PATH: it runs (and fails, printing no result) instead of missing.
+    // `true` (`hostname` on Windows) is on the app's PATH: it runs (and fails, printing no
+    // result) instead of missing.
     claude_headless(
-        PathBuf::from("true"),
+        PathBuf::from(if cfg!(windows) { "hostname" } else { "true" }),
         fake.environment_without_path(None, "", 0),
     )
     .start(fake.run("x", MINUTE), recorder.report())
@@ -386,7 +346,7 @@ fn a_login_environment_without_a_path_falls_back_to_the_apps_own() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
 )]
 fn cancelling_kills_the_whole_process_group_and_ends_cancelled() {
     let fake = FakeRun::new();
@@ -415,7 +375,7 @@ fn cancelling_kills_the_whole_process_group_and_ends_cancelled() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
 )]
 fn past_its_timeout_it_is_killed_and_ends_timed_out() {
     let mut timeout = Duration::from_millis(600);

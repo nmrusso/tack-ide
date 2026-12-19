@@ -11,10 +11,24 @@ use test_support::{TIMEOUT, next_event, scratch_dir};
 
 use crate::support::{CollectedOutput, SESSION_ID, Shell};
 
+/// A search path the base environment holds (nothing is looked up on it).
+const SEARCH_PATH: &str = if cfg!(windows) {
+    r"C:\Windows\system32;C:\Windows"
+} else {
+    "/usr/bin:/bin"
+};
+
+/// `test_support`'s fake program in its `steps` role: it does what its arguments say.
+fn steps_program() -> String {
+    test_support::fake_program_playing("steps")
+        .display()
+        .to_string()
+}
+
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Unix only: it types POSIX shell commands into the PTY (Windows' default shell has a test of its own)"
 )]
 fn a_real_shell_echoes_hi_resizes_and_is_killed() {
     let mut shell = Shell::spawn();
@@ -62,7 +76,7 @@ fn a_real_shell_echoes_hi_resizes_and_is_killed() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Unix only: it types POSIX shell commands into the PTY (Windows' default shell has a test of its own)"
 )]
 fn many_small_writes_reach_the_pty_in_order() {
     let shell = Shell::spawn();
@@ -78,7 +92,7 @@ fn many_small_writes_reach_the_pty_in_order() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Unix only: it types POSIX shell commands into the PTY (Windows' default shell has a test of its own)"
 )]
 fn the_shell_starts_in_the_cwd_with_the_session_id_and_term_in_its_env() {
     let shell = Shell::spawn();
@@ -95,7 +109,7 @@ fn the_shell_starts_in_the_cwd_with_the_session_id_and_term_in_its_env() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Unix only: it types POSIX shell commands into the PTY (Windows' default shell has a test of its own)"
 )]
 fn a_shell_that_exits_by_itself_publishes_terminal_exited_with_its_code() {
     let mut shell = Shell::spawn();
@@ -172,7 +186,7 @@ fn a_program_that_cannot_start_fails_with_the_cause_from_the_pty_library() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: it waits for a PTY process to end, which hung on the Windows runner"
 )]
 fn a_program_runs_with_its_args_and_env_in_the_cwd_and_its_exit_is_published() {
     let handlers = TerminalHandlers::with_shell("/bin/sh");
@@ -189,13 +203,15 @@ fn a_program_runs_with_its_args_and_env_in_the_cwd_and_its_exit_is_published() {
                 cwd: cwd.display().to_string(),
                 cols: 80,
                 rows: 24,
+                // Each argument is a step of the fake program: an argument with a space stays one.
                 launch: TerminalLaunch::Program {
-                    program: "/bin/sh".to_owned(),
+                    program: steps_program(),
                     args: vec![
-                        "-c".to_owned(),
-                        "echo \"ran $0 $1 in $(pwd) with $EXTRA\"; exit 4".to_owned(),
-                        "first".to_owned(),
-                        "second arg".to_owned(),
+                        "print:ran first ".to_owned(),
+                        "print:second arg in ".to_owned(),
+                        "pwd".to_owned(),
+                        "env:EXTRA".to_owned(),
+                        "exit:4".to_owned(),
                     ],
                     env: vec![("EXTRA".to_owned(), "extra-value".to_owned())],
                 },
@@ -204,10 +220,20 @@ fn a_program_runs_with_its_args_and_env_in_the_cwd_and_its_exit_is_published() {
         )
         .expect("program spawned");
 
-    output.wait_for_line(&format!(
-        "ran first second arg in {} with extra-value",
-        cwd.display()
-    ));
+    let folder = output.wait_for(|text| {
+        text.lines()
+            .find_map(|line| {
+                line.trim_end_matches('\r')
+                    .strip_prefix("ran first second arg in ")
+            })
+            .map(str::to_owned)
+    });
+    assert_eq!(
+        std::fs::canonicalize(&folder).ok().as_deref(),
+        Some(cwd),
+        "{folder}"
+    );
+    output.wait_for_line("EXTRA=extra-value");
     let exit = next_event(&mut exits, TIMEOUT).expect("no exit within the timeout");
     assert_eq!(exit.exit_code, 4);
 }
@@ -215,13 +241,13 @@ fn a_program_runs_with_its_args_and_env_in_the_cwd_and_its_exit_is_published() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Windows port T2: it waits for a PTY process to end, which hung on the Windows runner"
 )]
 fn the_given_environment_replaces_the_apps_own() {
     // As the app builds them (its login-shell environment, Settings' shell).
     let handlers = TerminalHandlers::new(
         Arc::new(FixedProcessEnvironment::new(vec![
-            ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+            ("PATH".to_owned(), SEARCH_PATH.to_owned()),
             ("FROM_LOGIN_SHELL".to_owned(), "yes".to_owned()),
         ])),
         &SettingsHandlers::in_memory(),
@@ -255,11 +281,10 @@ fn the_given_environment_replaces_the_apps_own() {
                 cwd: cwd.display().to_string(),
                 cols: 80,
                 rows: 24,
-                // Not a shell: it adds no variable of its own. It prints them all (BSD's
-                // `printenv` reads one name only).
+                // Not a shell: it adds no variable of its own. It prints them all.
                 launch: TerminalLaunch::Program {
-                    program: "/usr/bin/env".to_owned(),
-                    args: Vec::new(),
+                    program: steps_program(),
+                    args: vec!["environment".to_owned()],
                     env: Vec::new(),
                 },
             },
@@ -280,7 +305,7 @@ fn the_given_environment_replaces_the_apps_own() {
             .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
     };
     assert_eq!(value("FROM_LOGIN_SHELL"), Some("yes"), "{printed:?}");
-    assert_eq!(value("PATH"), Some("/usr/bin:/bin"), "{printed:?}");
+    assert_eq!(value("PATH"), Some(SEARCH_PATH), "{printed:?}");
     assert_eq!(value("TACK_SESSION_ID"), Some(SESSION_ID), "{printed:?}");
     assert_eq!(value(&leaked), None, "{leaked} got through");
 }
@@ -288,7 +313,7 @@ fn the_given_environment_replaces_the_apps_own() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Unix only: it types POSIX shell commands into the PTY (Windows' default shell has a test of its own)"
 )]
 fn the_folder_its_process_works_in_follows_cd() {
     let shell = Shell::spawn();
@@ -314,7 +339,7 @@ fn the_folder_its_process_works_in_follows_cd() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: its fake programs are shell scripts, or it looks programs up the Unix way"
+    ignore = "Unix only: sessions and controlling terminals (`setsid`)"
 )]
 fn its_process_is_named_by_pid_while_it_runs() {
     let shell = Shell::spawn();
@@ -341,4 +366,142 @@ fn its_process_is_named_by_pid_while_it_runs() {
             .any(|process| process.terminal_id == shell.id && process.pid == pid),
         "{listed:?}"
     );
+}
+
+/// Windows' default shell is PowerShell (or `cmd.exe` without it): it starts in the PTY and
+/// its exit code is published.
+#[test]
+#[cfg_attr(not(windows), ignore = "Windows only: its default shell")]
+#[cfg_attr(
+    windows,
+    ignore = "Windows port T2: it waits for a PTY process to end, which hung on the Windows runner"
+)]
+fn on_windows_the_default_shell_starts_in_the_pty_and_exits_with_its_code() {
+    let handlers = TerminalHandlers::new(
+        Arc::new(FixedProcessEnvironment::new(std::env::vars().collect())),
+        &SettingsHandlers::in_memory(),
+    );
+    let mut exits = handlers.exits().subscribe();
+    let scratch = scratch_dir();
+    let view = handlers
+        .start_terminal
+        .handle(
+            StartTerminalCommand {
+                session_id: SessionId::parse(SESSION_ID).expect("uuid"),
+                cwd: scratch.path().display().to_string(),
+                cols: 80,
+                rows: 24,
+                launch: TerminalLaunch::DefaultShell,
+            },
+            Arc::new(CollectedOutput::default()),
+        )
+        .expect("shell spawned");
+
+    handlers
+        .write_terminal
+        .handle(WriteTerminalCommand {
+            terminal_id: view.id,
+            data: "exit 3\r".to_owned(),
+        })
+        .expect("input written");
+
+    let exit = next_event(&mut exits, std::time::Duration::from_secs(60))
+        .expect("no exit within the timeout");
+    assert_eq!(exit.exit_code, 3);
+}
+
+/// The folder of `scratch` as `cmd.exe` takes it: without the `\\?\` a canonical path has on
+/// Windows.
+fn plain_folder(scratch: &test_support::ScratchDir) -> std::path::PathBuf {
+    let folder = scratch.path().display().to_string();
+    std::path::PathBuf::from(folder.trim_start_matches(r"\\?\"))
+}
+
+/// A batch file in `scratch` that prints its arguments.
+fn echoing_batch_file(scratch: &test_support::ScratchDir) -> std::path::PathBuf {
+    scratch.write("bin/echoes.cmd", "@echo off\r\necho %*\r\n");
+    plain_folder(scratch).join("bin").join("echoes.cmd")
+}
+
+fn start_program(
+    handlers: &TerminalHandlers,
+    cwd: &std::path::Path,
+    program: &std::path::Path,
+    args: &[&str],
+    output: Arc<CollectedOutput>,
+) -> Result<terminals::TerminalView, TerminalError> {
+    handlers.start_terminal.handle(
+        StartTerminalCommand {
+            session_id: SessionId::parse(SESSION_ID).expect("uuid"),
+            cwd: cwd.display().to_string(),
+            cols: 80,
+            rows: 24,
+            launch: TerminalLaunch::Program {
+                program: program.display().to_string(),
+                args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+                env: Vec::new(),
+            },
+        },
+        output,
+    )
+}
+
+/// npm's `claude.cmd` runs in a PTY with plain arguments, a space in one included.
+#[test]
+#[cfg_attr(not(windows), ignore = "Windows only: batch files run through cmd.exe")]
+#[cfg_attr(
+    windows,
+    ignore = "Windows port T2: it waits for a PTY process to end, which hung on the Windows runner"
+)]
+fn on_windows_a_batch_file_runs_in_the_pty_with_plain_arguments() {
+    let handlers = TerminalHandlers::new(
+        Arc::new(FixedProcessEnvironment::new(std::env::vars().collect())),
+        &SettingsHandlers::in_memory(),
+    );
+    let scratch = scratch_dir();
+    let output = Arc::new(CollectedOutput::default());
+
+    start_program(
+        &handlers,
+        &plain_folder(&scratch),
+        &echoing_batch_file(&scratch),
+        &["--name", "Fix login", "C:\\work\\app"],
+        output.clone(),
+    )
+    .expect("started");
+
+    output.wait_for_line(r#"--name "Fix login" C:\work\app"#);
+}
+
+/// The PTY library quotes for C programs only: what `cmd.exe` would run is refused, never run.
+#[test]
+#[cfg_attr(not(windows), ignore = "Windows only: batch files run through cmd.exe")]
+fn on_windows_a_batch_file_is_not_started_in_the_pty_with_an_argument_cmd_would_run() {
+    let handlers = TerminalHandlers::new(
+        Arc::new(FixedProcessEnvironment::new(std::env::vars().collect())),
+        &SettingsHandlers::in_memory(),
+    );
+    let scratch = scratch_dir();
+    let marker = scratch.path().join("injected");
+
+    for argument in [
+        format!("a & echo x > \"{}\"", marker.display()),
+        "%PATH%".to_owned(),
+        r#"{"hooks":{}}"#.to_owned(),
+    ] {
+        let refused = start_program(
+            &handlers,
+            &plain_folder(&scratch),
+            &echoing_batch_file(&scratch),
+            &["--settings", &argument],
+            Arc::new(CollectedOutput::default()),
+        )
+        .expect_err("refused");
+
+        assert!(
+            shared::error_chain(&refused).contains("argument 2 holds characters cmd.exe would run"),
+            "{refused:?}"
+        );
+    }
+    assert!(!marker.exists(), "cmd.exe ran what the argument held");
 }

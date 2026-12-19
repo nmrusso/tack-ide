@@ -60,11 +60,11 @@ impl WorkingTreeFiles {
         root: &Path,
         path: &RepoPath,
     ) -> Result<Option<PathBuf>, ChangesError> {
-        let root = fs::canonicalize(root).map_err(|error| ChangesError::Inaccessible {
+        let root = dunce::canonicalize(root).map_err(|error| ChangesError::Inaccessible {
             path: root.display().to_string(),
             reason: error.to_string(),
         })?;
-        let file = match fs::canonicalize(root.join(path.as_str())) {
+        let file = match dunce::canonicalize(root.join(path.as_str())) {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) if error.kind() == io::ErrorKind::NotADirectory => return Ok(None),

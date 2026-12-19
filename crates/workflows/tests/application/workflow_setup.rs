@@ -9,7 +9,7 @@ use workflows::{
     WorkflowSourceView,
 };
 
-use test_support::{drain, logged};
+use test_support::{abs, drain, logged};
 
 use crate::fakes::{Fixture, PROFILE, PROJECT, ROOT, fixture};
 
@@ -133,10 +133,6 @@ fn draft_of(form: WorkflowProfileFormView) -> WorkflowProfileDraft {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn without_anything_there_is_no_workflow() {
     let fixture = fixture();
     assert_eq!(
@@ -146,10 +142,6 @@ fn without_anything_there_is_no_workflow() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_detected_convention_works_without_any_action() {
     let fixture = fixture();
     fixture
@@ -181,10 +173,6 @@ fn a_detected_convention_works_without_any_action() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn detection_never_lists_every_ticket_folder_of_a_large_tree() {
     let fixture = fixture();
     for n in 1..=1500 {
@@ -219,10 +207,6 @@ fn detection_never_lists_every_ticket_folder_of_a_large_tree() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_app_setting_wins_over_detection() {
     let fixture = fixture();
     fixture.files.write(ROOT, ".CHANGELOG/ABC-1/PLAN.md", "");
@@ -238,10 +222,6 @@ fn the_app_setting_wins_over_detection() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_repository_file_wins_over_the_app_setting() {
     let fixture = fixture();
     save_preset(&fixture, WorkflowPresetView::Kiro);
@@ -253,10 +233,6 @@ fn the_repository_file_wins_over_the_app_setting() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_legacy_repository_file_alone_is_used_and_shown() {
     let fixture = fixture();
     save_preset(&fixture, WorkflowPresetView::Kiro);
@@ -272,14 +248,10 @@ fn a_legacy_repository_file_alone_is_used_and_shown() {
             project_id: PROJECT.to_owned(),
         })
         .expect("setup");
-    assert_eq!(setup.repo_file, format!("{ROOT}/.aiside/workflow.toml"));
+    assert_eq!(setup.repo_file, abs("/repo/.aiside/workflow.toml"));
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_new_repository_file_wins_over_the_legacy_one() {
     let fixture = fixture();
     fixture
@@ -297,14 +269,10 @@ fn the_new_repository_file_wins_over_the_legacy_one() {
             project_id: PROJECT.to_owned(),
         })
         .expect("setup");
-    assert_eq!(setup.repo_file, format!("{ROOT}/.tack/workflow.toml"));
+    assert_eq!(setup.repo_file, abs("/repo/.tack/workflow.toml"));
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn off_disables_even_a_detected_convention_until_forgotten() {
     let fixture = fixture();
     fixture.files.write(ROOT, "specs/001-a/spec.md", "# Spec");
@@ -330,10 +298,6 @@ fn off_disables_even_a_detected_convention_until_forgotten() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_setup_shows_the_source_the_detected_convention_and_the_presets() {
     let fixture = fixture();
     fixture.files.write(ROOT, ".kiro/specs/login/tasks.md", "");
@@ -347,7 +311,7 @@ fn the_setup_shows_the_source_the_detected_convention_and_the_presets() {
     assert_eq!(setup.source, WorkflowSourceView::Detected);
     assert_eq!(setup.preset, Some(WorkflowPresetView::Kiro));
     assert_eq!(setup.detected, Some(WorkflowPresetView::Kiro));
-    assert_eq!(setup.repo_file, format!("{ROOT}/.tack/workflow.toml"));
+    assert_eq!(setup.repo_file, abs("/repo/.tack/workflow.toml"));
     assert_eq!(setup.problem, None);
     let profile = setup.profile.expect("profile");
     assert_eq!(profile.name, "Kiro");
@@ -391,10 +355,6 @@ fn an_invalid_repository_file_is_reported_not_failed_on() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_custom_profile_is_saved_in_the_app_and_read_back() {
     let fixture = fixture();
     let setup = fixture
@@ -491,10 +451,6 @@ fn a_repository_file_for_a_newer_app_is_reported_as_such() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn an_invalid_custom_profile_is_refused_and_nothing_is_stored() {
     let fixture = fixture();
     let mut draft = custom_draft();
@@ -596,7 +552,9 @@ fn an_unknown_project_is_refused() {
 fn a_setting_change_tells_every_working_tree_of_the_project() {
     let mut fixture = fixture();
     fixture.git.worktree(ROOT, Some("main"));
-    fixture.git.worktree("/repo/.worktrees/a", Some("ABC-1"));
+    fixture
+        .git
+        .worktree(&abs("/repo/.worktrees/a"), Some("ABC-1"));
     save_preset(&fixture, WorkflowPresetView::Sdd);
     let roots: Vec<_> = drain(&mut fixture.changes)
         .into_iter()
@@ -606,7 +564,7 @@ fn a_setting_change_tells_every_working_tree_of_the_project() {
         roots,
         vec![
             (ROOT.to_owned(), Vec::new()),
-            ("/repo/.worktrees/a".to_owned(), Vec::new())
+            (abs("/repo/.worktrees/a"), Vec::new())
         ]
     );
 }
@@ -614,20 +572,22 @@ fn a_setting_change_tells_every_working_tree_of_the_project() {
 #[test]
 fn a_setting_change_tells_the_project_root_when_git_is_not_in_a_worktree_list() {
     let mut fixture = fixture();
-    fixture.git.worktree("/elsewhere/main", Some("main"));
+    fixture.git.worktree(&abs("/elsewhere/main"), Some("main"));
     save_preset(&fixture, WorkflowPresetView::Sdd);
     let roots: Vec<_> = drain(&mut fixture.changes)
         .into_iter()
         .map(|change| change.root.display().to_string())
         .collect();
-    assert_eq!(roots, vec![ROOT.to_owned(), "/elsewhere/main".to_owned()]);
+    assert_eq!(roots, vec![ROOT.to_owned(), abs("/elsewhere/main")]);
 }
 
 #[test]
 fn a_setting_change_with_git_failing_says_why_and_tells_the_project_root() {
     let mut fixture = fixture();
     fixture.git.worktree(ROOT, Some("main"));
-    fixture.git.worktree("/repo/.worktrees/a", Some("ABC-1"));
+    fixture
+        .git
+        .worktree(&abs("/repo/.worktrees/a"), Some("ABC-1"));
     fixture.git.fail();
     let ((), log) = logged(|| save_preset(&fixture, WorkflowPresetView::Sdd));
     let roots: Vec<_> = drain(&mut fixture.changes)
@@ -639,10 +599,6 @@ fn a_setting_change_with_git_failing_says_why_and_tells_the_project_root() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn export_writes_the_profile_in_effect_to_the_repository_once() {
     let fixture = fixture();
     let export = || {
@@ -669,7 +625,7 @@ fn export_writes_the_profile_in_effect_to_the_repository_once() {
     let written = fixture.source.text(ROOT).expect("written");
     assert!(written.contains("name = \"Mine\""), "{written}");
     assert_eq!(fixture.source.legacy_text(ROOT), None);
-    assert_eq!(setup.repo_file, format!("{ROOT}/.tack/workflow.toml"));
+    assert_eq!(setup.repo_file, abs("/repo/.tack/workflow.toml"));
     assert!(written.starts_with("version = 1"), "{written}");
 
     assert!(matches!(
@@ -696,10 +652,6 @@ fn a_detected_preset_can_be_exported() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_preview_lists_the_artifacts_without_saving() {
     let fixture = fixture();
     fixture.git.branch(ROOT, "ABC-7");
@@ -759,19 +711,15 @@ fn a_preview_of_an_invalid_profile_says_why() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_app_setting_is_per_project() {
     let fixture = fixture();
-    fixture.projects.open("p2", "/other");
+    fixture.projects.open("p2", &abs("/other"));
     save_preset(&fixture, WorkflowPresetView::Kiro);
     let other = fixture
         .handlers
         .resolve_session_workflow
         .handle(ResolveSessionWorkflowQuery {
-            root: "/other".to_owned(),
+            root: abs("/other"),
             branch: Some("main".to_owned()),
             session_name: None,
             feature: None,
@@ -783,7 +731,7 @@ fn the_app_setting_is_per_project() {
         .handlers
         .resolve_session_workflow
         .handle(ResolveSessionWorkflowQuery {
-            root: format!("{ROOT}/.claude/worktrees/x"),
+            root: abs("/repo/.claude/worktrees/x"),
             branch: Some("main".to_owned()),
             session_name: None,
             feature: None,

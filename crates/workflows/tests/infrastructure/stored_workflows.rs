@@ -146,10 +146,6 @@ fn a_saved_workflow_is_stored_per_project_and_survives_a_restart() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_worktree_of_the_project_uses_its_workflow() {
     let data = scratch_dir();
     let project = repo(&[]);

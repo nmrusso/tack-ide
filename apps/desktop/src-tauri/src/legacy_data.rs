@@ -11,7 +11,9 @@
 //!   system, atomic). An old folder whose new one exists already is left alone (the new one is
 //!   used). A move across file systems is not copied: the user is asked to move it.
 //! - **Not while the old build runs**: its instance lock is taken first (released once moved, so
-//!   the app takes its own on the same file); held, nothing moves.
+//!   the app takes its own on the same file); held, nothing moves. On Windows it is released
+//!   before the moves (a folder holding an open file cannot be renamed there, which also refuses
+//!   the move should the old build start meanwhile).
 //! - A move refused or failed fails the start (`run`: no file under the new names, the failed
 //!   setup path), and the old folders stay as they were for the next start.
 //!
@@ -225,14 +227,19 @@ impl LegacyDataMigration {
         if to_move.is_empty() {
             return report;
         }
-        // Held until the moves are done: the old build cannot start meanwhile.
-        let _old_lock = match self.take_old_lock() {
+        // Held until the moves are done: the old build cannot start meanwhile. Windows cannot
+        // rename a folder that holds an open file, so there it is let go first: an old build
+        // that starts meanwhile holds its files open, and the move is refused then.
+        let mut old_lock = match self.take_old_lock() {
             Ok(lock) => lock,
             Err(error) => {
                 report.error = Some(error);
                 return report;
             }
         };
+        if cfg!(windows) {
+            drop(old_lock.take());
+        }
         for (folder, from, to) in to_move {
             if let Err(error) = self.move_folder(&from, &to) {
                 report.error = Some(error);
@@ -242,6 +249,7 @@ impl LegacyDataMigration {
                 .outcomes
                 .push(FolderOutcome::Moved { folder, from, to });
         }
+        drop(old_lock);
         report
     }
 

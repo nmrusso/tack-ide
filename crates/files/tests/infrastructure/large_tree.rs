@@ -31,10 +31,6 @@ fn large_tree() -> Scratch {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_large_tree_watched_and_unwatched_again_reports_its_deep_changes_only() {
     let scratch = large_tree();
     let mut real = real();
@@ -56,9 +52,11 @@ fn a_large_tree_watched_and_unwatched_again_reports_its_deep_changes_only() {
         paths.extend(changed_paths(&mut real.changes, SETTLE, |_| false));
 
         assert!(paths.contains(&deep), "round {round}: {paths:?}");
+        // Under the ignored folder; its own entry may change (Windows reports it).
+        let build = scratch.root().join("build");
         let leaked: Vec<&PathBuf> = paths
             .iter()
-            .filter(|path| path.starts_with(scratch.root().join("build")))
+            .filter(|path| path.starts_with(&build) && **path != build)
             .collect();
         assert!(leaked.is_empty(), "round {round}: {leaked:?}");
         real.handlers

@@ -1,8 +1,8 @@
 use std::collections::HashSet;
+use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::{env, fs};
 
 use ignore::gitignore::Gitignore;
 use ignore::{DirEntry, Match, Walk, WalkBuilder};
@@ -76,7 +76,7 @@ impl IgnoreRules {
     /// The rules in effect inside `folder`, with the path they are matched at (`folder` with
     /// its symlinks resolved).
     pub(crate) fn inside(&self, folder: &Path) -> (PathBuf, Arc<FolderRules>) {
-        let real = fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
+        let real = dunce::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
         let rules = FolderRules::of(&real, &Arc::new(self.global_rules()));
         (real, rules)
     }

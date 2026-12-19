@@ -32,10 +32,6 @@ fn python_server(program: &str) -> LanguageServerSpec {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_user_grace_applies_to_the_next_check() {
     let mut fixture = fixture();
     let preferences = Arc::new(UserPreferences::default());
@@ -53,10 +49,6 @@ fn the_user_grace_applies_to_the_next_check() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_language_mapped_by_the_user_starts_its_command_from_then_on() {
     let mut fixture = fixture();
     let preferences = Arc::new(UserPreferences::default());
@@ -73,10 +65,6 @@ fn a_language_mapped_by_the_user_starts_its_command_from_then_on() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_missing_user_server_reports_no_install_command_unless_it_is_the_built_in_one() {
     let mut fixture = fixture();
     let preferences = Arc::new(UserPreferences::default());
@@ -93,10 +81,6 @@ fn a_missing_user_server_reports_no_install_command_unless_it_is_the_built_in_on
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_settings_module_is_read_through_its_contract() {
     let mut fixture = fixture();
     let settings = settings::wiring::SettingsHandlers::in_memory();

@@ -9,10 +9,6 @@ fn create() -> CreateWorkflowProfileCommand {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn creates_the_bundled_sdd_profile() {
     let fixture = fixture();
     let profile = fixture
@@ -42,10 +38,6 @@ fn creates_the_bundled_sdd_profile() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn never_replaces_an_existing_profile() {
     let fixture = with_profile();
     let before = fixture.source.text(ROOT);
@@ -62,10 +54,6 @@ fn never_replaces_an_existing_profile() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn an_invalid_existing_profile_is_not_replaced_either() {
     let fixture = fixture();
     fixture.source.set(ROOT, "this is not toml");
@@ -80,10 +68,6 @@ fn an_invalid_existing_profile_is_not_replaced_either() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_legacy_profile_counts_as_existing() {
     let fixture = fixture();
     fixture.source.set_legacy(ROOT, "version = 1\n");

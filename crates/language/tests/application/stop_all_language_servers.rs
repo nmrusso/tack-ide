@@ -7,10 +7,6 @@ use crate::fakes::{
 };
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn asks_every_server_to_exit_then_ends_them_all_even_with_open_documents() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -39,10 +35,6 @@ fn asks_every_server_to_exit_then_ends_them_all_even_with_open_documents() {
 /// The race: an open that takes its turn once the stop no longer waits for starts must not
 /// start a server that outlives "all stopped".
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn an_open_after_the_stop_began_starts_no_server() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -62,10 +54,6 @@ fn an_open_after_the_stop_began_starts_no_server() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_start_in_flight_when_the_stop_begins_is_waited_for_and_stopped() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");

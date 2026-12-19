@@ -1,7 +1,6 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use test_support::unix::symlink;
 
 use agents::RecordAgentActivityCommand;
 use agents::wiring::AgentHandlers;
@@ -26,7 +25,9 @@ use settings::wiring::SettingsHandlers;
 use shared::{Clock, FixedProcessEnvironment, SessionId, SystemClock};
 use terminals::KillAllTerminalsCommand;
 use terminals::wiring::TerminalHandlers;
-use test_support::{ScratchDir, TIMEOUT, eventually, git, open_migrated_database, scratch_dir};
+use test_support::{
+    ScratchDir, TIMEOUT, eventually, fake_program, git, open_migrated_database, scratch_dir,
+};
 
 use crate::support::previewed;
 
@@ -68,15 +69,11 @@ impl Drop for App {
     }
 }
 
-/// The modules as the app wires them, with `claude` the fixture that prints what it reads, a
+/// The modules as the app wires them, with `claude` the fake that prints what it reads, a
 /// project on a git repository with `src/lib.rs` committed, and one Claude session running.
 fn start() -> App {
     let bin = scratch_dir();
-    symlink(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/infrastructure/fixtures/fake_claude.sh"),
-        bin.path().join("claude"),
-    )
-    .expect("fixture link");
+    fake_program(bin.path(), "claude", "claude-reading-input");
     let root = scratch_dir();
     fs::create_dir_all(root.path().join("src")).expect("src");
     fs::write(root.path().join("src/lib.rs"), "fn a() {}\nfn b() {}\n").expect("file");
@@ -220,7 +217,7 @@ impl App {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
+    ignore = "Windows port T4: the fake reads its input raw, which takes the console API on Windows"
 )]
 fn a_subagents_review_reaches_its_parent_sessions_cli_as_one_paste_naming_the_subagent() {
     let app = start();
@@ -254,10 +251,6 @@ fn a_subagents_review_reaches_its_parent_sessions_cli_as_one_paste_naming_the_su
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_draft_follows_its_line_in_the_worktrees_file_on_disk() {
     let app = start();
     app.comment(2, "fn b() {}", "Give b a body.");
@@ -291,10 +284,6 @@ fn a_draft_follows_its_line_in_the_worktrees_file_on_disk() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_session_saved_for_later_finds_its_unsent_comments_when_it_comes_back() {
     let app = start();
     app.comment(2, "fn b() {}", "Give b a body.");

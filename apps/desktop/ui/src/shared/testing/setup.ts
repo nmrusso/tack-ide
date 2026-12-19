@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
+import { setPathStyle } from "@/shared/lib/paths";
 import { setKeyPlatform } from "@/shared/shortcuts";
 import { resetStores } from "./resetStores";
 
@@ -20,6 +21,8 @@ beforeEach(() => {
   resetStores();
   // And with Linux's keys, whatever the machine running the tests: a test of macOS's sets them.
   setKeyPlatform("pc");
+  // And with POSIX paths: a test of Windows' sets them.
+  setPathStyle("posix");
 });
 
 afterEach(() => {

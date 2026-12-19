@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use assist::wiring::{AssistHandlers, AssistPorts};
@@ -10,9 +10,9 @@ use assist::{
     AssistantPreferences, EngineEvent, EngineReport, EngineRun, ProjectFiles,
 };
 use shared::EventSubscription;
-use test_support::{FakeTrustedRoots, trusting_everything};
+use test_support::{FakeTrustedRoots, abs, trusting_everything};
 
-pub const ROOT: &str = "/work/app";
+pub static ROOT: LazyLock<String> = LazyLock::new(|| abs("/work/app"));
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -108,7 +108,7 @@ impl FakeFiles {
 
 impl ProjectFiles for FakeFiles {
     fn canonical_root(&self, root: &Path) -> Result<PathBuf, AssistError> {
-        if root.starts_with(ROOT) {
+        if root.starts_with(ROOT.as_str()) {
             Ok(root.to_path_buf())
         } else {
             Err(AssistError::NotFound(root.display().to_string()))

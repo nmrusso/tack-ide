@@ -11,7 +11,11 @@ use catalog::{
 
 use crate::fakes::module;
 
-const SKILL: &str = "/home/u/.claude/skills/review/SKILL.md";
+const SKILL: &str = if cfg!(windows) {
+    r"C:\home\u\.claude\skills\review\SKILL.md"
+} else {
+    "/home/u/.claude/skills/review/SKILL.md"
+};
 
 /// The first I/O error in `error`'s cause chain (itself included).
 fn io_cause<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a io::Error> {
@@ -20,10 +24,6 @@ fn io_cause<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a io::Error> {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_read_that_fails_with_an_io_error_keeps_it_as_its_cause() {
     let module = module();
     module.sources.add(

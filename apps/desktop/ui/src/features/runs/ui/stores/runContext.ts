@@ -9,6 +9,7 @@ import {
   type WorkContext,
 } from "@/features/projects";
 import { sessionLocationOf, useSessionLocationStore, useSessionsStore } from "@/features/sessions";
+import { trimmedPath } from "@/shared/lib/paths";
 
 /**
  * Where Run starts and what the preview shows (TECHNICAL.md §3.5 Runs: runs follow the context):
@@ -27,7 +28,8 @@ export interface RunContext {
 
 /** The worktree root a folder is in (as git lists them), else the folder itself. */
 function worktreeRootOf(worktrees: readonly ProjectWorktree[] | undefined, path: string): string {
-  return (worktrees ? worktreeContaining(worktrees, path)?.path : undefined)?.replace(/\/$/, "") ?? path;
+  const root = worktrees ? worktreeContaining(worktrees, path)?.path : undefined;
+  return root === undefined ? path : trimmedPath(root);
 }
 
 export function runContextOf(

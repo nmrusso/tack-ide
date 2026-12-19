@@ -33,7 +33,9 @@ impl CreateWorkflowProfileHandler {
         let root = known_root(&command.root, &self.roots)?;
         if let Some(existing) = RepoProfile::read(self.source.as_ref(), &root)? {
             return Err(WorkflowError::ProfileAlreadyExists(
-                root.join(existing.file).display().to_string(),
+                RepoProfile::file_in(&root, existing.file)
+                    .display()
+                    .to_string(),
             ));
         }
         let profile = WorkflowProfile::parse(SDD_PROFILE_TEMPLATE)?;

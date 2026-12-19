@@ -5,10 +5,6 @@ use crate::fakes::{ClientEvent, FakeClient, MAIN_RS, ROOT, fixture};
 const HELLO: &str = r#"{"jsonrpc":"2.0","method":"hello"}"#;
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_connected_client_receives_the_server_messages() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -24,10 +20,6 @@ fn the_connected_client_receives_the_server_messages() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn messages_before_any_client_connects_are_dropped() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");
@@ -40,10 +32,6 @@ fn messages_before_any_client_connects_are_dropped() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn connecting_again_moves_the_server_to_the_new_client() {
     let fixture = fixture();
     fixture.locator.install("rust-analyzer");

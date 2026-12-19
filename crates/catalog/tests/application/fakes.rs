@@ -9,6 +9,7 @@ use catalog::{
     CatalogScope, CatalogSource, CatalogSources, CatalogWatcher, WatchTarget,
 };
 use shared::{BroadcastEventBus, EventBus, EventSubscription, KnownRoots};
+use test_support::abs;
 
 /// Definition files by working tree (`None`: the user's, plugins' and Codex's, found for every
 /// root) with their texts.
@@ -96,7 +97,7 @@ impl CatalogSources for FakeSources {
 
     fn watch_targets(&self, scope: &CatalogScope) -> Vec<WatchTarget> {
         match scope {
-            CatalogScope::User => vec![WatchTarget::new("/home/u/.claude", &["skills"])],
+            CatalogScope::User => vec![WatchTarget::new(abs("/home/u/.claude"), &["skills"])],
             CatalogScope::Project(root) => {
                 vec![WatchTarget::new(root.join(".claude"), &["skills"])]
             }

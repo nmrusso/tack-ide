@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use language::wiring::{LanguageConfig, LanguageHandlers, LanguagePorts};
@@ -13,8 +13,9 @@ use language::{
 };
 use serde_json::Value;
 use shared::FixedClock;
-use test_support::{FakeTrustedRoots, TIMEOUT, fixed_clock, trusting_everything};
+use test_support::{FakeTrustedRoots, TIMEOUT, abs, fixed_clock, trusting_everything};
 
+// Unix spellings: the fixture's methods and `open_command` make them this system's (`abs`).
 pub const ROOT: &str = "/work/repo";
 pub const OTHER_ROOT: &str = "/work/other";
 pub const MAIN_RS: &str = "/work/repo/src/main.rs";
@@ -35,7 +36,7 @@ impl FakeLocator {
     pub fn install(&self, program: &str) {
         self.installed.lock().expect("lock").insert(
             program.to_owned(),
-            PathBuf::from(format!("/usr/bin/{program}")),
+            test_support::abs_path(&format!("/usr/bin/{program}")),
         );
     }
 
@@ -74,8 +75,10 @@ pub struct Gate {
 }
 
 impl Gate {
+    /// Never poisoned: a test failing while it holds the state must still open the gate when its
+    /// `HeldLocate` drops, or the panic in that drop aborts the whole test program.
     fn state(&self) -> MutexGuard<'_, GateState> {
-        self.state.lock().expect("lock")
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn pass(&self) {
@@ -83,7 +86,10 @@ impl Gate {
         state.entered += 1;
         self.changed.notify_all();
         while !state.open {
-            state = self.changed.wait(state).expect("lock");
+            state = self
+                .changed
+                .wait(state)
+                .unwrap_or_else(PoisonError::into_inner);
         }
     }
 
@@ -103,8 +109,16 @@ impl HeldLocate {
         let mut state = self.0.state();
         while state.entered < count {
             let left = deadline.saturating_duration_since(Instant::now());
-            assert!(!left.is_zero(), "the locator was not asked {count} times");
-            state = self.0.changed.wait_timeout(state, left).expect("lock").0;
+            if left.is_zero() {
+                drop(state);
+                panic!("the locator was not asked {count} times");
+            }
+            state = self
+                .0
+                .changed
+                .wait_timeout(state, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
         }
     }
 
@@ -265,7 +279,8 @@ pub struct Fixture {
 }
 
 impl Fixture {
-    /// Opens `path` (a `language` document under `root`); returns the reply as JSON.
+    /// Opens `path` (a `language` document under `root`, Unix spellings); returns the reply as
+    /// JSON.
     pub fn open(&self, root: &str, language: &str, path: &str) -> Value {
         let view = self
             .handlers
@@ -302,7 +317,7 @@ impl Fixture {
             .close_language_document
             .handle(CloseLanguageDocumentCommand {
                 server_id: id.to_string(),
-                path: path.to_owned(),
+                path: abs(path),
             })
             .expect("closed");
     }
@@ -354,11 +369,13 @@ pub fn fixture_with(limits: LanguageServerLimits) -> Fixture {
     }
 }
 
+/// The command opening `path` under `root`, both made this system's paths (`abs`; a relative
+/// one stays relative).
 pub fn open_command(root: &str, language: &str, path: &str) -> OpenLanguageDocumentCommand {
     OpenLanguageDocumentCommand {
-        root: root.to_owned(),
+        root: abs(root),
         language_id: language.to_owned(),
-        path: path.to_owned(),
+        path: abs(path),
     }
 }
 

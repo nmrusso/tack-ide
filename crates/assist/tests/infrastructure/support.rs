@@ -11,9 +11,20 @@ pub fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/infrastructure/fixtures")
 }
 
-/// The fake CLI script.
+/// The fake CLI (`test_support`'s fake program in its `assist-cli` role).
 pub fn fake_cli() -> PathBuf {
-    fixtures().join("bin/fake-cli")
+    test_support::fake_program_playing("assist-cli")
+}
+
+/// The search path of the login environment the fake runs with: the system's folders, where
+/// the `git` it may run is.
+pub fn system_path() -> String {
+    test_support::system_search_path()
+}
+
+/// `folder`, then [`system_path`].
+pub fn path_with(folder: &Path) -> String {
+    test_support::search_path_with(folder)
 }
 
 /// One fake CLI run: the project it runs in and the folder it records itself in.
@@ -41,7 +52,7 @@ impl FakeRun {
         stderr: &str,
         exit: i32,
     ) -> Arc<FixedProcessEnvironment> {
-        self.environment_with_path(scenario, stderr, exit, "/usr/bin:/bin")
+        self.environment_with_path(scenario, stderr, exit, &system_path())
     }
 
     pub fn environment_with_path(

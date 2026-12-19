@@ -35,10 +35,6 @@ fn with_checklists() -> Fixture {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn reads_the_tasks_with_their_state_and_nesting() {
     let fixture = with_profile();
     fixture.files.write(
@@ -77,10 +73,6 @@ fn reads_the_tasks_with_their_state_and_nesting() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn reads_several_lists_in_the_order_asked_for() {
     let fixture = with_checklists();
     fixture.files.write(ROOT, PLAN, "- [x] a\n");
@@ -104,10 +96,6 @@ fn reads_several_lists_in_the_order_asked_for() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_ticket_is_worked_out_once_for_all_of_them() {
     let fixture = with_checklists();
     let files: Vec<String> = (0..5)
@@ -133,10 +121,6 @@ fn the_ticket_is_worked_out_once_for_all_of_them() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_plan_not_written_yet_is_empty() {
     let fixture = with_profile();
     let answer = fixture
@@ -151,10 +135,6 @@ fn a_plan_not_written_yet_is_empty() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_file_that_is_not_its_artifacts_is_left_out_without_failing_the_others() {
     let fixture = with_checklists();
     fixture.files.write(ROOT, PLAN, "- [x] a\n");
@@ -181,10 +161,6 @@ fn a_file_that_is_not_its_artifacts_is_left_out_without_failing_the_others() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn without_a_ticket_no_plan_is_read() {
     let fixture = with_profile();
     fixture.files.write(ROOT, PLAN, "- [x] a\n");
@@ -195,10 +171,6 @@ fn without_a_ticket_no_plan_is_read() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn needs_a_profile() {
     let fixture = crate::fakes::fixture();
     assert!(matches!(

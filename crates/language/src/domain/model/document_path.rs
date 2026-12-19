@@ -33,14 +33,11 @@ mod tests {
     use super::*;
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn accepts_an_absolute_path() {
-        let path = DocumentPath::new("/work/repo/src/main.rs").expect("absolute");
-        assert_eq!(path.as_path(), Path::new("/work/repo/src/main.rs"));
-        assert_eq!(path.to_string(), "/work/repo/src/main.rs");
+        let main = test_support::abs("/work/repo/src/main.rs");
+        let path = DocumentPath::new(&main).expect("absolute");
+        assert_eq!(path.as_path(), Path::new(&main));
+        assert_eq!(path.to_string(), main);
     }
 
     #[test]
