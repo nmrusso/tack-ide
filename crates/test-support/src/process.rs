@@ -24,7 +24,8 @@ pub fn process_is_gone(pid: u32) -> bool {
         .expect("ps runs");
     let state = String::from_utf8_lossy(&output.stdout);
     let state = state.trim();
-    state.is_empty() || state.starts_with(['Z', 'E'])
+    // The run state first (`Z`: a zombie), then flags (`E`: exiting).
+    state.is_empty() || state.starts_with('Z') || state.contains('E')
 }
 
 /// Whether process `pid` is in the process table: running, or a zombie nobody reaped yet.
