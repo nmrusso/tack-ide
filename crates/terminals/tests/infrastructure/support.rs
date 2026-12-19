@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use shared::{EventSubscription, SessionId};
@@ -9,6 +9,20 @@ use terminals::{
 use test_support::{ScratchDir, TIMEOUT, eventually_some, next_event, scratch_dir};
 
 pub const SESSION_ID: &str = "01890a5d-ac96-774b-bcce-b302099a8057";
+
+/// The shell the tests type into: PowerShell on Windows.
+pub const SHELL: &str = if cfg!(windows) {
+    "powershell.exe"
+} else {
+    "/bin/sh"
+};
+
+/// `path` without the `\\?\` of a canonical Windows path (a shell's folder is a plain one).
+fn plain(path: &Path) -> PathBuf {
+    path.to_str()
+        .and_then(|text| text.strip_prefix(r"\\?\"))
+        .map_or_else(|| path.to_path_buf(), PathBuf::from)
+}
 
 /// Everything the PTY printed, as text.
 #[derive(Default)]
@@ -63,11 +77,11 @@ impl Shell {
 
     /// A shell whose output goes to `sink` (`Shell::output` stays empty).
     pub fn spawn_into(sink: Arc<dyn TerminalOutput>) -> Self {
-        let handlers = TerminalHandlers::with_shell("/bin/sh");
+        let handlers = TerminalHandlers::with_shell(SHELL);
         let exits = handlers.exits().subscribe();
         let output = Arc::new(CollectedOutput::default());
         let scratch = scratch_dir();
-        let cwd = scratch.path().to_path_buf();
+        let cwd = plain(scratch.path());
         let view = handlers
             .start_terminal
             .handle(
@@ -105,14 +119,22 @@ impl Shell {
         self.write(&format!("{line}\r"));
     }
 
-    /// Starts `sleep 300` in the background and returns (shell pid, job pid).
+    /// Starts `sleep 300` in the background (a long `ping` on Windows) and returns (shell pid,
+    /// job pid).
     pub fn start_background_job(&self) -> (u32, u32) {
-        self.type_line("sleep 300 &");
-        self.type_line("echo PIDS $$ $!");
+        if cfg!(windows) {
+            self.type_line(
+                "$p = Start-Process -FilePath ping.exe -ArgumentList '-n','300','127.0.0.1' -NoNewWindow -PassThru",
+            );
+            self.type_line(r#"Write-Output ("PIDS:{0}:{1}:" -f $PID, $p.Id)"#);
+        } else {
+            self.type_line("sleep 300 &");
+            self.type_line("echo PIDS:$$:$!:");
+        }
         self.output.wait_for(|text| {
             text.lines().find_map(|line| {
-                let (_, pids) = line.split_once("PIDS ")?;
-                let mut words = pids.split_whitespace();
+                let (_, pids) = line.split_once("PIDS:")?;
+                let mut words = pids.split(':');
                 let shell_pid = words.next()?.parse::<u32>().ok()?;
                 let job_pid = words.next()?.parse::<u32>().ok()?;
                 Some((shell_pid, job_pid))

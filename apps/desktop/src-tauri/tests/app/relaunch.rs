@@ -95,10 +95,6 @@ fn an_appimage_relaunches_the_appimage_file_not_its_mounted_executable() {
 // --- waiting for the previous process (a fake one) ---
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn waits_until_the_previous_process_exits() {
     let mut old = Command::new("sleep").arg("0.4").spawn().expect("sleep");
     let pid = old.id();
@@ -122,10 +118,6 @@ fn waits_until_the_previous_process_exits() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn gives_up_after_the_timeout_when_the_previous_process_lingers() {
     let mut old = Command::new("sleep").arg("30").spawn().expect("sleep");
     let started = Instant::now();
@@ -205,7 +197,7 @@ fn close_with(relaunch: Relaunch, request: bool) {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
+    ignore = "Windows port T4: the stand-in app is a shell script (a fake program on Windows)"
 )]
 fn a_requested_relaunch_starts_the_new_process_marked_with_this_pid_on_exit() {
     let scratch = Scratch::new();

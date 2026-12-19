@@ -164,8 +164,8 @@ impl PtyHost for PortablePtyHost {
             .map_err(|error| PtyError::Spawn(error.into()))?;
         // Only the child keeps the slave open: EOF on the master then means it is gone.
         drop(pair.slave);
-        let leader = child.process_id().and_then(ProcessSession::led_by);
-        let session: SessionSlot = Arc::new(Mutex::new(leader));
+        let leader = leader_of(child.as_ref());
+        let session: SessionSlot = Arc::new(Mutex::new(leader.clone()));
 
         let io = pair
             .master
@@ -201,8 +201,14 @@ impl PtyHost for PortablePtyHost {
                     end_session(&session);
                 }
                 let exit_code = wait_exit_code(child.as_mut());
-                // Reaped: its pid may be reused, so nobody may signal the session any more.
-                session.lock_unpoisoned().take();
+                if cfg!(windows) {
+                    // Windows has no reaping: the child's handle (held until `child` drops) keeps
+                    // its pid, and its exit could only be seen by waiting for it. End what it left.
+                    end_session(&session);
+                } else {
+                    // Reaped: its pid may be reused, so nobody may signal the session any more.
+                    session.lock_unpoisoned().take();
+                }
                 // A reader waiting for the page goes on: only what the PTY still holds is left.
                 ending.process_ended();
                 drained_rx.recv_timeout(Self::DRAIN).ok();
@@ -275,7 +281,7 @@ impl PtyHost for PortablePtyHost {
         spawn_thread(format!("pty-killer-{terminal_id}"), move || {
             // Holding the slot keeps the waiter from reaping the leader meanwhile.
             let slot = session.lock_unpoisoned();
-            if let Some(session) = *slot {
+            if let Some(session) = slot.as_ref() {
                 session.terminate(Self::GRACE);
             }
         })
@@ -322,6 +328,18 @@ impl PtyHost for PortablePtyHost {
         drop(slots);
         drained.len()
     }
+}
+
+/// The process session `child` leads (Unix: it called `setsid`, so its pid is the session id).
+#[cfg(unix)]
+fn leader_of(child: &(dyn Child + Send + Sync)) -> Option<ProcessSession> {
+    child.process_id().and_then(ProcessSession::led_by)
+}
+
+/// The job `child` is put in (Windows has no process sessions).
+#[cfg(windows)]
+fn leader_of(child: &(dyn Child + Send + Sync)) -> Option<ProcessSession> {
+    ProcessSession::of_child(child)
 }
 
 /// Takes the session out of its slot and ends it (no-op when someone already took it). The

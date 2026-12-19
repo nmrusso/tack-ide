@@ -2,7 +2,9 @@
 //! members of a process session, whether a process still runs, the folder it works in.
 //!
 //! Linux reads `/proc`; macOS asks the kernel through `libproc` (`proc_listpids`, `proc_pidinfo`)
-//! and `getsid`. A zombie (exited, not reaped yet) does not run: it holds nothing any more.
+//! and `getsid`; Windows reads Toolhelp's snapshot through `sysinfo` (no sessions there: a
+//! session is its leader and what it started). A zombie (exited, not reaped yet) does not run: it
+//! holds nothing any more.
 
 use std::path::PathBuf;
 
@@ -28,6 +30,13 @@ pub fn is_exiting(pid: u32) -> bool {
 /// The folder process `pid` works in now; `None` when it is gone or cannot be read.
 pub fn current_directory(pid: u32) -> Option<PathBuf> {
     platform::current_directory(pid)
+}
+
+/// The user process `pid` runs as, as a SID (`S-1-5-21-…`); `None` when it is gone or cannot be
+/// read. Windows only: on Unix a peer's uid comes with its connection.
+#[cfg(windows)]
+pub fn user(pid: u32) -> Option<String> {
+    platform::user(pid)
 }
 
 #[cfg(target_os = "linux")]
@@ -183,25 +192,94 @@ mod platform {
     }
 }
 
-/// Windows: the table is not read yet (no sessions; a process's folder is not readable without
-/// reading its memory). Nothing is reported running.
+/// Windows: Toolhelp's snapshot of the running processes, and each process's own block for its
+/// folder and its user, through `sysinfo`. Windows has no process sessions: a session's members
+/// are its leader and the processes it started, and theirs (by parent pid, a child never older
+/// than its parent, so a pid reused since is not taken for a child). An exited process is not in
+/// the snapshot, even while a handle keeps its pid reserved.
 #[cfg(windows)]
 mod platform {
+    use std::collections::HashMap;
+    use std::fmt::Write as _;
     use std::path::PathBuf;
 
-    pub(super) fn session_members(_session: u32) -> Vec<u32> {
-        Vec::new()
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+
+    pub(super) fn session_members(session: u32) -> Vec<u32> {
+        let Some(system) = snapshot(ProcessesToUpdate::All, ProcessRefreshKind::nothing()) else {
+            return Vec::new();
+        };
+        let processes = system.processes();
+        let mut children: HashMap<Pid, Vec<Pid>> = HashMap::new();
+        for (pid, process) in processes {
+            if let Some(parent) = process.parent()
+                && let Some(parent_process) = processes.get(&parent)
+                && process.start_time() >= parent_process.start_time()
+                && *pid != parent
+            {
+                children.entry(parent).or_default().push(*pid);
+            }
+        }
+        let leader = Pid::from_u32(session);
+        if !processes.contains_key(&leader) {
+            return Vec::new();
+        }
+        let mut members = vec![leader];
+        let mut next = 0;
+        while let Some(pid) = members.get(next).copied() {
+            next += 1;
+            for child in children.get(&pid).into_iter().flatten() {
+                if !members.contains(child) {
+                    members.push(*child);
+                }
+            }
+        }
+        members.into_iter().map(Pid::as_u32).collect()
     }
 
-    pub(super) fn is_running(_pid: u32) -> bool {
-        false
+    pub(super) fn is_running(pid: u32) -> bool {
+        let pid = Pid::from_u32(pid);
+        snapshot(
+            ProcessesToUpdate::Some(&[pid]),
+            ProcessRefreshKind::nothing(),
+        )
+        .is_some_and(|system| system.process(pid).is_some())
     }
 
     pub(super) fn is_exiting(_pid: u32) -> bool {
         false
     }
 
-    pub(super) fn current_directory(_pid: u32) -> Option<PathBuf> {
-        None
+    pub(super) fn current_directory(pid: u32) -> Option<PathBuf> {
+        let pid = Pid::from_u32(pid);
+        let system = snapshot(
+            ProcessesToUpdate::Some(&[pid]),
+            ProcessRefreshKind::nothing().with_cwd(UpdateKind::Always),
+        )?;
+        system
+            .process(pid)?
+            .cwd()
+            .filter(|folder| folder.is_absolute())
+            .map(PathBuf::from)
+    }
+
+    /// The user (SID, `S-1-5-21-…`) process `pid` runs as.
+    pub(super) fn user(pid: u32) -> Option<String> {
+        let pid = Pid::from_u32(pid);
+        let system = snapshot(
+            ProcessesToUpdate::Some(&[pid]),
+            ProcessRefreshKind::nothing().with_user(UpdateKind::Always),
+        )?;
+        let user = system.process(pid)?.user_id()?;
+        let mut sid = String::new();
+        write!(sid, "{}", &**user).ok().map(|()| sid)
+    }
+
+    fn snapshot(processes: ProcessesToUpdate<'_>, kind: ProcessRefreshKind) -> Option<System> {
+        let mut system = System::new()
+            .inspect_err(|error| tracing::warn!(%error, "the process table cannot be read"))
+            .ok()?;
+        system.refresh_processes_specifics(processes, true, kind);
+        Some(system)
     }
 }

@@ -22,6 +22,12 @@ rustix = { workspace = true, features = ["process"] }
 # The process table (`process_table`): `/proc` is Linux only.
 libproc.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+# Job objects: a child and everything it starts end together (`ProcessJob`).
+win32job.workspace = true
+# The process table (`process_table`): Windows has no `/proc`.
+sysinfo.workspace = true
+
 [dev-dependencies]
 test-support.workspace = true
 

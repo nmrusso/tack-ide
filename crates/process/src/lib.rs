@@ -14,9 +14,11 @@
 //! - [`usual_bin_folders`]: where CLIs are usually installed for one user, for when the `PATH`
 //!   their login shell sets up is not known.
 //! - [`ProcessGroupChild`]: a long-lived child leading its own process group, ended with
-//!   everything it started and never reaped before its group is signalled.
+//!   everything it started and never reaped before its group is signalled. On Windows, a job
+//!   object stands for the group (`ProcessJob`) and no child gets a console window.
 //! - [`process_table`]: what the system's process table says about any process (the members of
-//!   a process session, whether one still runs, its folder): `/proc` on Linux, `libproc` on macOS.
+//!   a process session, whether one still runs, its folder): `/proc` on Linux, `libproc` on
+//!   macOS, Toolhelp and the process's own block on Windows (`sysinfo`).
 //! - [`GIT_CONFIG_PINS`]: the git config fixed on the git the app runs for itself, directly or
 //!   through another CLI ([`git_config_pin_variables`]).
 //! - [`restricted_git_variables`]: what keeps that git from running what a repository names (its
@@ -34,10 +36,12 @@ mod os_bytes;
 mod output_drain;
 #[cfg(unix)]
 mod process_group_child;
-// No process groups on Windows: the child alone, behind the same contract.
+// No process groups on Windows: the child in a job object, behind the same contract.
 #[cfg(windows)]
 #[path = "process_group_child_windows.rs"]
 mod process_group_child;
+#[cfg(windows)]
+mod process_job;
 pub mod process_table;
 mod resolve_error;
 mod resolve_on_path;
@@ -55,6 +59,8 @@ pub use git_restrictions::{
 };
 pub use open_files_limit::raise_open_files_limit;
 pub use process_group_child::ProcessGroupChild;
+#[cfg(windows)]
+pub use process_job::ProcessJob;
 pub use resolve_error::ResolveError;
 pub use resolve_on_path::resolve_on_path;
 pub use user_shell::{account_shell, user_shell};

@@ -110,7 +110,16 @@ impl BoundedCommand {
     /// ([`SESSION_STARTERS`]): the standard library cannot start a session, and calling `setsid`
     /// in the child needs `unsafe`. So a missing `program` is an exit status (127), not a start
     /// error. Where there is none, it only leads a process group, as with [`new`](Self::new).
+    ///
+    /// On Windows every command already runs without the app's console (in a hidden console of
+    /// its own, `CREATE_NO_WINDOW`): `program` is started as with [`new`](Self::new), and a
+    /// missing one is a start error.
     pub fn in_new_session(program: impl AsRef<OsStr>, timeout: Duration) -> Self {
+        if cfg!(windows) {
+            let mut session = Self::new(program, timeout);
+            session.in_new_session = true;
+            return session;
+        }
         // An environment without variables: looked up on the app's own `PATH`.
         let app_path = FixedProcessEnvironment::new(Vec::new());
         let starter = SESSION_STARTERS.iter().find_map(|starter| {
