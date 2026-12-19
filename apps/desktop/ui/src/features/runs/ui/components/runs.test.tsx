@@ -899,6 +899,21 @@ describe("the preview pane", () => {
     expect(within(panel).queryByRole("listitem")).not.toBeInTheDocument();
   });
 
+  it("a webview that takes no snapshots (macOS) turns Capture off and says why; marking stays", async () => {
+    fakePreviewHost().capturing = false;
+    const { user } = await withPreview();
+    const unavailable = "Capturing the page is not available on macOS yet";
+
+    const region = within(main()).getByRole("button", { name: "Capture a region" });
+    expect(region).toBeDisabled();
+    expect(region).toHaveAttribute("title", unavailable);
+    expect(within(main()).getByRole("button", { name: "Mark an element" })).toBeEnabled();
+    await user.click(within(main()).getByRole("button", { name: "Show the annotations" }));
+    const view = within(main()).getByRole("button", { name: "Capture the whole view" });
+    expect(view).toBeDisabled();
+    expect(view).toHaveAttribute("title", unavailable);
+  });
+
   it("a subagent's run sends to its parent session naming it; a queued delivery says so", async () => {
     const { user } = await openRuns();
     act(() => {

@@ -131,3 +131,33 @@ Same lines as PLAN.md (S1–S9).
 - macOS sends no keyup for a key pressed with ⌘: with ⌘ down a keydown is a fresh press unless flagged a
   repeat (reliable there), and releasing ⌘ forgets the held keys (`keyPress.ts`), so `⇧⌘W` closes one
   session per press.
+- Resource monitor on macOS (T4): `LibprocProcessStats` beside `ProcFsProcessStats`, chosen in `wiring`
+  (`/proc` is Linux only). CPU from `proc_pidinfo(PROC_PIDTASKALLINFO)` in Mach absolute time units,
+  converted with `hw.tbfrequency` (read once with `/usr/sbin/sysctl`; the architecture's usual one if
+  that fails), not `mach_timebase_info`, which needs `unsafe`. Times are microseconds since 1970
+  (process start times are wall-clock times on macOS); the snapshot's "uptime" is that clock too.
+  Memory is the physical footprint (`proc_pid_rusage`, what Activity Monitor shows), where Linux has
+  PSS. Another user's process keeps its place in the tree (`sysctl`) with no CPU or memory: macOS gives
+  task information only for the user's own processes.
+- Threads read in `/proc/self/task` (states by name, counts) in the tests of pulls, runs, storage and the app stay
+  Linux-only: their macOS equivalent (`proc_pidinfo` per thread) would be a new test helper in each of
+  those crates for a check of concurrency, not of a platform difference.
+- Reveal on macOS (T5): `FinderSystemRevealer` runs `/usr/bin/open -R <path>` (Finder selects it) and
+  waits for `open` only (Launch Services returns at once); its stderr is the reason when it refuses.
+- Trash on macOS (T5): `NSFileManager`'s `trashItemAtURL` (`trash::macos::DeleteMethod::NsFileManager`)
+  instead of the crate's default, Finder through AppleScript, which asks for Automation permission and
+  plays Finder's sound. The identity check after trashing is unchanged. Its tests use the account's real
+  trash, so they are ignored, refuse to run without `TACK_TEST_REAL_TRASH=1`, and CI's macOS job runs
+  them (`--ignored`) on the runner's throwaway account.
+- Hook peer check (T5): T1's `LOCAL_PEERCRED` is proved by the listener's tests on macOS; no change. A
+  hook that shuts only its read side does not make the app's reply fail on macOS (the reply is
+  buffered), so that one test stays Linux-only; a real hook never does it, and its own read timeout
+  ends it when no answer comes.
+- Previews on macOS (T5): no snapshots (WKWebView's `takeSnapshot` is not reached from safe Rust:
+  `unsafe_code` is forbidden). The host says so (`PreviewHost::takes_snapshots`), each `PreviewView`
+  carries `canCapture` (optional in the bindings, read as `true` when absent: the public demo's fake
+  backend builds `PreviewView`s without it), and the UI turns Capture and "Capture the whole view" off with the reason as
+  their tooltip (as the catalog's "Use in session: <reason>"); marking an element still works, without
+  its image. The response guard (`keep_on_origin`), the IPC switch during navigation, native keys and
+  WebKit's navigation signals stay WebKitGTK-only, documented in TECHNICAL.md (§3.5 Preview).
+

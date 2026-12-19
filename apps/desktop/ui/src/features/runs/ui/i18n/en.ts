@@ -92,6 +92,7 @@ export const runsEn = {
     elementLabel: "Mark an element",
     capture: "Capture",
     captureLabel: "Capture a region",
+    captureUnavailable: "Capturing the page is not available on macOS yet",
     annotations: "Annotations ({{count}})",
     annotationsLabel: "Show the annotations",
     picking: {

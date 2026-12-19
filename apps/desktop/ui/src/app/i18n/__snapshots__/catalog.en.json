@@ -935,6 +935,7 @@
   "runs.preview.back": "Back",
   "runs.preview.capture": "Capture",
   "runs.preview.captureLabel": "Capture a region",
+  "runs.preview.captureUnavailable": "Capturing the page is not available on macOS yet",
   "runs.preview.chooseRun": "Choose what to run…",
   "runs.preview.element": "Element",
   "runs.preview.elementLabel": "Mark an element",

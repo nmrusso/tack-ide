@@ -346,6 +346,47 @@ fn a_picked_element_is_captured_natively_and_published() {
 }
 
 #[test]
+fn a_preview_says_whether_its_page_can_be_captured() {
+    let fixture = fixture();
+    assert!(open(&fixture).can_capture);
+
+    fixture
+        .host
+        .without_snapshots
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    assert!(!open(&fixture).can_capture);
+}
+
+#[test]
+fn without_snapshots_a_mark_is_published_without_its_image() {
+    let mut fixture = fixture();
+    fixture
+        .host
+        .without_snapshots
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let preview = open(&fixture);
+    start_picking(&fixture, &preview, PickModeView::Element);
+
+    pick(&fixture, &preview, element_payload()).expect("picked");
+
+    assert!(
+        !fixture
+            .host
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("snapshot")),
+        "no snapshot is asked for: {:?}",
+        fixture.host.calls()
+    );
+    let Some(PreviewEvent::Picked(picked)) = fixture.preview_events.try_recv().unwrap() else {
+        panic!("a pick is published");
+    };
+    assert_eq!(picked.snapshot, None);
+    assert!(matches!(picked.pick, PreviewPick::Element { .. }));
+}
+
+#[test]
 fn a_page_cannot_push_picks_by_itself() {
     let mut fixture = fixture();
     let preview = open(&fixture);

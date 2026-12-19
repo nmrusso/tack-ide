@@ -3137,6 +3137,12 @@ export type PreviewView_Deserialize = {
 	bounds: PreviewRectView,
 	visible: boolean,
 	picking?: PickModeView | null,
+	/**
+	 *  Whether the app can capture its page (Capture, a marked element's image): not on macOS
+	 *  yet, where the webview (WKWebView) is not reached from the app's safe Rust. Optional in the
+	 *  bindings (always sent): a fake backend that leaves it out means it can.
+	 */
+	canCapture?: boolean,
 };
 
 /**  An open preview, for the UI. */
@@ -3151,6 +3157,12 @@ export type PreviewView_Serialize = {
 	bounds: PreviewRectView,
 	visible: boolean,
 	picking: PickModeView | null,
+	/**
+	 *  Whether the app can capture its page (Capture, a marked element's image): not on macOS
+	 *  yet, where the webview (WKWebView) is not reached from the app's safe Rust. Optional in the
+	 *  bindings (always sent): a fake backend that leaves it out means it can.
+	 */
+	canCapture?: boolean,
 };
 
 /**
