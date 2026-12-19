@@ -17,6 +17,8 @@ use crate::domain::model::terminal::{Terminal, TerminalId};
 use crate::domain::model::terminal_size::TerminalSize;
 use crate::domain::types::terminal_error::TerminalError;
 use crate::domain::types::terminal_launch::TerminalLaunch;
+#[cfg(windows)]
+use crate::infrastructure::services::batch_file_arguments;
 use crate::infrastructure::services::process_session::ProcessSession;
 use crate::infrastructure::services::pty_error::PtyError;
 
@@ -105,7 +107,19 @@ impl PortablePtyHost {
             TerminalLaunch::DefaultShell => (&self.default_shell, &[]),
             TerminalLaunch::Program { program, args, .. } => (program, args),
         };
-        let mut command = CommandBuilder::new(self.startable(program, args)?);
+        let startable = self.startable(program, args)?;
+        // A batch file's folder without `\\?\` where it reads the same: `cmd.exe` cannot use
+        // one. Other programs keep the folder as given (it is the session's, compared with what
+        // they report).
+        #[cfg(windows)]
+        let cwd = if batch_file_arguments::is_batch_file(&startable) {
+            process::start_path(terminal.cwd().as_path())
+        } else {
+            terminal.cwd().as_path().to_path_buf()
+        };
+        #[cfg(not(windows))]
+        let cwd = terminal.cwd().as_path();
+        let mut command = CommandBuilder::new(startable);
         command.args(args);
         if let Some(base_env) = &self.base_env {
             command.env_clear();
@@ -118,11 +132,7 @@ impl PortablePtyHost {
                 command.env(key, value);
             }
         }
-        // On Windows without `\\?\` where it reads the same: `cmd.exe` cannot use it as its folder.
-        #[cfg(windows)]
-        command.cwd(process::start_path(terminal.cwd().as_path()));
-        #[cfg(not(windows))]
-        command.cwd(terminal.cwd().as_path());
+        command.cwd(cwd);
         command.env("TACK_SESSION_ID", terminal.session_id().to_string());
         command.env("TERM", "xterm-256color");
         Ok(command)
@@ -143,15 +153,13 @@ impl PortablePtyHost {
     /// On Windows, looked up here (`process::resolve_on_path`: `PATHEXT`, `Path` whatever its
     /// case) on the processes' environment: the PTY library would take an extensionless file
     /// first, such as the shell script npm puts beside `claude.cmd`. A batch file is refused
-    /// when an argument holds what `cmd.exe` would run (`batch_file_arguments`). Without `\\?\`
-    /// where it reads the same (`process::start_path`).
+    /// when an argument holds what `cmd.exe` would run (`batch_file_arguments`); its path loses
+    /// `\\?\` where it reads the same (`process::start_path`).
     #[cfg(windows)]
     fn startable(&self, program: &str, args: &[String]) -> Result<String, PtyError> {
         use std::path::Path;
 
         use shared::FixedProcessEnvironment;
-
-        use crate::infrastructure::services::batch_file_arguments;
 
         let resolved = match &self.base_env {
             Some(environment) => process::resolve_on_path(Path::new(program), environment.as_ref()),
@@ -161,21 +169,23 @@ impl PortablePtyHost {
             ),
         }
         .map_err(|error| PtyError::Spawn(error.into()))?;
-        // A batch file's own folder (`%~dp0`) must be one `cmd.exe` can use.
-        let resolved = process::start_path(&resolved)
-            .to_string_lossy()
-            .into_owned();
-        if batch_file_arguments::is_batch_file(&resolved)
-            && let Some(position) = args
-                .iter()
-                .position(|argument| !batch_file_arguments::is_plain(argument))
+        let resolved = resolved.to_string_lossy().into_owned();
+        if !batch_file_arguments::is_batch_file(&resolved) {
+            return Ok(resolved);
+        }
+        if let Some(position) = args
+            .iter()
+            .position(|argument| !batch_file_arguments::is_plain(argument))
         {
             return Err(PtyError::UnsafeBatchArgument {
                 program: resolved,
                 position: position + 1,
             });
         }
-        Ok(resolved)
+        // Its own folder (`%~dp0`) must be one `cmd.exe` can use.
+        Ok(process::start_path(Path::new(&resolved))
+            .to_string_lossy()
+            .into_owned())
     }
 
     fn with_pty<T>(

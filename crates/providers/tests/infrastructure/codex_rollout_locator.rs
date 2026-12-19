@@ -432,3 +432,27 @@ fn the_production_module_without_a_sessions_folder_discovers_nothing_at_once() {
     assert_eq!(locate(&handlers, ProviderKind::Codex, launched, &[]), None);
     assert!(started.elapsed() < TIMEOUT, "{:?}", started.elapsed());
 }
+
+#[test]
+#[cfg_attr(
+    not(windows),
+    ignore = "Windows only: `\\\\?\\` is a Windows path's prefix"
+)]
+fn on_windows_a_codex_in_the_plain_form_of_a_canonical_folder_is_the_sessions() {
+    let sessions = Sessions::new();
+    let launched = now_millis() - 5_000;
+    // As Codex writes it, started by `codex.cmd` (`cmd.exe` takes no `\\?\` folder).
+    sessions.session(launched + 300, FIRST, r"C:\\work\\project");
+
+    let found = sessions
+        .handlers(Duration::ZERO)
+        .locate_provider_session
+        .handle(LocateProviderSessionQuery {
+            kind: ProviderKind::Codex,
+            cwd: PathBuf::from(r"\\?\C:\work\project"),
+            started_after: Timestamp::from_millis(launched),
+            exclude: Vec::new(),
+        });
+
+    assert_eq!(found.as_deref(), Some(FIRST));
+}

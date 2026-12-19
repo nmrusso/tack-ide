@@ -167,6 +167,8 @@ fn a_process_that_ended_is_not_in_the_table() {
     let mut child = shell("exit 0").spawn().expect("child");
     let pid = child.id();
     child.wait().expect("reaped");
+    // On Windows an ended process stays in the table while a handle to it is open.
+    drop(child);
 
     let snapshot = stats.snapshot().expect("a process table");
 

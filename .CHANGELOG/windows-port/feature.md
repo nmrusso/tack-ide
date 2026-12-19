@@ -270,9 +270,14 @@ Same lines as PLAN.md (S1–S8).
   output elsewhere still holds the command's pipe on Windows (a child inherits every inheritable
   handle of its parent, and `std` offers no handle list without `unsafe`), so the marker's
   "helper left running" test is Unix only; the marker serves the login shell, which only Unix reads.
-- A PTY started on Windows drops the `\\?\` of a canonical path from its folder and its program
-  where the plain form reads the same (`process::start_path`), found by the batch-file tests:
+- A batch file started in a PTY on Windows drops the `\\?\` of a canonical path from its folder and
+  its own path where the plain form reads the same (`process::start_path`), found by the
+  batch-file tests:
   `cmd.exe` cannot use a `\\?\` folder ("UNC paths are not supported"), falls back to the Windows
   folder, and npm's `%~dp0` then names nothing. A text rule like `dunce`'s (drive path under
   `MAX_PATH`, no `.`/`..`, no name ending in a dot or space, no device name), written in the
-  `process` kernel rather than taking `dunce` as a dependency; elsewhere the path is kept as it is.
+  `process` kernel rather than taking `dunce` as a dependency. Only batch files: other programs
+  keep the session's folder, which is compared with what they report (Codex's rollout `cwd`, the
+  hooks' `cwd`); Codex's locator takes the plain form as the same folder. Left for T5: a Claude
+  started through `claude.cmd` reports the plain form in its hooks, which the session takes as a
+  move to it (the same folder, written otherwise) while session folders are kept canonical.

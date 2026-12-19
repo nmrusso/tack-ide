@@ -438,11 +438,13 @@ own too ("Save for later"): a set of kind `single`.
   `codex.cmd` fail to start, with that reason. npm's shim is not resolved to the `node` and script
   it runs: npm's, pnpm's, Yarn's, Volta's and Scoop's shims each have their own shape, and
   guessing what a batch file runs from its text is not safer than refusing; Claude Code's own
-  installer gives `claude.exe`, which has no such limit. The program found and the PTY's folder
-  lose the `\\?\` of a canonical path where Win32 reads the plain form the same way
+  installer gives `claude.exe`, which has no such limit. A batch file and its PTY's folder lose the
+  `\\?\` of a canonical path where Win32 reads the plain form the same way
   (`process::start_path`: a drive path under `MAX_PATH`, no `.`/`..`, no name ending in a dot or
   a space, no device name): `cmd.exe` cannot use a `\\?\` folder and would fall back to the Windows
-  folder, its batch file's own folder (`%~dp0`) then naming nothing.
+  folder, its batch file's own folder (`%~dp0`) then naming nothing. Other programs keep the
+  folder as given; Codex's rollout locator takes a `cwd` in the plain form of the session's
+  folder as the session's (on Windows).
 - **`launch_plan`** (domain service): builds the command for *new* or *resume*:
 
 | Provider | New                                                                  | Resume                     |
