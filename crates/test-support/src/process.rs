@@ -13,8 +13,9 @@ pub fn process_is_gone(pid: u32) -> bool {
     matches!(state, Some("Z" | "X") | None)
 }
 
-/// Whether process `pid` is gone: no longer running, or a zombie entry nobody reaped yet. There
-/// is no `/proc` here: `ps` tells the state (nothing for a process that is not there).
+/// Whether process `pid` is gone: no longer running, exiting (`E`: it runs no more of its code,
+/// and may have left its session already), or a zombie entry nobody reaped yet. There is no
+/// `/proc` here: `ps` tells the state (nothing for a process that is not there).
 #[cfg(all(unix, not(target_os = "linux")))]
 pub fn process_is_gone(pid: u32) -> bool {
     let output = std::process::Command::new("ps")
@@ -23,7 +24,7 @@ pub fn process_is_gone(pid: u32) -> bool {
         .expect("ps runs");
     let state = String::from_utf8_lossy(&output.stdout);
     let state = state.trim();
-    state.is_empty() || state.starts_with('Z')
+    state.is_empty() || state.starts_with(['Z', 'E'])
 }
 
 /// Whether process `pid` is in the process table: running, or a zombie nobody reaped yet.
