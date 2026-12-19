@@ -133,13 +133,16 @@ impl HookSocketListener {
             return;
         };
         self.stopping.store(true, Ordering::SeqCst);
-        // Wakes the blocked `accept`. If the socket is gone, the thread stays blocked; the app
-        // is exiting, so it is left behind rather than waited for.
+        // Wakes the blocked `accept`, holding the connection until the thread ended: a pipe
+        // client gone before it was accepted is dropped unseen, and the thread would wait on. If
+        // the socket is gone, the thread stays blocked; the app is exiting, so it is left behind
+        // rather than waited for.
         match endpoint::wake(&self.path) {
-            Ok(()) => {
+            Ok(waker) => {
                 if thread.join().is_err() {
                     tracing::warn!("hook listener thread panicked");
                 }
+                drop(waker);
             }
             Err(error) => tracing::warn!(%error, "cannot wake the hook listener"),
         }
@@ -337,9 +340,9 @@ mod endpoint {
             .map(|(stream, _)| HookConnection::new(stream))
     }
 
-    /// Wakes a blocked `accept`.
-    pub(super) fn wake(path: &Path) -> io::Result<()> {
-        UnixStream::connect(path).map(drop)
+    /// Wakes a blocked `accept`: the connection, to hold until the listener's thread ended.
+    pub(super) fn wake(path: &Path) -> io::Result<UnixStream> {
+        UnixStream::connect(path)
     }
 
     /// Removes the socket at `path` if it is still the one this listener made.
@@ -460,13 +463,13 @@ mod endpoint {
         listener.accept().map(HookConnection::new)
     }
 
-    /// Wakes a blocked `accept`.
-    pub(super) fn wake(path: &Path) -> io::Result<()> {
+    /// Wakes a blocked `accept`: the connection, to hold until the listener's thread ended (one
+    /// closed before it is accepted is dropped unseen, and `accept` would wait on).
+    pub(super) fn wake(path: &Path) -> io::Result<DuplexPipeStream<pipe_mode::Bytes>> {
         DuplexPipeStream::<pipe_mode::Bytes>::connect_by_path_with_wait_mode(
             path,
             ConnectWaitMode::Timeout(WAKE_WAIT),
         )
-        .map(drop)
     }
 
     /// The user the process at the other end of `connection` runs as.
