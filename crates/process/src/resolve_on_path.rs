@@ -1,6 +1,5 @@
 use std::env;
 use std::ffi::OsString;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use shared::ProcessEnvironment;
@@ -41,7 +40,15 @@ pub fn resolve_on_path(
         .ok_or_else(|| ResolveError::NotFound(name.to_owned()))
 }
 
+#[cfg(unix)]
 fn is_executable_file(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
     path.metadata()
         .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
+}
+
+/// Windows has no executable bit: any file of that exact name.
+#[cfg(not(unix))]
+fn is_executable_file(path: &Path) -> bool {
+    path.metadata().is_ok_and(|metadata| metadata.is_file())
 }

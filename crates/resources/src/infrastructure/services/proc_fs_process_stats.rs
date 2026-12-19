@@ -25,16 +25,25 @@ pub(crate) struct ProcFsProcessStats {
 impl ProcFsProcessStats {
     /// The live `/proc`, this process, the system's page size and clock tick rate, and the CPUs
     /// this process may use (read once: `available_parallelism` honors the CPU affinity and a
-    /// cgroup quota, and the app's processes inherit both).
+    /// cgroup quota, and the app's processes inherit both). Windows has no `/proc` either: there
+    /// every snapshot fails as unreadable until it has an adapter of its own.
+    #[cfg(not(target_os = "macos"))]
     pub(crate) fn system() -> Self {
         let allowed_cpus = std::thread::available_parallelism()
             .ok()
             .map(|count| u32::try_from(count.get()).unwrap_or(u32::MAX));
+        #[cfg(unix)]
+        let (page_size, ticks_per_second) = (
+            system_value(nix::unistd::SysconfVar::PAGE_SIZE).unwrap_or(4096),
+            system_value(nix::unistd::SysconfVar::CLK_TCK).unwrap_or(100),
+        );
+        #[cfg(not(unix))]
+        let (page_size, ticks_per_second) = (4096, 100);
         Self::at(
             PathBuf::from("/proc"),
             std::process::id(),
-            system_value(nix::unistd::SysconfVar::PAGE_SIZE).unwrap_or(4096),
-            system_value(nix::unistd::SysconfVar::CLK_TCK).unwrap_or(100),
+            page_size,
+            ticks_per_second,
             allowed_cpus,
         )
     }
@@ -86,6 +95,7 @@ fn unreadable(path: &Path, source: io::Error) -> ResourceError {
     }
 }
 
+#[cfg(all(unix, not(target_os = "macos")))]
 fn system_value(variable: nix::unistd::SysconfVar) -> Option<u64> {
     let value = nix::unistd::sysconf(variable).ok()??;
     u64::try_from(value).ok().filter(|value| *value > 0)

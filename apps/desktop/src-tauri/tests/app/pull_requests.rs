@@ -11,11 +11,11 @@
     reason = "test helpers outside `#[test]` fns fail loudly on broken setup"
 )]
 
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
+use test_support::unix::symlink;
 
 use agents::wiring::AgentHandlers;
 use agents::{AgentStatusView, DismissAgentCommand, FindSessionAgentsQuery};

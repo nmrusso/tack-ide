@@ -1,9 +1,9 @@
 use std::error::Error;
 use std::fs;
 use std::io;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
+use test_support::unix::PermissionsExt;
 
 use runs::{
     CapturePreviewCommand, OpenPreviewCommand, PreviewRectView, RunError, SnapshotAreaView,

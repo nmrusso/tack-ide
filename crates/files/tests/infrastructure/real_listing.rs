@@ -1,6 +1,6 @@
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::time::{Duration, Instant};
+use test_support::unix::symlink;
 
 use files::{FindFilesQuery, ListDirectoryQuery};
 

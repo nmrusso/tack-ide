@@ -1,7 +1,7 @@
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
 use std::sync::Arc;
 use std::time::SystemTime;
+use test_support::unix::{PermissionsExt, symlink};
 
 use assist::wiring::AssistHandlers;
 use assist::{

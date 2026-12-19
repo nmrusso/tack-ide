@@ -20,7 +20,16 @@ tracing.workspace = true
 ignore.workspace = true
 notify.workspace = true
 trash.workspace = true
+
+[target.'cfg(unix)'.dependencies]
 rustix.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# The `trash` crate's Windows trash (`IFileOperation`) needs a COM apartment: a single-threaded one,
+# which the shell's file operations expect.
+trash = { workspace = true, features = ["coinit_apartmentthreaded"] }
+# The flags `FolderHandle` opens folders and files with (constants only).
+windows-sys = { workspace = true, features = ["Win32_Storage_FileSystem"] }
 
 [features]
 # Test seams for this module's tests: the production adapters with a given environment and

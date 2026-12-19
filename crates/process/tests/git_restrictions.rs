@@ -8,8 +8,8 @@
 
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::Path;
+use test_support::unix::symlink;
 
 use process::{GitConfigListingError, repository_commands_undone, undoing_repository_commands};
 use shared::FixedProcessEnvironment;

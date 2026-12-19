@@ -1,7 +1,8 @@
 //! Dev-only helpers shared by the crates' tests (`[dev-dependencies]` only, never a normal
 //! dependency): scratch directories, waiting without fixed sleeps, git isolated from the user's
 //! config, migrated temporary databases, event subscriptions, clocks, trusted folders, process
-//! liveness, inotify watches and captured logs.
+//! liveness, inotify watches (Linux), captured logs and Unix file semantics that compile everywhere
+//! (`unix`).
 //!
 //! Not a layered module: `crates/arch-tests` classifies it as test support and does not scan it.
 //! Helpers fail loudly (panic) on broken setup, as test code does.
@@ -24,6 +25,7 @@ mod logs;
 mod process;
 mod scratch;
 mod trust;
+pub mod unix;
 mod waiting;
 
 pub use clock::fixed_clock;
@@ -32,7 +34,7 @@ pub use events::{drain, next_event, wait_for_event};
 pub use git::{git, isolated_git};
 pub use inotify::{inotify_watches_in, inotify_watches_on};
 pub use logs::logged;
-pub use process::process_is_gone;
+pub use process::{kill_process, process_exists, process_is_gone};
 pub use scratch::{ScratchDir, scratch_dir, scratch_dir_in};
 pub use trust::{FakeTrustedRoots, trusting_everything};
 pub use waiting::{TIMEOUT, eventually, eventually_progressing, eventually_some};

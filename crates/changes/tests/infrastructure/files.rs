@@ -1,5 +1,5 @@
 use std::fs;
-use std::os::unix::fs::symlink;
+use test_support::unix::symlink;
 
 use changes::{ChangesError, ReadFileAtRevisionQuery};
 use serde_json::{Value, json};

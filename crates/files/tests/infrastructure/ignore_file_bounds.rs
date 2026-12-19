@@ -6,10 +6,10 @@
 //! endless device, or waiting for a FIFO's writer, fails that child and never the machine.
 
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
+use test_support::unix::symlink;
 
 use files::{FindFilesQuery, ListDirectoryQuery, WatchRootCommand};
 use test_support::{TIMEOUT, eventually};
@@ -69,9 +69,17 @@ fn oversized(scratch: &Scratch, relative: &str, start: &str) {
 
 /// Lists, walks and watches the project in a child process; fails when it runs out of memory,
 /// takes too long or sees anything but the rules that can be read.
+///
+/// The address space is bounded on Linux only: macOS has no `ulimit -v`. Elsewhere the child
+/// still has to finish in time and see only the rules that can be read.
 fn check(scratch: &Scratch) {
+    let bounded = if cfg!(target_os = "linux") {
+        "ulimit -v \"$0\" && exec \"$@\""
+    } else {
+        "exec \"$@\""
+    };
     let mut child = Command::new("sh")
-        .args(["-c", "ulimit -v \"$0\" && exec \"$@\"", CHILD_ADDRESS_SPACE])
+        .args(["-c", bounded, CHILD_ADDRESS_SPACE])
         .arg(std::env::current_exe().expect("test binary"))
         .args([
             "ignore_file_bounds::bounds_child",

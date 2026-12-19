@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use resources::ProcessInfo;
-use resources::wiring::{proc_fs_process_stats, system_process_stats};
+use resources::wiring::proc_fs_process_stats;
 use test_support::scratch_dir;
 
 fn fixture() -> PathBuf {
@@ -106,23 +106,4 @@ fn an_uptime_that_says_nothing_is_unavailable() {
         result,
         Err(resources::ResourceError::Unavailable(_))
     ));
-}
-
-#[test]
-fn the_live_proc_shows_this_process_and_its_memory() {
-    let stats = system_process_stats();
-    let me = std::process::id();
-
-    let snapshot = stats.snapshot().expect("a /proc");
-
-    let process = snapshot.process(me).expect("this test process");
-    assert!(process.resident_bytes > 0);
-    let allowed = std::thread::available_parallelism().map_or(u32::MAX, |count| {
-        u32::try_from(count.get()).unwrap_or(u32::MAX)
-    });
-    assert!(snapshot.cpu_count() >= 1 && snapshot.cpu_count() <= allowed);
-    assert!(snapshot.uptime() > Duration::ZERO);
-    assert_eq!(stats.own_pid(), me);
-    let pss = stats.proportional_memory(me).expect("its own smaps_rollup");
-    assert!(pss > 0 && pss <= process.resident_bytes * 2);
 }

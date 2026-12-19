@@ -28,6 +28,8 @@ tauri-specta = { workspace = true, features = ["derive"] }
 tracing.workspace = true
 # Live tail of a subagent's transcript (TECHNICAL.md §2: `notify` is the watcher).
 notify.workspace = true
+
+[target.'cfg(unix)'.dependencies]
 # `O_NONBLOCK` when opening a file a hook names (the version the Files module uses).
 rustix.workspace = true
 

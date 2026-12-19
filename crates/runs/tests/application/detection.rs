@@ -235,6 +235,10 @@ fn sleeps(task: &str) -> bool {
     }
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "reads thread states in /proc, Linux only"
+)]
 #[test]
 fn a_worktree_listed_while_it_is_scanned_is_not_scanned_twice() {
     let fixture = fixture();

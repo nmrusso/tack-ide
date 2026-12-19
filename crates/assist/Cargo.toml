@@ -30,8 +30,6 @@ tracing.workspace = true
 process.workspace = true
 
 [dev-dependencies]
-# The adapter tests check that a CLI and what it started are gone (`kill(pid, None)`).
-nix = { workspace = true, features = ["signal"] }
 # Scratch dirs, waiting and event subscriptions (shared test helpers).
 test-support.workspace = true
 

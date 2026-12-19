@@ -2,9 +2,9 @@
 //! module (real database, real folders and `git`).
 
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::sync::Arc;
+use test_support::unix::symlink;
 
 use projects::wiring::ProjectHandlers;
 use projects::{ListProjectWorktreesQuery, OpenProjectCommand};

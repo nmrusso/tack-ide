@@ -53,13 +53,17 @@ pub fn subscribe(
     (id, recorder)
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn two_subscribers_of_one_folder_share_its_watch_and_hear_only_their_entries() {
     let scratch = Scratch::new();
     scratch.write("artifacts/old.md", "a");
     scratch.write("catalog/old.md", "c");
     // The same folder reached another way: one canonical root.
-    std::os::unix::fs::symlink(scratch.root(), scratch.path().join("link")).expect("symlink");
+    test_support::unix::symlink(scratch.root(), scratch.path().join("link")).expect("symlink");
     let watcher = debounced_entry_watcher(WINDOWS);
     let (_artifacts, artifacts) = subscribe(watcher.as_ref(), &scratch.root(), &["artifacts"]);
     let (_catalog, catalog) =
@@ -95,6 +99,10 @@ fn two_subscribers_of_one_folder_share_its_watch_and_hear_only_their_entries() {
     assert!(!catalog.saw("artifacts/PLAN.md"), "{:?}", catalog.paths());
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn the_watch_follows_the_subscribers_left_and_stops_with_the_last() {
     let scratch = Scratch::new();

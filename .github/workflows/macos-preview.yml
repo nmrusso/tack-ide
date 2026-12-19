@@ -1,0 +1,25 @@
+# A macOS build to try before a release: on a push to the macOS port's branches, the unsigned
+# universal `.dmg` (signed ad hoc, no updater) as a workflow artifact, `macos-bundles`. No tag, no
+# release. It runs on push: `workflow_dispatch` only offers the default branch's workflows.
+# How to open an app that is not signed by Apple: docs/RELEASING.md, "Trying a macOS build".
+name: macOS preview
+
+on:
+  push:
+    branches: [desktop-ports, desktop-ports-pkg]
+
+permissions: {}
+
+concurrency:
+  group: macos-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: Bundle
+    uses: ./.github/workflows/macos-bundle.yml
+    permissions:
+      contents: read
+    with:
+      updater: false
+      retention-days: 14

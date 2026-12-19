@@ -2,9 +2,9 @@
 //! folders with too many files, and what counts as a file.
 
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::process::Command;
+use test_support::unix::symlink;
 
 use test_support::{ScratchDir, logged, scratch_dir};
 use workflows::{

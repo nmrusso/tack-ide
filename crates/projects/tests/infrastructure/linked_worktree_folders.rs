@@ -3,9 +3,9 @@
 //! the real `git` and filesystem.
 
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use test_support::unix::symlink;
 
 use projects::wiring::{ProjectHandlers, ProjectPorts, ProjectStore, real_inspector_and_git};
 use projects::{

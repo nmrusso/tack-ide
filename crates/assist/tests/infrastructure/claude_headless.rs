@@ -1,8 +1,8 @@
 use std::error::Error;
 use std::io;
-use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+use test_support::unix::symlink;
 
 use assist::wiring::claude_headless;
 use assist::{AssistError, AssistFailureKind, EngineEvent, EngineRun, RootTrust};

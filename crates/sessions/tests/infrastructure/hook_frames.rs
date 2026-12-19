@@ -3,9 +3,9 @@
 
 use std::fs;
 use std::io::Write;
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use test_support::unix::UnixStream;
 
 use providers::ActivityReported;
 use providers::wiring::{HookListener, activity_source};

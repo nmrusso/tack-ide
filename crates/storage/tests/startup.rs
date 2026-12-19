@@ -10,8 +10,8 @@
 mod support;
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use test_support::unix::PermissionsExt;
 
 use storage::{BACKUPS_KEPT, Database, StorageStatus};
 use support::{

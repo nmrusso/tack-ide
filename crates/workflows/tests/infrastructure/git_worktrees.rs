@@ -1,7 +1,7 @@
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use test_support::unix::PermissionsExt;
 
 use workflows::wiring::WorkflowHandlers;
 use workflows::{ListPlansAcrossWorktreesQuery, ResolveSessionWorkflowQuery};

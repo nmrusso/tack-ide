@@ -1,8 +1,8 @@
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use test_support::unix::symlink;
 
 use files::wiring::{FILE_WATCH_DEBOUNCE, debounced_file_watcher};
 use files::{FileRoot, FileWatcher, FilesChanged, UnwatchRootCommand, WatchRootCommand};
@@ -113,6 +113,10 @@ fn new_folders_are_watched_and_ignored_or_git_folders_are_not() {
     assert!(leaked.is_empty(), "{leaked:?}");
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn the_tree_never_follows_a_link_there_before_or_after() {
     let scratch = Scratch::new();

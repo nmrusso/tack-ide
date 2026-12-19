@@ -1,4 +1,4 @@
-use std::os::unix::fs::symlink;
+use test_support::unix::symlink;
 
 use assist::AssistError;
 use assist::wiring::project_files;

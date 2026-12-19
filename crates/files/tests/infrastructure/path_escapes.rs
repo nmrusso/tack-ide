@@ -1,7 +1,7 @@
 //! Escape attempts against the real filesystem: `..`, absolute paths and symlinks pointing out
 //! of the root. Nothing outside the root may be read, written, listed or changed.
 
-use std::os::unix::fs::symlink;
+use test_support::unix::symlink;
 
 use files::{
     CreateFileCommand, DuplicateEntryCommand, FilesError, ListDirectoryQuery, MoveEntryCommand,

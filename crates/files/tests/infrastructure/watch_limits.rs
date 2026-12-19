@@ -2,9 +2,9 @@
 //! and the root's own, counted by the kernel's watches on them. Small limits, small trees.
 
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::sync::Arc;
+use test_support::unix::symlink;
 
 use files::EntryWatcher;
 use files::wiring::{WatchLimits, limited_entry_watcher};
@@ -39,6 +39,10 @@ fn heard_edit(heard: &Recorder, scratch: &Scratch, path: &str) -> bool {
     eventually(TIMEOUT, || heard.saw(path))
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn links_share_a_limit_of_their_own_and_never_take_the_roots_room() {
     let scratch = Scratch::new();
@@ -53,6 +57,10 @@ fn links_share_a_limit_of_their_own_and_never_take_the_roots_room() {
     assert!(heard_edit(&heard, &scratch, "skills/folder-5/SKILL.md"));
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_link_is_followed_fewer_levels_than_the_roots_own_folders() {
     let scratch = Scratch::new();
@@ -66,6 +74,10 @@ fn a_link_is_followed_fewer_levels_than_the_roots_own_folders() {
     assert_eq!(inotify_watches_in(&scratch.outside()), 2);
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn the_roots_own_folders_are_capped_too_and_the_ones_watched_keep_working() {
     let scratch = Scratch::new();
@@ -83,6 +95,10 @@ fn the_roots_own_folders_are_capped_too_and_the_ones_watched_keep_working() {
     assert!(heard_edit(&heard, &scratch, "skills/SKILL.md"));
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_folder_is_watched_once_however_many_links_lead_to_it() {
     let scratch = Scratch::new();
@@ -107,6 +123,10 @@ fn a_folder_is_watched_once_however_many_links_lead_to_it() {
     assert!(heard_edit(&heard, &scratch, "skills/own/SKILL.md"));
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_link_to_a_folder_of_the_same_entry_costs_nothing() {
     let scratch = Scratch::new();
@@ -125,6 +145,10 @@ fn a_link_to_a_folder_of_the_same_entry_costs_nothing() {
     assert!(heard_edit(&heard, &scratch, "skills/z/deep/SKILL.md"));
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn an_entry_that_is_a_link_to_a_folder_of_the_root_is_one_of_its_own() {
     let scratch = Scratch::new();
@@ -136,6 +160,10 @@ fn an_entry_that_is_a_link_to_a_folder_of_the_root_is_one_of_its_own() {
     assert_eq!(inotify_watches_in(&scratch.root().join("docs/skills")), 8);
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn an_entry_followed_from_two_places_is_heard_at_both() {
     let scratch = Scratch::new();
@@ -157,6 +185,10 @@ fn an_entry_followed_from_two_places_is_heard_at_both() {
     assert_eq!(inotify_watches_on(&scratch.root().join("docs/a")), 1);
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn folders_that_appear_later_are_followed_within_the_same_limits() {
     let scratch = Scratch::new();
@@ -199,6 +231,10 @@ fn what_a_new_folder_already_holds_is_reported_with_it() {
     assert!(heard_edit(&heard, &scratch, "skills/new/deep/other.md"));
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_removed_link_gives_its_watches_back() {
     let scratch = Scratch::new();
@@ -216,6 +252,10 @@ fn a_removed_link_gives_its_watches_back() {
     ) == 0));
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_folder_is_still_followed_through_the_link_that_is_left() {
     let scratch = Scratch::new();
@@ -247,6 +287,10 @@ fn a_folder_is_still_followed_through_the_link_that_is_left() {
     }
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_folder_replaced_or_renamed_is_followed_where_it_is_now() {
     let scratch = Scratch::new();

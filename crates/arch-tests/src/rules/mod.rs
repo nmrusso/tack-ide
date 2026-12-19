@@ -23,9 +23,10 @@ use crate::source_index::SourceIndex;
 use crate::violation::Violation;
 
 /// Crates and modules that reach the operating system (files, environment, sockets, child
-/// processes, watchers, the trash, raw syscalls). Neither the domain (`domain-is-pure`) nor
-/// application (`application-uses-ports`) may use them: they go behind a port.
-pub(crate) const OS_IO: [&[&str]; 13] = [
+/// processes, watchers, the trash, raw syscalls, the Win32 API). Neither the domain
+/// (`domain-is-pure`) nor application (`application-uses-ports`) may use them: they go behind a
+/// port.
+pub(crate) const OS_IO: [&[&str]; 14] = [
     &["std", "process"],
     &["std", "env"],
     &["std", "fs"],
@@ -39,6 +40,7 @@ pub(crate) const OS_IO: [&[&str]; 13] = [
     &["trash"],
     &["nix"],
     &["rustix"],
+    &["windows_sys"],
 ];
 
 pub(crate) struct Rule {

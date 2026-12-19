@@ -8,9 +8,9 @@
 //! ownership leads to which write is `SaveStrategy`'s, checked on its own (`save_strategy`).
 
 use std::fs::{self, Permissions};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
 use std::sync::Arc;
+use test_support::unix::{MetadataExt, PermissionsExt};
 
 use files::wiring::SaveFault;
 use files::{FileSystem, FilesError, WatchRootCommand, WriteFileCommand};
@@ -168,7 +168,7 @@ fn saving_through_a_symlink_keeps_the_link_and_updates_its_target() {
     let scratch = Scratch::new();
     scratch.write("real/a.txt", "original");
     let link = scratch.root().join("link.txt");
-    std::os::unix::fs::symlink("real/a.txt", &link).expect("symlink");
+    test_support::unix::symlink("real/a.txt", &link).expect("symlink");
 
     save(&scratch, "link.txt", "new").expect("saved");
 

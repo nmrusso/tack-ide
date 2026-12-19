@@ -1232,7 +1232,7 @@ struct NonUtf8Roots(OpenProjectRoots);
 
 impl ProjectRoots for NonUtf8Roots {
     fn open_project_root(&self, project_id: ProjectId) -> Option<PathBuf> {
-        use std::os::unix::ffi::OsStrExt;
+        use test_support::unix::OsStrExt;
         self.0
             .open_project_root(project_id)
             .map(|root| root.join(std::ffi::OsStr::from_bytes(b"caf\xe9")))

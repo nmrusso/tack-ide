@@ -124,9 +124,8 @@ fn a_connection_of_another_user_is_dropped_unread() {
         ..HookListenerRules::default()
     });
     let mut stream = UnixStream::connect(on.listener.socket_path()).expect("connect");
-    stream
-        .set_read_timeout(Some(Duration::from_secs(1)))
-        .expect("timeout");
+    // macOS refuses the option once the app closed its end too: then a read never blocks.
+    stream.set_read_timeout(Some(Duration::from_secs(1))).ok();
 
     // It may be closed before the frame is written.
     stream
@@ -244,7 +243,7 @@ fn a_directory_owned_by_someone_else_is_refused() {
 }
 
 fn nix_is_root() -> bool {
-    fs::metadata("/proc/self").is_ok_and(|m| std::os::unix::fs::MetadataExt::uid(&m) == 0)
+    nix::unistd::geteuid().is_root()
 }
 
 #[test]
@@ -293,9 +292,7 @@ fn the_default_socket_is_under_the_runtime_dir_with_a_private_tmp_fallback() {
         hook_socket_path(Some("/run/user/1000".as_ref())),
         PathBuf::from("/run/user/1000/tack-ide/hooks.sock")
     );
-    let uid = fs::metadata("/proc/self")
-        .map(|m| std::os::unix::fs::MetadataExt::uid(&m))
-        .expect("uid");
+    let uid = nix::unistd::getuid();
     let fallback = PathBuf::from(format!("/tmp/tack-ide-{uid}/hooks.sock"));
     assert_eq!(hook_socket_path(None), fallback);
     assert_eq!(hook_socket_path(Some("".as_ref())), fallback);

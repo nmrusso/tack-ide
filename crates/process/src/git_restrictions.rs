@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::Path;
 use std::time::Duration;
 
@@ -10,6 +9,7 @@ use crate::bounded_command::BoundedCommand;
 use crate::bounded_command_error::BoundedCommandError;
 use crate::bounded_output::BoundedOutput;
 use crate::git_config_pins::{GIT_CONFIG_PINS, git_config_variables};
+use crate::os_bytes::os_string;
 use crate::resolve_error::ResolveError;
 use crate::resolve_on_path::resolve_on_path;
 use crate::submodule_ignores::gitmodules_ignores;
@@ -201,7 +201,7 @@ fn undone(key: &[u8], users: Option<&[u8]>) -> Option<(OsString, OsString)> {
     let (section, variable) = (&key[..variable_at], &key[variable_at + 1..]);
     let without: &[u8] = if section.starts_with(b"hook.") {
         let enabled = [section, b".enabled"].concat();
-        return Some((OsString::from_vec(enabled), "false".into()));
+        return Some((os_string(&enabled), "false".into()));
     } else if section.starts_with(b"filter.") {
         match variable {
             b"clean" | b"smudge" | b"process" => b"",
@@ -224,8 +224,5 @@ fn undone(key: &[u8], users: Option<&[u8]>) -> Option<(OsString, OsString)> {
             _ => return None,
         }
     };
-    Some((
-        OsStr::from_bytes(key).to_owned(),
-        OsStr::from_bytes(users.unwrap_or(without)).to_owned(),
-    ))
+    Some((os_string(key), os_string(users.unwrap_or(without))))
 }

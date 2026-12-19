@@ -1,8 +1,7 @@
 use std::ffi::OsString;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
@@ -251,9 +250,7 @@ impl Supervisor {
         let end = match status {
             Ok(status) => CliEnd::Exited {
                 success: status.success(),
-                code: status
-                    .code()
-                    .or_else(|| status.signal().map(|signal| 128 + signal)),
+                code: exit_code(status),
                 stderr,
             },
             Err(error) => CliEnd::Exited {
@@ -353,4 +350,20 @@ fn tail_in_background(stderr: Option<impl Read + Send + 'static>) -> Receiver<St
         tracing::warn!(%error, "cannot read an assist CLI's errors");
     }
     receiver
+}
+
+/// The CLI's exit code; one killed by a signal (Unix) gets 128 plus the signal, as a shell reports
+/// it.
+fn exit_code(status: ExitStatus) -> Option<i32> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        status
+            .code()
+            .or_else(|| status.signal().map(|signal| 128 + signal))
+    }
+    #[cfg(not(unix))]
+    {
+        status.code()
+    }
 }

@@ -11,6 +11,8 @@ import type * as RunsApi from "./runsApi";
 export interface FakePreviewHost {
   previews: Map<string, { runId: string; bounds: PreviewRect; visible: boolean; picking: PickMode | null }>;
   suspended: boolean;
+  /** Whether it takes snapshots (macOS's does not yet): what `openPreview` reports. */
+  capturing: boolean;
   /** Whether a preview is drawn now (over the app). */
   shows: (previewId: string) => boolean;
   /** The id of the preview of a run, if one is open. */
@@ -37,6 +39,7 @@ function newHost(): FakePreviewHost {
   const state: FakePreviewHost = {
     previews: new Map(),
     suspended: false,
+    capturing: true,
     shows: (id) => {
       const preview = state.previews.get(id);
       return preview !== undefined && preview.visible && !state.suspended;
@@ -98,6 +101,7 @@ export async function mockRunsApi(importOriginal: <T>() => Promise<T>): Promise<
         bounds: request.bounds,
         visible: request.visible && !host.suspended,
         picking: null,
+        canCapture: host.capturing,
       });
     }),
     closePreview: vi.fn((id: string) => {

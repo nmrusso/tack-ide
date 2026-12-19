@@ -70,9 +70,13 @@ tauri-plugin-opener = "2.7"
 tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
 # OS notifications: sessions that need the user and silent subagents.
 tauri-plugin-notification = "2"
-# PTYs (Terminal module); `nix` signals each PTY's process session (same version portable-pty uses).
+# PTYs (Terminal module); `nix` signals each PTY's process session (same version portable-pty uses;
+# Unix only, as is every crate's use of it).
 portable-pty = "0.9"
 nix = { version = "0.28", default-features = false }
+# macOS's process table (`proc_listpids`, `proc_pidinfo`) for the process kernel: the members of a
+# process session, whether a process runs, its folder (Linux reads `/proc`). A safe API.
+libproc = "0.15"
 # Logs.
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -89,8 +93,11 @@ ignore = "0.4"
 # Files module: delete to the system trash (freedesktop on Linux), never `rm`.
 trash = { version = "5", default-features = false, features = ["freedesktop"] }
 # Files module: file operations relative to open folders (`openat` and friends), so a folder swapped
-# for a symlink meanwhile is never followed; a safe API, `unsafe_code` is forbidden.
+# for a symlink meanwhile is never followed; a safe API, `unsafe_code` is forbidden. Unix only.
 rustix = { version = "1", features = ["fs"] }
+# Windows: the constants of the Win32 API (open flags, file attributes); the version the tree
+# already links. Constants only: calling its functions needs `unsafe`, which is forbidden.
+windows-sys = { version = "0.61", default-features = false }
 # Workflows module: profile TOML, branch → ticket regex, artifact globs.
 toml = "1"
 regex = "1"

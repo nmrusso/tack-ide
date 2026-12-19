@@ -1,7 +1,6 @@
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, Metadata};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{MetadataExt, fchown};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,6 +13,7 @@ use crate::domain::types::file_bytes::FileBytes;
 use crate::domain::types::files_error::FilesError;
 use crate::domain::types::listing_options::ListingOptions;
 use crate::infrastructure::mappers::io_error_mapper::{self, PathIoError};
+#[cfg(unix)]
 use crate::infrastructure::services::file_ownership::FileOwnership;
 use crate::infrastructure::services::folder_handle::FolderHandle;
 use crate::infrastructure::services::ignore_matchers::IgnoreMatchers;
@@ -175,7 +175,10 @@ impl IgnoreFileSystem {
 
     /// How `original` is saved, given who owns `temp` (the owner new files get); `temp` is
     /// given `original`'s group when that is what it takes.
+    #[cfg(unix)]
     fn strategy(&self, temp: &File, original: &Metadata) -> io::Result<SaveStrategy> {
+        use std::os::unix::fs::{MetadataExt, fchown};
+
         let made = temp.metadata()?;
         let mut file = FileOwnership {
             uid: original.uid(),
@@ -189,6 +192,19 @@ impl IgnoreFileSystem {
             // Its owner may give it any group they belong to.
             fchown(temp, None, Some(original.gid())).is_ok()
         }))
+    }
+
+    /// How `original` is saved on Windows: in place, always. A replacement would get the access
+    /// list of its folder, not the file's own, and leave the file's other names (hard links) and
+    /// alternate streams behind; Windows tells none of them to safe, stable code.
+    #[cfg(not(unix))]
+    #[expect(
+        clippy::unnecessary_wraps,
+        clippy::unused_self,
+        reason = "the same signature as where the owners are read and compared"
+    )]
+    fn strategy(&self, _temp: &File, _original: &Metadata) -> io::Result<SaveStrategy> {
+        Ok(SaveStrategy::InPlace)
     }
 
     /// Gives `temp` the permissions of `original` and `content`, flushed to disk. Returns its

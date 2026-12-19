@@ -2,8 +2,8 @@
 //! previews' files live.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use test_support::unix::PermissionsExt;
 
 use tack_ide_lib::preview_host::{key_name, preview_files_dir_in};
 use test_support::scratch_dir;

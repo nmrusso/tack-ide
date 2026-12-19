@@ -44,14 +44,16 @@
 //!
 //! Socket: `$TACK_HOOK_SOCKET` (the app sets it on the session), else
 //! `$XDG_RUNTIME_DIR/tack-ide/hooks.sock`, else `/tmp/tack-ide-<uid>/hooks.sock`
-//! (same default as `providers`' `hook_socket_path`).
+//! (same default as `providers`' `hook_socket_path`). Windows has no hook transport yet: there
+//! the hook connects to nothing and sends nothing.
 
 use std::env;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::Shutdown;
-use std::os::unix::net::UnixStream;
+#[cfg(unix)]
+use std::os::unix::net::UnixStream as HookStream;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
@@ -160,7 +162,7 @@ fn forward(
     .then(random_request_id)
     .flatten();
     let body = envelope(provider, &session_id, fired, request_id.as_deref(), payload)?;
-    let mut stream = UnixStream::connect(socket_path()).ok()?;
+    let mut stream = HookStream::connect(socket_path()).ok()?;
     stream.set_write_timeout(Some(budget)).ok()?;
     write_frame(&mut stream, &body).ok()?;
     let Some(request_id) = request_id else {
@@ -196,14 +198,14 @@ fn random_request_id() -> Option<String> {
 }
 
 /// Sends one frame: `u32` big-endian length, then the body.
-fn write_frame(stream: &mut UnixStream, body: &[u8]) -> io::Result<()> {
+fn write_frame(stream: &mut HookStream, body: &[u8]) -> io::Result<()> {
     let length = u32::try_from(body.len()).map_err(|_| ErrorKind::InvalidInput)?;
     stream.write_all(&length.to_be_bytes())?;
     stream.write_all(body)
 }
 
 /// One frame from the app.
-fn read_frame(stream: &mut UnixStream) -> io::Result<Vec<u8>> {
+fn read_frame(stream: &mut HookStream) -> io::Result<Vec<u8>> {
     let mut length = [0_u8; 4];
     stream.read_exact(&mut length)?;
     let length = usize::try_from(u32::from_be_bytes(length)).unwrap_or(usize::MAX);
@@ -280,9 +282,59 @@ fn default_socket_path(xdg_runtime_dir: Option<&std::ffi::OsStr>) -> PathBuf {
         .filter(|dir| dir.is_absolute())
     {
         Some(runtime) => runtime.join("tack-ide").join("hooks.sock"),
-        None => PathBuf::from("/tmp")
-            .join(format!("tack-ide-{}", nix::unistd::getuid()))
-            .join("hooks.sock"),
+        None => fallback_socket_dir().join("hooks.sock"),
+    }
+}
+
+#[cfg(unix)]
+fn fallback_socket_dir() -> PathBuf {
+    PathBuf::from("/tmp").join(format!("tack-ide-{}", nix::unistd::getuid()))
+}
+
+#[cfg(not(unix))]
+fn fallback_socket_dir() -> PathBuf {
+    env::temp_dir().join("tack-ide")
+}
+
+/// The connection to the app, which Windows does not have yet: it never connects, so a hook
+/// sends nothing and exits at once.
+#[cfg(not(unix))]
+struct HookStream(std::convert::Infallible);
+
+#[cfg(not(unix))]
+impl HookStream {
+    fn connect(_path: PathBuf) -> io::Result<Self> {
+        Err(ErrorKind::Unsupported.into())
+    }
+
+    fn set_write_timeout(&self, _timeout: Option<Duration>) -> io::Result<()> {
+        match self.0 {}
+    }
+
+    fn set_read_timeout(&self, _timeout: Option<Duration>) -> io::Result<()> {
+        match self.0 {}
+    }
+
+    fn shutdown(&self, _how: Shutdown) -> io::Result<()> {
+        match self.0 {}
+    }
+}
+
+#[cfg(not(unix))]
+impl Read for HookStream {
+    fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
+        match self.0 {}
+    }
+}
+
+#[cfg(not(unix))]
+impl Write for HookStream {
+    fn write(&mut self, _buffer: &[u8]) -> io::Result<usize> {
+        match self.0 {}
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self.0 {}
     }
 }
 
@@ -294,7 +346,10 @@ fn non_empty_var(name: &str) -> Option<OsString> {
 mod tests {
     use super::*;
 
+    // Unix only: the fallback names the uid (`nix`, a Unix dependency); Windows has no hook
+    // transport yet.
     #[test]
+    #[cfg(unix)]
     fn the_default_socket_is_under_the_runtime_dir_with_a_tmp_fallback() {
         assert_eq!(
             default_socket_path(Some("/run/user/1000".as_ref())),
@@ -384,6 +439,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "no /dev/urandom on Windows: the hook transport there brings its own randomness"
+    )]
     fn a_request_id_is_random_and_one_the_app_takes() {
         let ids: Vec<String> = (0..2).filter_map(|_| random_request_id()).collect();
 

@@ -3,11 +3,11 @@
 //! project is not a repository.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime};
+use test_support::unix::PermissionsExt;
 
 use changes::wiring::{
     ChangesHandlers, ChangesPorts, cli_git, cli_git_at, git_state_watcher, restricted_cli_git,

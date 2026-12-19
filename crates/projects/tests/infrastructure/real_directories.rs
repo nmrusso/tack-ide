@@ -42,7 +42,7 @@ fn a_dotted_path_and_a_symlink_open_the_same_project() {
     let app = scratch.path().join("my-app");
     fs::create_dir_all(app.join("src")).expect("project dir");
     let link = scratch.path().join("link-to-app");
-    std::os::unix::fs::symlink(&app, &link).expect("symlink");
+    test_support::unix::symlink(&app, &link).expect("symlink");
     let handlers = handlers_in(&scratch);
 
     let direct = handlers.open_project.handle(open(&app)).expect("opened");

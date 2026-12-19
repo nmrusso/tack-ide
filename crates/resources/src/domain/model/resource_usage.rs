@@ -14,7 +14,7 @@ use crate::domain::types::usage_totals::UsageTotals;
 /// of the whole machine (`100.0` = all `cpu_count` cores busy; never over 100), `None` until
 /// there is an earlier sample to compare with; memory is PSS (each
 /// shared page split among the processes that map it, so shared libraries are not counted
-/// over and over) or RSS for a process whose PSS cannot be read.
+/// over and over; macOS: the physical footprint) or RSS for a process whose PSS cannot be read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResourceUsage {
     pub detail: SampleDetail,
@@ -30,7 +30,7 @@ pub struct Measurement<'a> {
     pub groups: &'a [ProcessGroup],
     pub current: &'a ProcessSnapshot,
     pub earlier: Option<&'a ProcessSnapshot>,
-    /// PSS by pid, for the processes where it could be read.
+    /// PSS (macOS: physical footprint) by pid, for the processes where it could be read.
     pub proportional_memory: &'a HashMap<u32, u64>,
     pub detail: SampleDetail,
     pub sampled_at: Timestamp,

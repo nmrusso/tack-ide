@@ -17,11 +17,11 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use test_support::unix::symlink;
 
 use projects::wiring::ProjectHandlers;
 use providers::wiring::ProviderHandlers;
@@ -289,6 +289,8 @@ impl App {
 fn assert_numbered(text: &str, first: u32, last: u32) {
     let mut expected = first..=last;
     for line in text.lines() {
+        // A macOS PTY whose output is full may write a line's `\r` twice.
+        let line = line.trim_end_matches('\r');
         assert_eq!(line.parse().ok(), expected.next(), "a line lost or moved");
     }
     assert_eq!(expected.next(), None, "the end is missing");
@@ -450,6 +452,10 @@ fn flooding_child() {
     assert!(growth < GROWTH, "grew {} MiB", growth / MIB);
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "bounds memory with ulimit -v, Linux only"
+)]
 #[test]
 fn memory_stays_bounded_while_four_terminals_flood_a_page_that_does_not_read_them() {
     let output = scratch_dir();

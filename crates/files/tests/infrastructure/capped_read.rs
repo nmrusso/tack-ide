@@ -1,9 +1,9 @@
 //! The capped reads and the visible entries of the `FileSystem` contract, on the real disk.
 
 use std::fs::File;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::sync::Arc;
+use test_support::unix::symlink;
 
 use files::{EntryKind, FileSystem, FilesError};
 use shared::FixedProcessEnvironment;

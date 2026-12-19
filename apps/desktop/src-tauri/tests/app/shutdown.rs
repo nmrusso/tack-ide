@@ -180,8 +180,8 @@ mod sessions_on_exit {
     //! Quitting leaves sessions open and restorable: they are saved `interrupted` before their
     //! terminals are killed, and the exits those kills cause do not turn them `exited`.
 
-    use std::os::unix::fs::symlink;
     use std::path::Path;
+    use test_support::unix::symlink;
 
     use projects::OpenProjectCommand;
     use projects::wiring::ProjectHandlers;

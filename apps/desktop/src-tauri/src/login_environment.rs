@@ -13,17 +13,25 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use process::usual_bin_folders;
+use process::{raise_open_files_limit as raise_limit, usual_bin_folders};
 use shared::ProcessEnvironment;
 use storage::create_private_dir;
 
 use crate::launcher_traces::without_launcher_traces;
+
+/// Raises the app's own limit of open files where a desktop launch leaves it low (macOS: 256 for
+/// an app opened from Finder), which FSEvents watches count against and every process started
+/// for the user inherits (`process::raise_open_files_limit`). Logs the limit in effect.
+pub fn raise_open_files_limit() {
+    if let Some(limit) = raise_limit() {
+        tracing::info!(limit, "open files limit");
+    }
+}
 
 /// Port: the variables the user's login shell sets up. Blocking, bounded by a timeout.
 pub trait LoginEnvironment: Send + Sync {
@@ -95,13 +103,13 @@ impl UserEnvironment {
     }
 }
 
-/// No login shell to ask (`$SHELL` unset): the fallback is used.
+/// No login shell to ask (no `$SHELL`, and the user's account names none): the fallback is used.
 pub struct NoLoginShell;
 
 impl LoginEnvironment for NoLoginShell {
     fn variables(&self) -> Result<Vec<(String, String)>, LoginEnvironmentError> {
         Err(LoginEnvironmentError::Failed(
-            "$SHELL is not set".to_owned(),
+            "no login shell: $SHELL is not set and the account names none".to_owned(),
         ))
     }
 }
@@ -366,12 +374,15 @@ fn write_cache(path: &Path, variables: &[(String, String)]) -> std::io::Result<(
         create_private_dir(parent)?;
     }
     let temporary = path.with_extension("json.tmp");
-    let mut file = OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&temporary)?;
+    let mut options = OpenOptions::new();
+    options.create(true).write(true).truncate(true);
+    // Private to the user (on Windows, the data folder's access list is the user's).
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&temporary)?;
     file.write_all(&serde_json::to_vec(variables).map_err(std::io::Error::other)?)?;
     file.sync_all()?;
     fs::rename(&temporary, path)

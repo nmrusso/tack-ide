@@ -219,6 +219,12 @@ impl PreviewHost for ChildWebviewPreviewHost {
             .map_err(failed)
     }
 
+    /// WebKitGTK's own snapshots (Linux). WKWebView's (`takeSnapshot`) is not reached from the
+    /// app's safe Rust: macOS takes none yet, and the UI turns Capture off there.
+    fn takes_snapshots(&self) -> bool {
+        cfg!(target_os = "linux")
+    }
+
     fn snapshot(&self, id: PreviewId, area: SnapshotArea) -> Result<Vec<u8>, RunError> {
         let webview = self.webview(id)?;
         #[cfg(target_os = "linux")]
@@ -229,7 +235,9 @@ impl PreviewHost for ChildWebviewPreviewHost {
         #[cfg(not(target_os = "linux"))]
         {
             let _ = (webview, area);
-            Err(failed("snapshots of previews are only available on Linux"))
+            Err(failed(
+                "this system's webview takes no snapshots of previews",
+            ))
         }
     }
 }

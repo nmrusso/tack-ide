@@ -4,6 +4,9 @@
 //! gone, a reply for another request, no decision) ends it silently so the CLI's own prompt —
 //! already on screen, or shown then — answers.
 
+// The hook speaks over a Unix socket, which does not compile on Windows: Unix only until
+// Windows has a hook transport of its own.
+#![cfg(unix)]
 #![expect(
     clippy::expect_used,
     reason = "test helpers outside `#[test]` fns fail loudly on broken setup"
@@ -115,7 +118,8 @@ fn assert_silent_success(output: &Output) {
 /// Accepts the hook and reads its frame; the connection stays open.
 fn accept_request(listener: &UnixListener) -> (UnixStream, Value) {
     let mut stream = accept_hook(listener);
-    stream.set_read_timeout(Some(TIMEOUT)).expect("timeout");
+    // macOS refuses the option once the hook closed its end: then a read never blocks.
+    stream.set_read_timeout(Some(TIMEOUT)).ok();
     let envelope = read_frame(&mut stream);
     (stream, envelope)
 }

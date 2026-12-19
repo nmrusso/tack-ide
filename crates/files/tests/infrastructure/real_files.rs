@@ -84,7 +84,7 @@ fn a_change_on_disk_since_the_read_refuses_the_save() {
 
 #[test]
 fn saving_keeps_the_file_in_place_with_its_permissions() {
-    use std::os::unix::fs::PermissionsExt;
+    use test_support::unix::PermissionsExt;
     let scratch = Scratch::new();
     scratch.write("run.sh", "echo hi\n");
     let path = scratch.root().join("run.sh");

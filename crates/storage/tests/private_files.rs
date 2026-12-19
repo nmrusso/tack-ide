@@ -7,8 +7,8 @@
 )]
 
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
+use test_support::unix::{PermissionsExt, symlink};
 
 use storage::{create_own_private_dir, create_private_dir, make_app_data_private};
 use test_support::scratch_dir;

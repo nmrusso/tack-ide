@@ -10,6 +10,8 @@ publish.workspace = true
 [dependencies]
 # Wraps the payload in the envelope (and drops a tool's output from an oversized one).
 serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
 # The uid in the `/tmp` fallback of the socket path.
 nix = { workspace = true, features = ["user"] }
 

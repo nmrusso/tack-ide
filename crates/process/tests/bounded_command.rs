@@ -8,13 +8,11 @@
 use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use test_support::unix::OsStrExt;
+use test_support::unix::PermissionsExt;
 
-use nix::sys::signal::{Signal, kill};
-use nix::unistd::Pid;
 use process::{
     BoundedCommand, BoundedCommandError, ResolveError, git_config_pin_variables, resolve_on_path,
     usual_bin_folders,
@@ -167,10 +165,7 @@ fn output_complete_at_its_marker_leaves_a_helper_that_let_the_output_go_running(
     let helper = read_pid(&pid_file);
     let killed = eventually(Duration::from_millis(500), || process_is_gone(helper));
     // The helper is the test's own to end (by its pid only).
-    let _ = kill(
-        Pid::from_raw(i32::try_from(helper).expect("pid")),
-        Signal::SIGKILL,
-    );
+    test_support::kill_process(helper);
     assert!(
         !killed,
         "the helper {helper} was killed with the command's group"
@@ -220,21 +215,34 @@ fn a_command_that_closes_its_output_without_the_marker_and_goes_on_times_out() {
 
 #[test]
 fn in_a_new_session_it_leads_its_session_and_has_no_terminal() {
-    // `/proc/<pid>/stat` after the name: state, ppid, pgrp, session, controlling terminal.
+    // `ps` on Linux and macOS: its group, its terminal (`?` or `??`: none), and its state,
+    // where `s` marks a session leader.
     let output = BoundedCommand::in_new_session("/bin/sh", Duration::from_secs(10))
-        .args(["-c", "echo $$; cat /proc/$$/stat"])
+        .args(["-c", "echo $$; ps -o pgid=,tty=,stat= -p $$"])
         .run()
         .expect("ran");
 
     let printed = String::from_utf8_lossy(&output.stdout).into_owned();
-    let (pid, stat) = printed.split_once('\n').expect("pid and stat");
-    let fields: Vec<&str> = stat
-        .rsplit_once(") ")
-        .expect("fields")
-        .1
-        .split(' ')
-        .collect();
-    assert_eq!(fields[2..5], [pid, pid, "0"], "{stat}");
+    let (pid, line) = printed.split_once('\n').expect("pid and ps");
+    let fields: Vec<&str> = line.split_whitespace().collect();
+    assert_eq!(fields.first(), Some(&pid), "its own group: {line}");
+    assert!(
+        matches!(fields.get(1), Some(&("?" | "??"))),
+        "no terminal: {line}"
+    );
+    assert!(
+        fields.get(2).is_some_and(|state| state.contains('s')),
+        "a session leader: {line}"
+    );
+}
+
+#[test]
+fn a_program_that_cannot_run_in_a_new_session_exits_with_127() {
+    let output = BoundedCommand::in_new_session("/no/such/program", Duration::from_secs(10))
+        .run()
+        .expect("the session starter ran");
+
+    assert_eq!(output.status.code(), Some(127));
 }
 
 #[test]
@@ -558,6 +566,28 @@ fn home_variable(home: &ScratchDir) -> (String, String) {
     ("HOME".to_owned(), home.path().display().to_string())
 }
 
+/// The folders of `usual_bin_folders` in `home` (the system's are checked on their own).
+fn in_home(home: &ScratchDir, environment: &[(String, String)]) -> Vec<PathBuf> {
+    usual_bin_folders(environment)
+        .into_iter()
+        .filter(|folder| folder.starts_with(home.path()))
+        .collect()
+}
+
+/// The folders of `usual_bin_folders` outside any home: the system's package managers'.
+fn system_folders(environment: &[(String, String)]) -> Vec<PathBuf> {
+    usual_bin_folders(environment)
+        .into_iter()
+        .filter(|folder| {
+            SYSTEM_FOLDERS
+                .iter()
+                .any(|system| folder == Path::new(system))
+        })
+        .collect()
+}
+
+const SYSTEM_FOLDERS: [&str; 3] = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"];
+
 #[test]
 fn the_usual_bin_folders_are_the_ones_that_exist_in_the_users_home() {
     let home = scratch_dir();
@@ -566,10 +596,40 @@ fn the_usual_bin_folders_are_the_ones_that_exist_in_the_users_home() {
     home.write(".cargo/bin", "a file, not a folder");
 
     assert_eq!(
-        usual_bin_folders(&[home_variable(&home)]),
+        in_home(&home, &[home_variable(&home)]),
         [home.path().join(".local/bin"), home.path().join(".bun/bin")]
     );
-    assert!(usual_bin_folders(&[]).is_empty(), "no home, no folder");
+    assert_eq!(
+        usual_bin_folders(&[]),
+        system_folders(&[]),
+        "no home, no folder of the user's"
+    );
+}
+
+/// An app opened from Finder or the Dock has `/usr/bin:/bin:/usr/sbin:/sbin` only: Homebrew's
+/// folders (Apple silicon and Intel) come after the user's, when they exist.
+#[cfg(target_os = "macos")]
+#[test]
+fn on_macos_homebrews_folders_that_exist_come_after_the_users() {
+    let home = scratch_dir();
+    executable(&home, ".local/bin", "claude");
+    let existing: Vec<PathBuf> = SYSTEM_FOLDERS
+        .iter()
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_dir())
+        .collect();
+    assert!(!existing.is_empty(), "a macOS runner has Homebrew");
+
+    let mut expected = vec![home.path().join(".local/bin")];
+    expected.extend(existing);
+    assert_eq!(usual_bin_folders(&[home_variable(&home)]), expected);
+}
+
+/// On Linux the system's package managers install where every `PATH` already looks.
+#[cfg(target_os = "linux")]
+#[test]
+fn on_linux_no_folder_outside_the_home_is_added() {
+    assert!(usual_bin_folders(&[]).is_empty());
 }
 
 #[test]
@@ -580,10 +640,13 @@ fn a_tool_installed_elsewhere_is_looked_for_where_its_variable_says() {
     let elsewhere = home.path().join("tools/bun");
 
     assert_eq!(
-        usual_bin_folders(&[
-            home_variable(&home),
-            ("BUN_INSTALL".to_owned(), elsewhere.display().to_string()),
-        ]),
+        in_home(
+            &home,
+            &[
+                home_variable(&home),
+                ("BUN_INSTALL".to_owned(), elsewhere.display().to_string()),
+            ]
+        ),
         [elsewhere.join("bin")]
     );
 }
@@ -596,7 +659,7 @@ fn nvms_folder_is_the_one_of_its_default_version() {
     }
     home.write(".nvm/alias/lts/jod", "v22.10.0\n");
     home.write(".nvm/alias/lts/*", "lts/jod\n");
-    let found = || usual_bin_folders(&[home_variable(&home)]);
+    let found = || in_home(&home, &[home_variable(&home)]);
     let bin_of = |version: &str| {
         vec![
             home.path()

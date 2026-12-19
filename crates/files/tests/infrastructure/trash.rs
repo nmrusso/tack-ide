@@ -1,13 +1,18 @@
-//! Delete goes to the freedesktop trash. The real `trash` crate runs in a child process whose
-//! `XDG_DATA_HOME` (where the home trash lives) is inside the test's temporary directory, so the
-//! user's trash is never touched. `std::env::set_var` is not an option (`unsafe_code` is
-//! forbidden), hence the child process.
+//! Delete goes to the system trash.
+//!
+//! - Linux, the freedesktop trash: the real `trash` crate runs in a child process whose
+//!   `XDG_DATA_HOME` (where the home trash lives) is inside the test's temporary directory, so
+//!   the user's trash is never touched. `std::env::set_var` is not an option (`unsafe_code` is
+//!   forbidden), hence the child process.
+//! - macOS, `NSFileManager`'s trash: it cannot be moved, so the `macos_trash_*` tests use the
+//!   account's real trash. They are ignored and refuse to run without `TACK_TEST_REAL_TRASH=1`:
+//!   only CI's macOS job asks for them, on the runner's throwaway account (`ci.yml`).
 
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
+use test_support::unix::symlink;
 
 use files::wiring::{FileHandlers, OperationStep};
 use files::{DeleteEntryCommand, FilesError};
@@ -74,6 +79,10 @@ fn isolated_scratch() -> Option<PathBuf> {
     Some(dir)
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "the freedesktop trash, Linux only; the macOS one is the real user trash"
+)]
 #[test]
 fn deleting_moves_files_folders_and_links_to_the_trash() {
     let scratch = Scratch::new();
@@ -135,6 +144,10 @@ fn with_namesakes() -> Scratch {
     scratch
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "the freedesktop trash, Linux only; the macOS one is the real user trash"
+)]
 #[test]
 fn deleting_never_follows_a_folder_swapped_for_a_link() {
     let scratch = with_namesakes();
@@ -160,6 +173,12 @@ fn swapped_trash_child() {
     let Some(dir) = isolated_scratch() else {
         return;
     };
+    delete_from_swapped_folders(&dir);
+}
+
+/// In `dir` (laid out by `with_namesakes`): `docs` swapped for a link to `outside` once its path
+/// is checked (nothing may be trashed), `notes` once its folder is open (its own file is).
+fn delete_from_swapped_folders(dir: &Path) {
     let delete = |folder: &'static str, step: OperationStep| {
         let root = dir.join("root");
         let (swapped, aside) = (root.join(folder), root.join(format!("{folder}-moved")));
@@ -184,4 +203,96 @@ fn swapped_trash_child() {
 
     delete("docs", OperationStep::PathChecked).expect_err("its folder is another one");
     delete("notes", OperationStep::FolderOpened).expect("trashed from where it is");
+}
+
+/// Asked for, on macOS, by `TACK_TEST_REAL_TRASH=1`: the test moves files to this account's real
+/// trash. Anything else fails loudly instead of passing without trashing anything.
+const REAL_TRASH: &str = "TACK_TEST_REAL_TRASH";
+
+fn real_trash_asked_for() {
+    assert_eq!(
+        std::env::consts::OS,
+        "macos",
+        "the macOS trash test runs on macOS only"
+    );
+    assert_eq!(
+        std::env::var(REAL_TRASH).as_deref(),
+        Ok("1"),
+        "it moves files to this account's real trash: set {REAL_TRASH}=1 on a throwaway account only"
+    );
+}
+
+/// The account's trash, when it can be listed (macOS may keep it from a process without Full
+/// Disk Access).
+fn macos_trash_names() -> Option<Vec<String>> {
+    let home = std::env::var_os("HOME")?;
+    let names = fs::read_dir(Path::new(&home).join(".Trash"))
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    Some(names)
+}
+
+#[test]
+#[ignore = "moves files to the account's real trash (macOS): only CI's macOS job runs it, on a throwaway account"]
+fn macos_trash_takes_files_folders_and_links() {
+    real_trash_asked_for();
+    let scratch = Scratch::new();
+    // Names of this run only: the trash may hold earlier ones.
+    let unique = scratch
+        .path()
+        .file_name()
+        .expect("scratch name")
+        .to_string_lossy()
+        .into_owned();
+    let (file, folder, link) = (
+        format!("{unique}-a.txt"),
+        format!("{unique}-old"),
+        format!("{unique}-escape"),
+    );
+    scratch.write(&file, "a");
+    scratch.write(&format!("{folder}/nested/b.txt"), "b");
+    symlink(scratch.outside(), scratch.root().join(&link)).expect("link");
+    let files = real().handlers;
+    let delete = |path: &str| {
+        files.delete_entry.handle(DeleteEntryCommand {
+            root: scratch.root_str(),
+            path: path.to_owned(),
+        })
+    };
+
+    delete(&file).expect("file trashed");
+    delete(&folder).expect("folder trashed");
+    delete(&link).expect("link trashed");
+
+    assert!(!scratch.exists(&file) && !scratch.exists(&folder) && !scratch.exists(&link));
+    // The link was trashed, never what it points to.
+    assert!(scratch.secret_is_intact());
+    match macos_trash_names() {
+        Some(names) => {
+            for name in [&file, &folder, &link] {
+                assert!(names.contains(name), "{name} is not in the trash");
+            }
+        }
+        None => eprintln!("the trash cannot be listed here: only checked that the entries left"),
+    }
+    assert!(matches!(delete(""), Err(FilesError::RootNotModifiable(_))));
+    assert!(matches!(
+        delete("../outside/secret.txt"),
+        Err(FilesError::OutsideRoot(_))
+    ));
+}
+
+#[test]
+#[ignore = "moves a file to the account's real trash (macOS): only CI's macOS job runs it, on a throwaway account"]
+fn macos_trash_never_follows_a_folder_swapped_for_a_link() {
+    real_trash_asked_for();
+    let scratch = with_namesakes();
+
+    delete_from_swapped_folders(scratch.path());
+
+    assert!(scratch.secret_is_intact());
+    assert!(scratch.exists("docs-moved/secret.txt"));
+    assert!(!scratch.exists("notes-moved/secret.txt"));
 }

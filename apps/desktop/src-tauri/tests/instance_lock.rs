@@ -6,8 +6,8 @@
 //! quit" would fail now and then.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use test_support::unix::PermissionsExt;
 
 use tack_ide_lib::instance_lock::{InstanceLock, InstanceLockError, lock_path_in};
 use test_support::scratch_dir;

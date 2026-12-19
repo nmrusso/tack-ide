@@ -1,4 +1,10 @@
-import { dispatchShortcut, isGlobalShortcutEvent, isHeldFromElsewhere } from "@/shared/shortcuts";
+import {
+  dispatchShortcut,
+  isGlobalShortcutEvent,
+  isHeldFromElsewhere,
+  isTerminalCopyKey,
+  runShortcut,
+} from "@/shared/shortcuts";
 import * as api from "@/features/terminals/adapters/terminalsApi";
 import { DEFAULT_APPEARANCE } from "../../domain/terminalAppearance";
 import { clampGrid, DEFAULT_GRID } from "../../domain/terminalGrid";
@@ -180,12 +186,20 @@ function createEntry(key: string): PoolEntry {
     writing: false,
     warnedNoTarget: false,
   };
-  // App shortcuts (registry, global scope) go to the app; every other key stays in the terminal.
+  // App shortcuts (registry, global scope) go to the app; every other key stays in the terminal (Ctrl+C
+  // too: the interrupt, on macOS as well).
   entry.xterm.setKeyHandler((event) => {
     if (event.type === "keydown" && isHeldFromElsewhere(event)) {
       // Enter chose this session and is still down: it must not answer the prompt waiting here.
       // Prevented, so the browser types nothing into xterm's field either.
       event.preventDefault();
+      return false;
+    }
+    if (event.type === "keydown" && isTerminalCopyKey(event) && entry.xterm.getSelection() !== "") {
+      // The platform's own Copy (⌘C on macOS) copies the selection, as `terminal.copy` does. With
+      // nothing selected it goes on to the webview's Edit menu.
+      event.preventDefault();
+      runShortcut("terminal.copy");
       return false;
     }
     if (!isGlobalShortcutEvent(event)) return true;

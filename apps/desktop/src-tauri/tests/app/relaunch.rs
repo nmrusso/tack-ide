@@ -10,11 +10,11 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
+use test_support::unix::symlink;
 
 use tack_ide_lib::relaunch::{
     Relaunch, relaunch_args, relaunch_program, relaunched_from, wait_for_exit,

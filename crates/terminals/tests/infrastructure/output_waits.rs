@@ -150,6 +150,8 @@ fn what_waits_arrives_in_order_and_whole_once_it_is_read() {
     let (_, lines) = text.split_once("ready\r\n").expect("the flood's start");
     let mut expected = 1..=900_000_u32;
     for line in lines.lines() {
+        // A macOS PTY whose output is full may write a line's `\r` twice.
+        let line = line.trim_end_matches('\r');
         assert_eq!(line.parse().ok(), expected.next(), "a line lost or moved");
     }
     assert_eq!(expected.next(), None, "the end is missing");

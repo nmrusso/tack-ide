@@ -1,9 +1,6 @@
 use std::fs::{self, Metadata, OpenOptions};
 use std::io::{self, ErrorKind, Read};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-
-use nix::libc::O_NONBLOCK;
 
 use crate::domain::model::provider_model::ProviderModel;
 use crate::domain::services::model_catalog::ModelCatalog;
@@ -55,10 +52,15 @@ fn read(path: &Path) -> io::Result<Vec<u8>> {
     // Looked at before opening (opening a device may do something by itself), and again on what
     // was opened, in case it was replaced meanwhile.
     ensure_small_regular_file(&fs::metadata(path)?)?;
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(O_NONBLOCK)
-        .open(path)?;
+    let mut options = OpenOptions::new();
+    options.read(true);
+    // Not waiting for a FIFO put there meanwhile (Windows has none).
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(nix::libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
     ensure_small_regular_file(&file.metadata()?)?;
     let mut content = Vec::new();
     file.take(MAX_BYTES).read_to_end(&mut content)?;

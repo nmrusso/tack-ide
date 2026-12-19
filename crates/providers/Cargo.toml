@@ -20,10 +20,12 @@ tauri.workspace = true
 tracing.workspace = true
 # Claude session ids must be UUIDs (`--session-id`).
 uuid.workspace = true
-# The owner of the hook socket (`getuid`) and who connects to it (`SO_PEERCRED`).
-nix = { workspace = true, features = ["socket", "user"] }
 # `--version` probes, bounded in time, and the lookup of providers on the login-shell `PATH`.
 process.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+# The owner of the hook socket (`getuid`) and who connects to it (`SO_PEERCRED`).
+nix = { workspace = true, features = ["socket", "user"] }
 
 [features]
 # Test defaults of the ports (`ProviderPorts::with_defaults`) for this module's tests and the tests

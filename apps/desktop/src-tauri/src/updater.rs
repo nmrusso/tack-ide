@@ -1,18 +1,20 @@
-//! In-app updates (TECHNICAL.md §6.1, App updates): AppImage only, signed releases, checked on
-//! startup, installed only after the user confirms, applied on the next start (open sessions
-//! come back through the normal restore flow).
+//! In-app updates (TECHNICAL.md §6.1, App updates): the AppImage and the macOS `.app`, signed
+//! releases, checked on startup, installed only after the user confirms, applied on the next start
+//! (open sessions come back through the normal restore flow).
 //!
 //! The updater is off unless **both** hold:
 //! - the build carries the updater's public key and endpoint (`TACK_UPDATER_PUBKEY`,
 //!   `TACK_UPDATER_ENDPOINT`, read at compile time; CI sets them, a local build does not);
-//! - the app runs as an AppImage (`APPIMAGE` set by the AppImage runtime). A `.deb` updates
-//!   through its package, never in-app.
+//! - the app runs as an AppImage (`APPIMAGE` set by the AppImage runtime) or from a macOS `.app`
+//!   bundle, which the update replaces (`Installation`). A `.deb` updates through its package,
+//!   never in-app.
 //!
 //! When it is on, `tauri-plugin-updater` is registered (configured here, not in
 //! `tauri.conf.json`); when it is off it is not, and `check_for_update` answers "no update"
 //! without touching the network. "Restart to update" is `restart_app` (`relaunch`).
 
 use std::ffi::OsStr;
+use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
@@ -52,16 +54,15 @@ impl UpdaterSettings {
         })
     }
 
-    /// The settings that apply to this run: the build's, only when running as an AppImage
-    /// (`appimage`: the value of `APPIMAGE`, the path of the running AppImage).
-    pub fn for_this_run(build: Option<Self>, appimage: Option<&OsStr>) -> Option<Self> {
-        let is_appimage = appimage.is_some_and(|path| !path.is_empty());
-        build.filter(|_| is_appimage)
+    /// The settings that apply to this run: the build's, only when the app runs from an
+    /// installation the updater can replace.
+    pub fn for_this_run(build: Option<Self>, installation: Installation) -> Option<Self> {
+        build.filter(|_| installation.updates_in_app())
     }
 
-    /// The build's settings for this process (`APPIMAGE` read from its environment).
+    /// The build's settings for this process.
     pub fn of_this_run() -> Option<Self> {
-        Self::for_this_run(Self::of_build(), std::env::var_os("APPIMAGE").as_deref())
+        Self::for_this_run(Self::of_build(), Installation::of_this_process())
     }
 
     pub fn pubkey(&self) -> &str {
@@ -85,6 +86,66 @@ impl UpdaterSettings {
             }),
         );
     }
+}
+
+/// What the running app was installed as, which decides whether it updates itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Installation {
+    /// An AppImage: the update replaces the `.AppImage` file.
+    AppImage,
+    /// A macOS application bundle (`<name>.app/Contents/MacOS/<executable>`): the update
+    /// replaces the `.app` folder.
+    MacApp,
+    /// Anything else (a `.deb`, a development build): updated by other means.
+    Unmanaged,
+}
+
+impl Installation {
+    /// From `appimage`, the value of `APPIMAGE` (the path of the running AppImage, set by its
+    /// runtime), and `executable`, the running program's path.
+    pub fn of(appimage: Option<&OsStr>, executable: Option<&Path>) -> Self {
+        if appimage.is_some_and(|path| !path.is_empty()) {
+            return Self::AppImage;
+        }
+        if executable.is_some_and(is_in_mac_app_bundle) {
+            return Self::MacApp;
+        }
+        Self::Unmanaged
+    }
+
+    /// This process's: `APPIMAGE` from its environment, and its executable on macOS only.
+    pub fn of_this_process() -> Self {
+        let executable = if cfg!(target_os = "macos") {
+            std::env::current_exe().ok()
+        } else {
+            None
+        };
+        Self::of(
+            std::env::var_os("APPIMAGE").as_deref(),
+            executable.as_deref(),
+        )
+    }
+
+    /// Whether the in-app updater can replace this installation.
+    pub fn updates_in_app(self) -> bool {
+        matches!(self, Self::AppImage | Self::MacApp)
+    }
+}
+
+/// `<anything>.app/Contents/MacOS/<executable>`.
+fn is_in_mac_app_bundle(executable: &Path) -> bool {
+    let Some(macos) = executable.parent() else {
+        return false;
+    };
+    let Some(contents) = macos.parent() else {
+        return false;
+    };
+    macos.file_name() == Some(OsStr::new("MacOS"))
+        && contents.file_name() == Some(OsStr::new("Contents"))
+        && contents
+            .parent()
+            .and_then(Path::extension)
+            .is_some_and(|extension| extension == "app")
 }
 
 /// A newer signed release, for the UI: the `update-available` event on startup and what
@@ -319,8 +380,8 @@ impl AppUpdates {
     }
 
     /// Downloads the release found by the last check (checking again if there was none),
-    /// verifies its signature and replaces the AppImage; the new version runs on the next
-    /// start. Reports the download on `on_progress`. One at a time: `Busy` while another runs.
+    /// verifies its signature and replaces the AppImage or the `.app`; the new version runs on
+    /// the next start. Reports the download on `on_progress`. One at a time: `Busy` while another runs.
     pub async fn install(
         &self,
         mut on_progress: impl FnMut(UpdateDownloadProgress),
@@ -363,7 +424,9 @@ pub fn register_plugins(
     settings: Option<&UpdaterSettings>,
 ) -> tauri::Builder<tauri::Wry> {
     let Some(settings) = settings else {
-        tracing::info!("in-app updates are off (no updater key/endpoint, or not an AppImage)");
+        tracing::info!(
+            "in-app updates are off (no updater key/endpoint, or not an AppImage or a macOS app)"
+        );
         return builder;
     };
     settings.configure(context.config_mut());

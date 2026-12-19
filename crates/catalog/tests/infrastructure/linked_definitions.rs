@@ -4,8 +4,8 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::PathBuf;
+use test_support::unix::symlink;
 
 use catalog::{CatalogItemKindView, CatalogItemView};
 

@@ -7,9 +7,9 @@
 )]
 
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::time::{Duration, Instant};
+use test_support::unix::symlink;
 
 use tack_ide_lib::login_environment::{LoginEnvironment, LoginEnvironmentError, UserEnvironment};
 use tack_ide_lib::login_shell_environment::LoginShellEnvironment;

@@ -1,8 +1,7 @@
-use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use test_support::unix::symlink;
 
 use projects::OpenProjectCommand;
 use projects::wiring::ProjectHandlers;
@@ -187,13 +186,7 @@ impl Drop for App {
 
 /// Whether `pid` is gone (or a zombie waiting to be reaped).
 pub fn is_gone(pid: u32) -> bool {
-    match fs::read_to_string(format!("/proc/{pid}/stat")) {
-        Err(_) => true,
-        Ok(stat) => stat
-            .rsplit_once(')')
-            .and_then(|(_, rest)| rest.split_whitespace().next())
-            .is_some_and(|state| matches!(state, "Z" | "X")),
-    }
+    test_support::process_is_gone(pid)
 }
 
 /// Every line logged, at every level.

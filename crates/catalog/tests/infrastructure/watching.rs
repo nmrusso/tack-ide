@@ -1,7 +1,7 @@
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::time::Duration;
+use test_support::unix::symlink;
 
 use catalog::{UnwatchAllCatalogsCommand, UnwatchCatalogCommand, WatchCatalogCommand};
 
@@ -163,6 +163,10 @@ fn watch_project(fixture: &Fixture) -> crate::support::Module {
     module
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_link_to_a_large_tree_takes_a_bounded_number_of_watches() {
     let fixture = Fixture::new();
@@ -191,6 +195,10 @@ fn a_link_to_a_large_tree_takes_a_bounded_number_of_watches() {
     );
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_skills_folder_that_is_a_link_to_a_large_tree_is_bounded_when_it_appears_later() {
     let fixture = Fixture::new();
@@ -205,6 +213,10 @@ fn a_skills_folder_that_is_a_link_to_a_large_tree_is_bounded_when_it_appears_lat
     assert!((1..=MOST_LINKED).contains(&held), "{held} watches");
 }
 
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts inotify watches, Linux only"
+)]
 #[test]
 fn a_link_loop_is_watched_once() {
     let fixture = Fixture::new();

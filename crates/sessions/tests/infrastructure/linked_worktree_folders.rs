@@ -2,9 +2,9 @@
 //! a link: no session and no worktree, with the real Project module and the real `git`.
 
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::sync::Arc;
+use test_support::unix::symlink;
 
 use projects::{UpdateProjectSettingsCommand, WorktreeModeView};
 use providers::ProviderKindView;

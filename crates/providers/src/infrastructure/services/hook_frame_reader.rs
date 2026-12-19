@@ -7,13 +7,20 @@
 //! The whole frame must arrive within `budget`, so a client that stalls cannot hold the
 //! listener.
 
+#[cfg(unix)]
 use std::io::{self, ErrorKind, Read};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
+#[cfg(unix)]
 use std::time::{Duration, Instant};
+
+#[cfg(unix)]
+use nix::errno::Errno;
 
 /// Largest envelope accepted (`tack-hook` drops a tool's output to stay under it).
 pub(crate) const MAX_FRAME_BYTES: usize = 8 * 1024 * 1024;
 
+#[cfg(unix)]
 pub(crate) fn read(stream: &mut UnixStream, budget: Duration) -> io::Result<Vec<u8>> {
     let deadline = Instant::now() + budget;
     let mut length = [0_u8; 4];
@@ -30,6 +37,7 @@ pub(crate) fn read(stream: &mut UnixStream, budget: Duration) -> io::Result<Vec<
     Ok(body)
 }
 
+#[cfg(unix)]
 fn read_exact_until(
     stream: &mut UnixStream,
     buffer: &mut [u8],
@@ -44,7 +52,7 @@ fn read_exact_until(
                 "frame not received in time",
             ));
         }
-        stream.set_read_timeout(Some(left))?;
+        set_read_timeout(stream, Some(left))?;
         match stream.read(&mut buffer[filled..]) {
             Ok(0) => return Err(io::Error::from(ErrorKind::UnexpectedEof)),
             Ok(read) => filled += read,
@@ -53,4 +61,22 @@ fn read_exact_until(
         }
     }
     Ok(())
+}
+
+/// Bounds how long a read of `stream` may block (`None`: no bound).
+///
+/// macOS refuses any socket option (`EINVAL`) once both directions of the connection are shut
+/// down, as when the hook wrote its frame and closed before it is read; a read then never
+/// blocks (what is buffered, then the end), so there is nothing to bound.
+#[cfg(unix)]
+pub(crate) fn set_read_timeout(stream: &UnixStream, timeout: Option<Duration>) -> io::Result<()> {
+    match stream.set_read_timeout(timeout) {
+        Err(error)
+            if cfg!(target_vendor = "apple")
+                && error.raw_os_error().map(Errno::from_raw) == Some(Errno::EINVAL) =>
+        {
+            Ok(())
+        }
+        result => result,
+    }
 }

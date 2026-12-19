@@ -12,6 +12,8 @@
 //! `OperationStep`), and how a save writes a file
 //! (`SaveStrategy`, `FileOwnership`).
 
+#[cfg(any(test, feature = "test-support"))]
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -51,6 +53,8 @@ pub use crate::domain::types::watch_limits::WatchLimits;
 use crate::domain::types::watch_limits::WatchLimits;
 #[cfg(any(test, feature = "test-support"))]
 pub use crate::infrastructure::services::file_ownership::FileOwnership;
+#[cfg(any(target_os = "macos", test, feature = "test-support"))]
+use crate::infrastructure::services::finder_system_revealer::FinderSystemRevealer;
 use crate::infrastructure::services::ignore_file_system::IgnoreFileSystem;
 use crate::infrastructure::services::ignore_rules::IgnoreRules;
 use crate::infrastructure::services::multiplexed_entry_watcher::MultiplexedEntryWatcher;
@@ -64,6 +68,7 @@ pub use crate::infrastructure::services::save_strategy::SaveStrategy;
 use crate::infrastructure::services::std_file_operations::StdFileOperations;
 #[cfg(any(test, feature = "test-support"))]
 use crate::infrastructure::services::step_hook::StepHook;
+#[cfg(not(target_os = "macos"))]
 use crate::infrastructure::services::xdg_system_revealer::XdgSystemRevealer;
 use crate::presentation::gateways::files_changed_event::FilesChangedEvent;
 use crate::presentation::gateways::files_changed_gateway;
@@ -126,7 +131,7 @@ impl FileHandlers {
                 environment,
                 WatchLimits::DEFAULT,
             ),
-            revealer: Arc::new(XdgSystemRevealer),
+            revealer: system_revealer(),
             changes,
         })
     }
@@ -236,6 +241,22 @@ impl FileHandlers {
     pub fn shutdown(&self) {
         self.release_page();
     }
+}
+
+/// The desktop's file manager: Finder (`open -R`) on macOS, the freedesktop one elsewhere.
+fn system_revealer() -> Arc<dyn SystemRevealer> {
+    #[cfg(target_os = "macos")]
+    let revealer = FinderSystemRevealer::new();
+    #[cfg(not(target_os = "macos"))]
+    let revealer = XdgSystemRevealer;
+    Arc::new(revealer)
+}
+
+/// The macOS `SystemRevealer` (`open -R <path>`) with `open` as its program (tests pass a script
+/// that records what it is asked: Finder never opens).
+#[cfg(any(test, feature = "test-support"))]
+pub fn finder_system_revealer(open: PathBuf) -> Arc<dyn SystemRevealer> {
+    Arc::new(FinderSystemRevealer::with_program(open))
 }
 
 /// The production `FileSystem` (the local disk, ignore rules from the `ignore` crate, the

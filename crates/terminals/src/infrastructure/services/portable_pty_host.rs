@@ -37,8 +37,9 @@ type SessionSlot = Arc<Mutex<Option<ProcessSession>>>;
 ///   cannot block the caller);
 /// - **waiter**: waits for the shell to exit (without reaping it), ends whatever is left of its
 ///   session (background jobs), reaps it, tells the output (a reader that waits goes on), lets
-///   the reader drain, drops the PTY and reports the exit. Outside Linux it reaps first and leaves the session alone (no safe way to wait
-///   without reaping there).
+///   the reader drain, drops the PTY and reports the exit. On macOS a shell's exit waits until
+///   its output is read (its terminal is drained, then revoked): seen exiting, the reader goes
+///   on as when it has exited.
 pub(crate) struct PortablePtyHost {
     default_shell: String,
     /// The environment every process starts from, instead of the app's own (`None`: the app's).
@@ -78,10 +79,11 @@ impl PortablePtyHost {
         self
     }
 
-    /// The user's shell: `$SHELL`, or `/bin/sh` when unset or empty.
+    /// The user's shell: `$SHELL`, else their account's (`process::user_shell`), else
+    /// `/bin/sh`.
     pub(crate) fn user_shell() -> String {
-        std::env::var("SHELL")
-            .ok()
+        process::user_shell()
+            .and_then(|shell| shell.into_os_string().into_string().ok())
             .filter(|shell| !shell.trim().is_empty())
             .unwrap_or_else(|| Self::FALLBACK_SHELL.to_owned())
     }
@@ -192,7 +194,10 @@ impl PtyHost for PortablePtyHost {
                 };
                 // Background jobs outliving the shell would keep the PTY open and escape
                 // `kill_all`: end them while the shell is a zombie (its pid still reserved).
-                if leader.is_some_and(|leader| leader.wait_for_leader_exit()) {
+                // On macOS the shell's exit waits until its output is read: the reader goes on.
+                let exited = leader
+                    .is_some_and(|leader| leader.wait_for_leader_exit(|| ending.process_ended()));
+                if exited {
                     end_session(&session);
                 }
                 let exit_code = wait_exit_code(child.as_mut());

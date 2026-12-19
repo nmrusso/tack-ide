@@ -14,7 +14,8 @@
 //! (`KnownRoots`, checked through a `RootAllowList`), the folders the user trusts (`TrustedRoots`:
 //! only there may something run the folder's own code by itself), and the path value objects every module
 //! validates its inputs with under one normalization rule (`RelativePath`, which never leaves its
-//! root, and `AbsolutePath`, the one key of a worktree; `PathError` says why a text is neither).
+//! root, and `AbsolutePath`, the one key of a worktree; `PathError` says why a text is neither),
+//! and `PathAlias`, a folder's given and real spellings (a watcher on macOS reports the real one).
 //!
 //! It also holds the one implementation of each concurrency pattern the modules share: an event
 //! subscriber whose handlers run on the blocking pool (`EventSubscription::spawn_subscriber`,
@@ -72,6 +73,7 @@ pub use output::output_flow::OutputFlow;
 pub use output::output_flows::OutputFlows;
 pub use output::output_tail::OutputTail;
 pub use paths::absolute_path::AbsolutePath;
+pub use paths::path_alias::PathAlias;
 pub use paths::path_error::PathError;
 pub use paths::relative_path::RelativePath;
 pub use roots::known_roots::KnownRoots;

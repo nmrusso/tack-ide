@@ -2,11 +2,11 @@
 //! bounded: anything but a small regular file is refused at once.
 
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, mpsc};
 use std::thread;
+use test_support::unix::symlink;
 
 use changes::wiring::git_state_watcher;
 use changes::{ChangesError, GitLocation, GitStateListener, RefreshReason};

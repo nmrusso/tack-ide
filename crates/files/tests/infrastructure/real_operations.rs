@@ -1,5 +1,5 @@
 use std::fs;
-use std::os::unix::fs::symlink;
+use test_support::unix::symlink;
 
 use files::{
     CreateDirectoryCommand, CreateFileCommand, DuplicateEntryCommand, FilesError, MoveEntryCommand,
