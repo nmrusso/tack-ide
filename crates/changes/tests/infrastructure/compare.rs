@@ -55,10 +55,12 @@ fn a_file_over_the_size_limit_is_listed_without_being_read() {
     let repo = Repo::with_initial_commit();
     let alpha = repo.add_worktree("alpha");
     let beta = repo.add_worktree("beta");
-    // Sparse: 64 GiB that would not fit in memory, had they been read.
+    // Sparse: 64 GiB that would not fit in memory, had they been read. A file is not sparse on
+    // Windows unless asked to be (its disk space is taken): 64 MiB there, still over the limit.
+    let size: u64 = if cfg!(windows) { 64 << 20 } else { 64 << 30 };
     let huge = |root: &Path, name: &str| {
         File::create(root.join(name))
-            .and_then(|file| file.set_len(64 << 30))
+            .and_then(|file| file.set_len(size))
             .expect("sparse file");
     };
     huge(&alpha, "build.log");

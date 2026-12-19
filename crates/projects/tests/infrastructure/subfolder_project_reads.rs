@@ -230,7 +230,10 @@ fn lose_the_committed_notes(root: &Path) {
     let blob = git(root, &["rev-parse", "HEAD:api/notes.txt"]);
     let objects = root.join(".git/objects");
     let (folder, file) = blob.split_at(2);
-    fs::remove_file(objects.join(folder).join(file)).ok();
+    let loose = objects.join(folder).join(file);
+    if loose.exists() {
+        fs::remove_file(&loose).expect("the loose object removed");
+    }
     for pack in fs::read_dir(objects.join("pack")).into_iter().flatten() {
         fs::remove_file(pack.expect("entry").path()).expect("removed");
     }

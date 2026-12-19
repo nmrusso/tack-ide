@@ -109,22 +109,38 @@ fn assert_refused(link: &str, target: &str) {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: Git for Windows checks a committed link out as a plain file (`core.symlinks` is off), so the clone holds no link to refuse"
+)]
 fn a_linked_claude_folder_is_refused() {
     assert_refused(".claude", "../../.claude");
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: Git for Windows checks a committed link out as a plain file (`core.symlinks` is off), so the clone holds no link to refuse"
+)]
 fn a_linked_worktrees_folder_is_refused() {
     assert_refused(".claude/worktrees", "../../../.claude/skills");
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: Git for Windows checks a committed link out as a plain file (`core.symlinks` is off), so the clone holds no link to refuse"
+)]
 fn links_to_nothing_are_refused() {
     assert_refused(".claude", "../../missing");
     assert_refused(".claude/worktrees", "../../../.claude/missing");
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: Git for Windows checks a committed link out as a plain file (`core.symlinks` is off), so the clone holds no link to refuse"
+)]
 fn a_link_inside_the_project_is_refused_too() {
     assert_refused(".claude/worktrees", "..");
 }

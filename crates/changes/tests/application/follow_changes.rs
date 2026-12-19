@@ -71,7 +71,7 @@ fn a_folder_outside_git_is_not_followed() {
 #[test]
 fn past_eight_worktrees_the_one_shown_longest_ago_stops_being_followed() {
     let fixture = fixture();
-    let roots: Vec<String> = (0..9).map(|n| format!("/work/wt-{n}")).collect();
+    let roots: Vec<String> = (0..9).map(|n| abs(&format!("/work/wt-{n}"))).collect();
     for root in &roots {
         fixture.git.worktree(root, None, None);
     }
