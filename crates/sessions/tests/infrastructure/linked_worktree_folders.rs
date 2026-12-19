@@ -63,10 +63,15 @@ fn a_session_gets_no_worktree_through_a_link() {
         (WorktreeModeView::Create, None),
         (WorktreeModeView::Ask, chosen()),
     ] {
-        for link in [".claude", ".claude/worktrees"] {
+        for link in [&[".claude"][..], &[".claude", "worktrees"]] {
             let skills = scratch_dir();
             let app = app(mode);
-            let link = app.root.path().join(link);
+            // Component by component: the app names it with the system's separators.
+            let link = link
+                .iter()
+                .fold(app.root.path().to_path_buf(), |folder, name| {
+                    folder.join(name)
+                });
             fs::create_dir_all(link.parent().expect("parent")).expect("folders");
             symlink(skills.path(), &link).expect("link");
 
@@ -90,16 +95,12 @@ fn a_session_gets_no_worktree_through_a_link() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_session_gets_its_worktree_in_real_folders() {
     let app = app(WorktreeModeView::Create);
 
     let session = create(&app, None).expect("created");
 
-    let worktrees = app.root.path().join(".claude/worktrees");
+    let worktrees = app.root.path().join(".claude").join("worktrees");
     assert!(
         Path::new(&session.cwd).starts_with(&worktrees),
         "{}",

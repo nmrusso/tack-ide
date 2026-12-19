@@ -1,6 +1,6 @@
 use changes::{ChangeStatus, ChangesError, CommitsApart, ListPushedChangesQuery};
 
-use crate::fakes::{FEATURE, Fixture, MAIN, change, fixture};
+use crate::fakes::{Fixture, change, feature_root, fixture, main_root};
 
 const PUSHED: &str = "refs/remotes/origin/feature";
 const BASE: &str = "refs/remotes/origin/main";
@@ -8,7 +8,7 @@ const BASE: &str = "refs/remotes/origin/main";
 /// The pull request of `feature` into `main`, whose last commit on the host is `on_host`.
 fn query(on_host: Option<&str>) -> ListPushedChangesQuery {
     ListPushedChangesQuery {
-        directory: FEATURE.to_owned(),
+        directory: feature_root().to_owned(),
         branch: "feature".to_owned(),
         base: "main".to_owned(),
         head_commit: on_host.map(str::to_owned),
@@ -20,11 +20,11 @@ fn query(on_host: Option<&str>) -> ListPushedChangesQuery {
 fn pushed_fixture() -> Fixture {
     let fixture = fixture();
     let git = &fixture.git;
-    git.worktree(MAIN, Some("main"), Some("local-main"));
-    git.worktree(FEATURE, Some("feature"), Some("l2"));
-    git.commit(FEATURE, "refs/heads/feature", "l2");
-    git.commit(FEATURE, PUSHED, "p1");
-    git.commit(FEATURE, BASE, "m1");
+    git.worktree(main_root(), Some("main"), Some("local-main"));
+    git.worktree(feature_root(), Some("feature"), Some("l2"));
+    git.commit(feature_root(), "refs/heads/feature", "l2");
+    git.commit(feature_root(), PUSHED, "p1");
+    git.commit(feature_root(), BASE, "m1");
     git.merge_base("p1", "m1", "mb");
     git.committed(
         "mb",
@@ -43,14 +43,10 @@ fn pushed_fixture() -> Fixture {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn lists_what_was_pushed_never_the_local_commits_nor_the_working_tree() {
     let fixture = pushed_fixture();
     fixture.git.uncommitted(
-        FEATURE,
+        feature_root(),
         vec![change(ChangeStatus::Added, "notes.txt", 2, 0)],
     );
 
@@ -61,7 +57,7 @@ fn lists_what_was_pushed_never_the_local_commits_nor_the_working_tree() {
         .expect("listed");
 
     let json = serde_json::to_value(&view).expect("serializable");
-    assert_eq!(json["root"], FEATURE);
+    assert_eq!(json["root"], feature_root());
     assert_eq!(json["head"], "p1");
     assert_eq!(json["mergeBase"], "mb");
     assert_eq!(json["isOutdated"], false);
@@ -71,10 +67,6 @@ fn lists_what_was_pushed_never_the_local_commits_nor_the_working_tree() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn how_the_branch_stands_takes_no_files() {
     let view = pushed_fixture()
         .handlers
@@ -92,10 +84,6 @@ fn how_the_branch_stands_takes_no_files() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn says_it_is_out_of_date_when_the_hosts_last_commit_is_not_here() {
     let view = pushed_fixture()
         .handlers
@@ -107,13 +95,9 @@ fn says_it_is_out_of_date_when_the_hosts_last_commit_is_not_here() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_host_asked_before_the_last_push_does_not_make_it_out_of_date() {
     let fixture = pushed_fixture();
-    fixture.git.commit(FEATURE, "p0", "p0");
+    fixture.git.commit(feature_root(), "p0", "p0");
     fixture.git.merge_base("p1", "p0", "p0");
 
     let handler = &fixture.handlers.list_pushed_changes;
@@ -128,13 +112,9 @@ fn a_host_asked_before_the_last_push_does_not_make_it_out_of_date() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_branch_rewritten_on_the_host_is_out_of_date_though_its_commit_is_here() {
     let fixture = pushed_fixture();
-    fixture.git.commit(FEATURE, "r1", "r1");
+    fixture.git.commit(feature_root(), "r1", "r1");
     fixture.git.merge_base("p1", "r1", "mb");
     let view = fixture
         .handlers
@@ -145,20 +125,18 @@ fn a_branch_rewritten_on_the_host_is_out_of_date_though_its_commit_is_here() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn says_which_remote_branch_is_not_here() {
     let fixture = fixture();
-    fixture.git.worktree(FEATURE, Some("feature"), Some("l1"));
+    fixture
+        .git
+        .worktree(feature_root(), Some("feature"), Some("l1"));
     let handler = &fixture.handlers.list_pushed_changes;
 
     let nothing = handler.handle(query(Some("p1"))).expect("listed");
     assert_eq!((nothing.head, nothing.merge_base), (None, None));
     assert!(nothing.is_outdated && nothing.files.is_empty());
 
-    fixture.git.commit(FEATURE, PUSHED, "p1");
+    fixture.git.commit(feature_root(), PUSHED, "p1");
     let no_base = handler.handle(query(Some("p1"))).expect("listed");
     assert_eq!(no_base.head.as_deref(), Some("p1"));
     assert_eq!(no_base.merge_base, None);
@@ -166,10 +144,6 @@ fn says_which_remote_branch_is_not_here() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn refuses_what_is_no_branch_or_commit_name() {
     let handler = fixture().handlers.list_pushed_changes;
     let bad_branch = ListPushedChangesQuery {

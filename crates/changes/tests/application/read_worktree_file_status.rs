@@ -1,7 +1,8 @@
 use changes::{ChangesError, FileStatus, FileStatusEntry, ReadWorktreeFileStatusQuery};
 use serde_json::{Value, json};
 
-use crate::fakes::{FEATURE, MAIN, REPO, fixture, path};
+use crate::fakes::{REPO, feature_root, fixture, main_root, path};
+use test_support::abs;
 
 fn read(root: &str) -> ReadWorktreeFileStatusQuery {
     ReadWorktreeFileStatusQuery {
@@ -14,17 +15,13 @@ fn entry(p: &str, status: FileStatus, staged: bool) -> FileStatusEntry {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn lists_the_files_that_are_not_clean_relative_to_the_worktree_root() {
     let fixture = fixture();
     fixture
         .git
-        .locate_at(&format!("{FEATURE}/src"), FEATURE, REPO);
+        .locate_at(&abs("/work/app-feature/src"), feature_root(), REPO);
     fixture.git.statuses(
-        FEATURE,
+        feature_root(),
         vec![
             entry("src/new.rs", FileStatus::Untracked, false),
             entry("README.md", FileStatus::Modified, true),
@@ -38,13 +35,13 @@ fn lists_the_files_that_are_not_clean_relative_to_the_worktree_root() {
     let view = fixture
         .handlers
         .read_worktree_file_status
-        .handle(read(&format!("{FEATURE}/src")))
+        .handle(read(&abs("/work/app-feature/src")))
         .expect("read");
 
     assert_eq!(
         serde_json::to_value(&view).expect("json"),
         json!({
-            "root": FEATURE,
+            "root": feature_root(),
             "entries": [
                 { "path": "README.md", "status": "modified", "staged": true },
                 { "path": "added.rs", "status": "added", "staged": true },
@@ -59,15 +56,11 @@ fn lists_the_files_that_are_not_clean_relative_to_the_worktree_root() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn never_lists_git_metadata() {
     let fixture = fixture();
-    fixture.git.worktree(MAIN, Some("main"), Some("h0"));
+    fixture.git.worktree(main_root(), Some("main"), Some("h0"));
     fixture.git.statuses(
-        MAIN,
+        main_root(),
         vec![
             entry("vendor/dep/.git", FileStatus::Untracked, false),
             entry("a.rs", FileStatus::Modified, false),
@@ -77,7 +70,7 @@ fn never_lists_git_metadata() {
     let view = fixture
         .handlers
         .read_worktree_file_status
-        .handle(read(MAIN))
+        .handle(read(main_root()))
         .expect("read");
 
     let json = serde_json::to_value(&view).expect("json");
@@ -86,15 +79,11 @@ fn never_lists_git_metadata() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn past_five_thousand_entries_the_status_is_truncated() {
     let fixture = fixture();
-    fixture.git.worktree(MAIN, Some("main"), Some("h0"));
+    fixture.git.worktree(main_root(), Some("main"), Some("h0"));
     fixture.git.statuses(
-        MAIN,
+        main_root(),
         (0..5001)
             .map(|n| entry(&format!("gen/{n:05}.txt"), FileStatus::Untracked, false))
             .collect(),
@@ -103,7 +92,7 @@ fn past_five_thousand_entries_the_status_is_truncated() {
     let view = fixture
         .handlers
         .read_worktree_file_status
-        .handle(read(MAIN))
+        .handle(read(main_root()))
         .expect("read");
 
     let json = serde_json::to_value(&view).expect("json");
@@ -112,17 +101,13 @@ fn past_five_thousand_entries_the_status_is_truncated() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_folder_outside_git_or_relative_is_refused() {
     let fixture = fixture();
 
     let outside = fixture
         .handlers
         .read_worktree_file_status
-        .handle(read("/tmp/plain"));
+        .handle(read(&abs("/tmp/plain")));
     let relative = fixture
         .handlers
         .read_worktree_file_status

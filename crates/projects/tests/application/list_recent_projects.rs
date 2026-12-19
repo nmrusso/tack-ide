@@ -3,6 +3,7 @@ use std::time::Duration;
 use projects::{CloseProjectCommand, ListRecentProjectsQuery, ProjectView, RecentProjectView};
 
 use crate::fakes::{Fixture, fixture, open};
+use test_support::abs;
 
 /// Opens `/work/<name>` one second after the previous open.
 fn open_named(fixture: &Fixture, name: &str) -> ProjectView {
@@ -43,10 +44,6 @@ fn nothing_is_recent_at_first() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_most_recently_opened_comes_first_open_or_closed_and_flagged() {
     let fixture = fixture();
     let alpha = open_named(&fixture, "alpha");
@@ -60,15 +57,11 @@ fn the_most_recently_opened_comes_first_open_or_closed_and_flagged() {
     let open: Vec<bool> = recent.iter().map(|project| project.is_open).collect();
     assert_eq!(open, [true, true, false]);
     assert_eq!(recent[2].id, alpha.id);
-    assert_eq!(recent[2].root, "/work/alpha");
+    assert_eq!(recent[2].root, abs("/work/alpha"));
     assert!(recent[0].last_opened_at > recent[1].last_opened_at);
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn reopening_a_project_moves_it_to_the_top() {
     let fixture = fixture();
     let alpha = open_named(&fixture, "alpha");
@@ -81,10 +74,6 @@ fn reopening_a_project_moves_it_to_the_top() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn only_the_ten_most_recent_are_listed() {
     let fixture = fixture();
     for n in 0..12 {

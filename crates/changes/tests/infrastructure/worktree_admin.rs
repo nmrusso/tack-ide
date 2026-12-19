@@ -13,10 +13,6 @@ use crate::support::Repo;
 const TIMEOUT: Duration = Duration::from_secs(15);
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_locked_worktree_is_reported_locked() {
     let repo = Repo::with_initial_commit();
     let alpha = repo.add_worktree("alpha");
@@ -31,10 +27,6 @@ fn a_locked_worktree_is_reported_locked() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn add_worktree_creates_a_linked_worktree_on_a_new_branch() {
     let repo = Repo::with_initial_commit();
     let git = restricted_cli_git(TIMEOUT);
@@ -47,7 +39,7 @@ fn add_worktree_creates_a_linked_worktree_on_a_new_branch() {
     let worktrees = git.worktrees(&repo.root).expect("listed");
     let added = worktrees
         .iter()
-        .find(|worktree| worktree.root == path.canonicalize().expect("exists"))
+        .find(|worktree| worktree.root == dunce::canonicalize(&path).expect("exists"))
         .expect("listed");
     assert_eq!(added.branch.as_deref(), Some("feature-x"));
     assert!(!added.main);

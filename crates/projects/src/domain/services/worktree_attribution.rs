@@ -75,7 +75,10 @@ fn unlisted_claude_worktree(path: &Path, worktrees: &[PathBuf]) -> Option<PathBu
         })
         .map(|(at, _)| parts[..at + 3].iter().collect::<PathBuf>())
         .next_back()?;
-    (!worktrees.contains(&candidate)).then_some(candidate)
+    (!worktrees
+        .iter()
+        .any(|worktree| shared::is_same_path(worktree, &candidate)))
+    .then_some(candidate)
 }
 
 /// `path` with `.` and `..` resolved without touching the filesystem; `None` when it is
@@ -102,12 +105,13 @@ fn normalized(path: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use test_support::{abs, abs_path};
 
     fn worktrees() -> Vec<PathBuf> {
         vec![
-            PathBuf::from("/work/app"),
-            PathBuf::from("/work/app/.claude/worktrees/alpha"),
-            PathBuf::from("/work/app-beta"),
+            abs_path("/work/app"),
+            abs_path("/work/app/.claude/worktrees/alpha"),
+            abs_path("/work/app-beta"),
         ]
     }
 
@@ -116,76 +120,60 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn the_longest_worktree_prefix_wins() {
         assert_eq!(
-            of("/work/app/.claude/worktrees/alpha/src/a.rs"),
-            Some(PathBuf::from("/work/app/.claude/worktrees/alpha"))
+            of(&abs("/work/app/.claude/worktrees/alpha/src/a.rs")),
+            Some(abs_path("/work/app/.claude/worktrees/alpha"))
         );
-        assert_eq!(of("/work/app/src/a.rs"), Some(PathBuf::from("/work/app")));
-        assert_eq!(of("/work/app"), Some(PathBuf::from("/work/app")));
+        assert_eq!(of(&abs("/work/app/src/a.rs")), Some(abs_path("/work/app")));
+        assert_eq!(of(&abs("/work/app")), Some(abs_path("/work/app")));
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn a_folder_sharing_a_name_prefix_is_another_folder() {
         assert_eq!(
-            of("/work/app-beta/x"),
-            Some(PathBuf::from("/work/app-beta"))
+            of(&abs("/work/app-beta/x")),
+            Some(abs_path("/work/app-beta"))
         );
-        assert_eq!(of("/work/application/x"), None);
+        assert_eq!(of(&abs("/work/application/x")), None);
     }
 
     #[test]
     fn paths_outside_every_worktree_or_relative_count_for_nothing() {
-        assert_eq!(of("/tmp/scratch.txt"), None);
+        assert_eq!(of(&abs("/tmp/scratch.txt")), None);
         assert_eq!(of("src/a.rs"), None);
-        assert_eq!(of("/.."), None);
+        assert_eq!(of(&abs("/..")), None);
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn dot_segments_are_resolved_before_matching() {
         assert_eq!(
-            of("/work/app/.claude/worktrees/alpha/../../../src/./a.rs"),
-            Some(PathBuf::from("/work/app"))
+            of(&abs(
+                "/work/app/.claude/worktrees/alpha/../../../src/./a.rs"
+            )),
+            Some(abs_path("/work/app"))
         );
-        assert_eq!(of("/work/app/../elsewhere/x"), None);
+        assert_eq!(of(&abs("/work/app/../elsewhere/x")), None);
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn a_folder_under_claude_worktrees_that_is_not_listed_counts_for_nothing() {
-        assert_eq!(of("/work/app/.claude/worktrees/new/src/a.rs"), None);
+        assert_eq!(of(&abs("/work/app/.claude/worktrees/new/src/a.rs")), None);
         assert_eq!(
-            of("/work/app/.claude/worktrees/alpha/.claude/worktrees/new/a"),
+            of(&abs(
+                "/work/app/.claude/worktrees/alpha/.claude/worktrees/new/a"
+            )),
             None,
             "the deepest one decides"
         );
         assert_eq!(
-            of("/work/app/.claude/worktrees"),
-            Some(PathBuf::from("/work/app")),
+            of(&abs("/work/app/.claude/worktrees")),
+            Some(abs_path("/work/app")),
             "the folder that holds them is the main worktree's"
         );
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn an_unlisted_claude_worktree_or_a_path_outside_every_worktree_hints_a_new_listing() {
         let hint = |paths: &[&str]| {
             let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
@@ -193,37 +181,33 @@ mod tests {
         };
         assert_eq!(
             hint(&[
-                "/tmp/out",
-                "/work/app/.claude/worktrees/new/x",
-                "/work/app/src"
+                &abs("/tmp/out"),
+                &abs("/work/app/.claude/worktrees/new/x"),
+                &abs("/work/app/src")
             ]),
-            Some(UnlistedWorktreeHint::ClaudeWorktree(PathBuf::from(
+            Some(UnlistedWorktreeHint::ClaudeWorktree(PathBuf::from(&abs(
                 "/work/app/.claude/worktrees/new"
-            )))
+            ))))
         );
         assert_eq!(
-            hint(&["/work/app/src", "/tmp/out"]),
+            hint(&[&abs("/work/app/src"), &abs("/tmp/out")]),
             Some(UnlistedWorktreeHint::OutsideEveryWorktree)
         );
-        assert_eq!(hint(&["/work/app/src", "relative", "/work/app-beta"]), None);
+        assert_eq!(
+            hint(&[&abs("/work/app/src"), "relative", &abs("/work/app-beta")]),
+            None
+        );
         assert_eq!(hint(&[]), None);
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn the_most_recent_matching_path_decides() {
         let paths = [
-            PathBuf::from("/work/app/.claude/worktrees/alpha/a.rs"),
-            PathBuf::from("/work/app/b.rs"),
-            PathBuf::from("/tmp/ignored"),
+            abs_path("/work/app/.claude/worktrees/alpha/a.rs"),
+            abs_path("/work/app/b.rs"),
+            abs_path("/tmp/ignored"),
         ];
-        assert_eq!(
-            latest(&paths, &worktrees()),
-            Some(PathBuf::from("/work/app"))
-        );
+        assert_eq!(latest(&paths, &worktrees()), Some(abs_path("/work/app")));
         assert_eq!(latest(&[], &worktrees()), None);
     }
 }

@@ -2,6 +2,7 @@
 //! `GetFolderTrust`), and what a change of mind publishes.
 
 use std::path::Path;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use projects::{
@@ -11,8 +12,14 @@ use projects::{
 use test_support::drain;
 
 use crate::fakes::{Fixture, fixture, open};
+use test_support::{abs, abs_path};
 
-const APP: &str = "/work/app";
+static APP: LazyLock<String> = LazyLock::new(|| abs("/work/app"));
+
+/// The project's folder: `/work/app` (`C:\\work\\app` on Windows).
+fn app() -> &'static str {
+    &APP
+}
 
 impl Fixture {
     fn set_trust(&self, id: &str, trusted: bool) {
@@ -44,23 +51,19 @@ impl Fixture {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_new_project_is_untrusted_until_trusted_and_the_trust_can_be_taken_back() {
     let mut fixture = fixture();
-    let id = fixture.open_project(APP);
+    let id = fixture.open_project(app());
     let project_id = ProjectId::parse(&id).expect("uuid");
-    assert!(!fixture.trusts(APP));
+    assert!(!fixture.trusts(app()));
 
     fixture.set_trust(&id, true);
-    assert!(fixture.trusts(APP));
-    assert!(fixture.trusts("/work/app/src"), "what is inside it");
+    assert!(fixture.trusts(app()));
+    assert!(fixture.trusts(&abs("/work/app/src")), "what is inside it");
 
     fixture.set_trust(&id, true);
     fixture.set_trust(&id, false);
-    assert!(!fixture.trusts(APP));
+    assert!(!fixture.trusts(app()));
     assert_eq!(
         drain(&mut fixture.trust_changed),
         [true, false].map(|trusted| ProjectTrustChanged {
@@ -72,20 +75,19 @@ fn a_new_project_is_untrusted_until_trusted_and_the_trust_can_be_taken_back() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_folder_in_no_project_is_untrusted() {
     let fixture = fixture();
-    let id = fixture.open_project(APP);
+    let id = fixture.open_project(app());
     fixture.set_trust(&id, true);
 
-    assert!(!fixture.trusts("/work/elsewhere"));
-    assert!(!fixture.trusts("/work/app-other"), "a shared name prefix");
-    assert!(!fixture.trusts("/work"), "trust never reaches up");
+    assert!(!fixture.trusts(&abs("/work/elsewhere")));
+    assert!(
+        !fixture.trusts(&abs("/work/app-other")),
+        "a shared name prefix"
+    );
+    assert!(!fixture.trusts(&abs("/work")), "trust never reaches up");
     assert_eq!(
-        fixture.decision("/work/elsewhere"),
+        fixture.decision(&abs("/work/elsewhere")),
         FolderTrustView {
             trusted: false,
             project_id: None,
@@ -94,21 +96,17 @@ fn a_folder_in_no_project_is_untrusted() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_folder_that_is_missing_relative_or_leads_out_of_the_project_is_untrusted() {
     let fixture = fixture();
-    let id = fixture.open_project(APP);
+    let id = fixture.open_project(app());
     fixture.set_trust(&id, true);
     fixture
         .inspector
-        .directory("/work/app/link", "/work/elsewhere");
+        .directory(&abs("/work/app/link"), &abs("/work/elsewhere"));
     let trusted = fixture.handlers.trusted_roots();
 
-    assert!(!trusted.trusts(Path::new("/work/app/link")));
-    assert!(!trusted.trusts(Path::new("/work/app/gone")));
+    assert!(!trusted.trusts(&abs_path("/work/app/link")));
+    assert!(!trusted.trusts(&abs_path("/work/app/gone")));
     assert!(!trusted.trusts(Path::new("app")));
     assert_eq!(
         fixture
@@ -122,53 +120,47 @@ fn a_folder_that_is_missing_relative_or_leads_out_of_the_project_is_untrusted() 
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn worktrees_follow_their_project_even_one_created_after_the_last_listing() {
     let fixture = fixture();
-    fixture.git.repository(APP);
-    fixture.git.add_outside(APP, "/work/app-fix", "fix");
+    fixture.git.repository(app());
+    fixture.git.add_outside(app(), &abs("/work/app-fix"), "fix");
     fixture
         .inspector
-        .directory("/work/app-fix", "/work/app-fix");
-    let id = fixture.open_project(APP);
-    assert!(!fixture.trusts("/work/app-fix"));
+        .directory(&abs("/work/app-fix"), &abs("/work/app-fix"));
+    let id = fixture.open_project(app());
+    assert!(!fixture.trusts(&abs("/work/app-fix")));
     assert_eq!(
-        fixture.decision("/work/app-fix").project_id,
+        fixture.decision(&abs("/work/app-fix")).project_id,
         Some(id.clone())
     );
 
     fixture.set_trust(&id, true);
-    assert!(fixture.trusts("/work/app-fix"));
+    assert!(fixture.trusts(&abs("/work/app-fix")));
     assert!(
-        fixture.trusts("/work/app-fix/src"),
+        fixture.trusts(&abs("/work/app-fix/src")),
         "a session's folder in it"
     );
 
     fixture.clock.advance(Duration::from_secs(5));
-    fixture.git.add_outside(APP, "/work/app-later", "later");
-    assert!(fixture.trusts("/work/app-later"));
+    fixture
+        .git
+        .add_outside(app(), &abs("/work/app-later"), "later");
+    assert!(fixture.trusts(&abs("/work/app-later")));
 
     fixture.set_trust(&id, false);
-    assert!(!fixture.trusts("/work/app-fix"));
+    assert!(!fixture.trusts(&abs("/work/app-fix")));
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn an_untrusted_project_inside_a_trusted_one_stays_untrusted_even_closed() {
     let fixture = fixture();
-    let outer = fixture.open_project("/work");
-    let cloned = fixture.open_project("/work/cloned");
+    let outer = fixture.open_project(&abs("/work"));
+    let cloned = fixture.open_project(&abs("/work/cloned"));
     fixture.set_trust(&outer, true);
 
-    assert!(!fixture.trusts("/work/cloned"));
+    assert!(!fixture.trusts(&abs("/work/cloned")));
     assert_eq!(
-        fixture.decision("/work/cloned"),
+        fixture.decision(&abs("/work/cloned")),
         FolderTrustView {
             trusted: false,
             project_id: Some(cloned.clone()),
@@ -179,17 +171,13 @@ fn an_untrusted_project_inside_a_trusted_one_stays_untrusted_even_closed() {
         .close_project
         .handle(CloseProjectCommand { project_id: cloned })
         .expect("closed");
-    assert!(!fixture.trusts("/work/cloned/src"));
+    assert!(!fixture.trusts(&abs("/work/cloned/src")));
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn closing_and_opening_again_keeps_the_decision() {
     let fixture = fixture();
-    let id = fixture.open_project(APP);
+    let id = fixture.open_project(app());
     fixture.set_trust(&id, true);
     fixture
         .handlers
@@ -197,7 +185,7 @@ fn closing_and_opening_again_keeps_the_decision() {
         .handle(CloseProjectCommand { project_id: id })
         .expect("closed");
 
-    let reopened = fixture.handlers.open_project.handle(open(APP));
+    let reopened = fixture.handlers.open_project.handle(open(app()));
 
     assert!(reopened.expect("reopened").trusted);
 }

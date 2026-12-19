@@ -39,15 +39,12 @@ impl ProjectRoot {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use test_support::{abs, abs_path};
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn accepts_an_absolute_path() {
-        let root = ProjectRoot::new("/home/someone/app").expect("absolute");
-        assert_eq!(root.as_path(), Path::new("/home/someone/app"));
+        let root = ProjectRoot::new(abs("/home/someone/app")).expect("absolute");
+        assert_eq!(root.as_path(), &abs_path("/home/someone/app"));
     }
 
     #[test]
@@ -60,22 +57,14 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn its_folder_name_is_the_last_component() {
-        let root = ProjectRoot::new("/home/someone/my-app").expect("absolute");
+        let root = ProjectRoot::new(abs("/home/someone/my-app")).expect("absolute");
         assert_eq!(root.folder_name(), "my-app");
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn the_filesystem_root_is_named_after_its_path() {
-        let root = ProjectRoot::new("/").expect("absolute");
-        assert_eq!(root.folder_name(), "/");
+        let root = ProjectRoot::new(abs("/")).expect("absolute");
+        assert_eq!(root.folder_name(), abs("/"));
     }
 }

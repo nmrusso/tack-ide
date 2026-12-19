@@ -17,10 +17,6 @@ fn compare(left: &str, right: &str) -> Result<Value, ChangesError> {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn compares_committed_heads_and_uncommitted_files_on_disk() {
     let repo = Repo::with_initial_commit();
     let alpha = repo.add_worktree("alpha");
@@ -55,10 +51,6 @@ fn compares_committed_heads_and_uncommitted_files_on_disk() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_file_over_the_size_limit_is_listed_without_being_read() {
     let repo = Repo::with_initial_commit();
     let alpha = repo.add_worktree("alpha");

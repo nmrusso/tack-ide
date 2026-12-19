@@ -1,12 +1,22 @@
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use changes::wiring::{ChangesHandlers, ChangesPorts, FakeGit, FakeGitStateWatcher};
 use changes::{ChangeStatus, ChangesUpdated, FileChange, LineCounts, RepoPath};
 use shared::{BroadcastEventBus, EventBus, EventSubscription};
 
 pub const REPO: &str = FakeGit::REPO;
-pub const MAIN: &str = "/work/app";
-pub const FEATURE: &str = "/work/app-feature";
+static MAIN: LazyLock<String> = LazyLock::new(|| test_support::abs("/work/app"));
+static FEATURE: LazyLock<String> = LazyLock::new(|| test_support::abs("/work/app-feature"));
+
+/// The main worktree: `/work/app` (`C:\work\app` on Windows).
+pub fn main_root() -> &'static str {
+    &MAIN
+}
+
+/// A linked worktree: `/work/app-feature` (`C:\work\app-feature` on Windows).
+pub fn feature_root() -> &'static str {
+    &FEATURE
+}
 
 pub struct Fixture {
     pub git: Arc<FakeGit>,

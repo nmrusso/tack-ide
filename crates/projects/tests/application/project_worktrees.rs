@@ -2,6 +2,7 @@
 //! read (`KnownProjectWorktrees`).
 
 use std::path::PathBuf;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use projects::{
@@ -12,8 +13,14 @@ use projects::{
 use test_support::drain;
 
 use crate::fakes::fixture;
+use test_support::{abs, abs_path};
 
-const ROOT: &str = "/work/app";
+static ROOT: LazyLock<String> = LazyLock::new(|| abs("/work/app"));
+
+/// The project's folder: `/work/app` (`C:\\work\\app` on Windows).
+fn root() -> &'static str {
+    &ROOT
+}
 
 fn list(fixture: &crate::fakes::Fixture, id: &str) -> Vec<(String, Option<String>, bool)> {
     fixture
@@ -29,24 +36,20 @@ fn list(fixture: &crate::fakes::Fixture, id: &str) -> Vec<(String, Option<String
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn lists_the_main_worktree_first_with_the_others_and_their_branches() {
     let fixture = fixture();
-    fixture.git.repository(ROOT);
+    fixture.git.repository(root());
     fixture
         .git
-        .add_outside(ROOT, "/work/app/.claude/worktrees/alpha", "alpha");
-    let id = fixture.open_project(ROOT);
+        .add_outside(root(), &abs("/work/app/.claude/worktrees/alpha"), "alpha");
+    let id = fixture.open_project(root());
 
     assert_eq!(
         list(&fixture, &id),
         [
-            (ROOT.to_owned(), Some("main".to_owned()), true),
+            (root().to_owned(), Some("main".to_owned()), true),
             (
-                "/work/app/.claude/worktrees/alpha".to_owned(),
+                abs("/work/app/.claude/worktrees/alpha"),
                 Some("alpha".to_owned()),
                 false
             ),
@@ -55,30 +58,24 @@ fn lists_the_main_worktree_first_with_the_others_and_their_branches() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_folder_outside_git_has_no_worktrees() {
     let fixture = fixture();
-    let id = fixture.open_project("/work/notes");
+    let id = fixture.open_project(&abs("/work/notes"));
 
     assert!(list(&fixture, &id).is_empty());
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_changed_listing_is_published_once() {
     let mut fixture = fixture();
-    fixture.git.repository(ROOT);
-    let id = fixture.open_project(ROOT);
+    fixture.git.repository(root());
+    let id = fixture.open_project(root());
 
     list(&fixture, &id);
     list(&fixture, &id);
-    fixture.git.add_outside(ROOT, "/work/app-beta", "beta");
+    fixture
+        .git
+        .add_outside(root(), &abs("/work/app-beta"), "beta");
     list(&fixture, &id);
 
     let events = drain(&mut fixture.worktrees_changed);
@@ -110,15 +107,11 @@ fn unknown_or_malformed_projects_are_refused() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn syncing_watches_the_open_projects_in_git_and_lists_their_worktrees() {
     let mut fixture = fixture();
-    fixture.git.repository(ROOT);
-    let id = fixture.open_project(ROOT);
-    fixture.open_project("/work/notes");
+    fixture.git.repository(root());
+    let id = fixture.open_project(root());
+    fixture.open_project(&abs("/work/notes"));
 
     fixture
         .handlers
@@ -128,20 +121,16 @@ fn syncing_watches_the_open_projects_in_git_and_lists_their_worktrees() {
     let id = ProjectId::parse(&id).expect("id");
     assert_eq!(
         fixture.watcher.watching(),
-        [(id, PathBuf::from("/work/app/.git"))]
+        [(id, abs_path("/work/app/.git"))]
     );
     assert_eq!(drain(&mut fixture.worktrees_changed).len(), 1);
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_change_on_disk_lists_the_worktrees_again_and_publishes_them() {
     let mut fixture = fixture();
-    fixture.git.repository(ROOT);
-    let id = ProjectId::parse(&fixture.open_project(ROOT)).expect("id");
+    fixture.git.repository(root());
+    let id = ProjectId::parse(&fixture.open_project(root())).expect("id");
     fixture
         .handlers
         .sync_worktree_watches
@@ -150,14 +139,14 @@ fn a_change_on_disk_lists_the_worktrees_again_and_publishes_them() {
 
     fixture
         .git
-        .add_outside(ROOT, "/work/app/.claude/worktrees/x", "x");
+        .add_outside(root(), &abs("/work/app/.claude/worktrees/x"), "x");
     fixture.watcher.touch(id);
 
     let events = drain(&mut fixture.worktrees_changed);
     assert_eq!(events.len(), 1);
     assert_eq!(
         events[0].worktrees[1].path,
-        PathBuf::from("/work/app/.claude/worktrees/x")
+        abs_path("/work/app/.claude/worktrees/x")
     );
     let known = fixture
         .handlers
@@ -171,14 +160,10 @@ fn a_change_on_disk_lists_the_worktrees_again_and_publishes_them() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_closed_project_is_no_longer_watched() {
     let fixture = fixture();
-    fixture.git.repository(ROOT);
-    let id = fixture.open_project(ROOT);
+    fixture.git.repository(root());
+    let id = fixture.open_project(root());
     let sync = || {
         fixture
             .handlers
@@ -198,14 +183,10 @@ fn a_closed_project_is_no_longer_watched() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_project_closed_while_a_sync_watches_it_is_not_left_watched() {
     let fixture = fixture();
-    fixture.git.repository(ROOT);
-    let id = fixture.open_project(ROOT);
+    fixture.git.repository(root());
+    let id = fixture.open_project(root());
     fixture.watcher.hold_watches();
 
     std::thread::scope(|scope| {
@@ -238,16 +219,12 @@ fn a_project_closed_while_a_sync_watches_it_is_not_left_watched() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn unwatching_all_stops_watching_every_project() {
     let fixture = fixture();
-    fixture.git.repository(ROOT);
-    fixture.git.repository("/work/other");
-    fixture.open_project(ROOT);
-    fixture.open_project("/work/other");
+    fixture.git.repository(root());
+    fixture.git.repository(&abs("/work/other"));
+    fixture.open_project(root());
+    fixture.open_project(&abs("/work/other"));
     fixture
         .handlers
         .sync_worktree_watches
@@ -264,22 +241,18 @@ fn unwatching_all_stops_watching_every_project() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_sync_after_unwatching_all_watches_nothing() {
     let fixture = fixture();
-    fixture.git.repository(ROOT);
-    fixture.git.repository("/work/other");
-    fixture.open_project(ROOT);
+    fixture.git.repository(root());
+    fixture.git.repository(&abs("/work/other"));
+    fixture.open_project(root());
     fixture
         .handlers
         .unwatch_all_worktrees
         .handle(UnwatchAllWorktreesCommand {});
 
     // A `ProjectOpened` that arrives after the app stopped watching (it is exiting).
-    fixture.open_project("/work/other");
+    fixture.open_project(&abs("/work/other"));
     fixture
         .handlers
         .sync_worktree_watches
@@ -289,18 +262,16 @@ fn a_sync_after_unwatching_all_watches_nothing() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_worktree_containing_the_most_recent_path_in_one_is_found() {
     let fixture = fixture();
-    fixture.git.repository(ROOT);
+    fixture.git.repository(root());
     fixture
         .git
-        .add_outside(ROOT, "/work/app/.claude/worktrees/alpha", "alpha");
-    fixture.git.add_outside(ROOT, "/work/app-beta", "beta");
-    let id = ProjectId::parse(&fixture.open_project(ROOT)).expect("id");
+        .add_outside(root(), &abs("/work/app/.claude/worktrees/alpha"), "alpha");
+    fixture
+        .git
+        .add_outside(root(), &abs("/work/app-beta"), "beta");
+    let id = ProjectId::parse(&fixture.open_project(root())).expect("id");
     let find = |paths: &[&str]| {
         fixture
             .handlers
@@ -312,21 +283,25 @@ fn the_worktree_containing_the_most_recent_path_in_one_is_found() {
     };
 
     assert_eq!(
-        find(&["/work/app/.claude/worktrees/alpha/src/a.rs"]),
-        Some(PathBuf::from("/work/app/.claude/worktrees/alpha")),
+        find(&[&abs("/work/app/.claude/worktrees/alpha/src/a.rs")]),
+        Some(abs_path("/work/app/.claude/worktrees/alpha")),
         "the longest worktree prefix wins over the main one"
     );
     assert_eq!(
-        find(&["/work/app-beta/x", "/work/app/src", "/etc/hosts"]),
-        Some(PathBuf::from("/work/app")),
+        find(&[
+            &abs("/work/app-beta/x"),
+            &abs("/work/app/src"),
+            &abs("/etc/hosts")
+        ]),
+        Some(abs_path("/work/app")),
         "the last path in a worktree decides"
     );
     assert_eq!(
-        find(&["/work/app/../app-beta/x"]),
-        Some(PathBuf::from("/work/app-beta")),
+        find(&[&abs("/work/app/../app-beta/x")]),
+        Some(abs_path("/work/app-beta")),
         "`..` is resolved"
     );
-    assert_eq!(find(&["/etc/hosts", "relative/path"]), None);
+    assert_eq!(find(&[&abs("/etc/hosts"), "relative/path"]), None);
     assert_eq!(find(&[]), None);
 }
 
@@ -339,21 +314,17 @@ fn an_unknown_project_contains_no_path() {
         .find_containing_worktree
         .handle(FindContainingWorktreeQuery {
             project_id: ProjectId::new(),
-            paths: vec![PathBuf::from("/work/app/src")],
+            paths: vec![abs_path("/work/app/src")],
         });
 
     assert_eq!(found, None);
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn known_worktrees_are_listed_once_then_read_from_the_last_listing() {
     let fixture = fixture();
-    fixture.git.repository(ROOT);
-    let id = ProjectId::parse(&fixture.open_project(ROOT)).expect("id");
+    fixture.git.repository(root());
+    let id = ProjectId::parse(&fixture.open_project(root())).expect("id");
     let known = || {
         fixture
             .handlers
@@ -363,7 +334,9 @@ fn known_worktrees_are_listed_once_then_read_from_the_last_listing() {
     };
 
     assert_eq!(known(), 1, "listed on first use");
-    fixture.git.add_outside(ROOT, "/work/app-beta", "beta");
+    fixture
+        .git
+        .add_outside(root(), &abs("/work/app-beta"), "beta");
     assert_eq!(known(), 1, "not listed again until something changes");
     assert!(
         fixture
@@ -377,14 +350,10 @@ fn known_worktrees_are_listed_once_then_read_from_the_last_listing() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_failed_listing_is_not_retried_for_a_few_seconds() {
     let fixture = fixture();
-    fixture.git.repository(ROOT);
-    let id = ProjectId::parse(&fixture.open_project(ROOT)).expect("id");
+    fixture.git.repository(root());
+    let id = ProjectId::parse(&fixture.open_project(root())).expect("id");
     let known = || {
         fixture
             .handlers
@@ -421,14 +390,10 @@ fn a_failed_listing_is_not_retried_for_a_few_seconds() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn creating_a_worktree_lists_again_even_right_after_a_failure() {
     let fixture = fixture();
-    fixture.git.repository(ROOT);
-    let id = fixture.open_project(ROOT);
+    fixture.git.repository(root());
+    let id = fixture.open_project(root());
     fixture
         .git
         .fail_with(Some(ProjectError::Git("broken".to_owned())));
@@ -445,7 +410,7 @@ fn creating_a_worktree_lists_again_even_right_after_a_failure() {
 
     let created = create(&fixture, &id, "feature-y").expect("created");
 
-    assert_eq!(created.path, "/work/app/.claude/worktrees/feature-y");
+    assert_eq!(created.path, abs("/work/app/.claude/worktrees/feature-y"));
 }
 
 fn create(
@@ -463,25 +428,21 @@ fn create(
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn creates_a_worktree_under_claude_worktrees_on_a_new_branch() {
     let mut fixture = fixture();
-    fixture.git.repository(ROOT);
-    let id = fixture.open_project(ROOT);
+    fixture.git.repository(root());
+    let id = fixture.open_project(root());
 
     let created = create(&fixture, &id, "feature-x").expect("created");
 
-    assert_eq!(created.path, "/work/app/.claude/worktrees/feature-x");
+    assert_eq!(created.path, abs("/work/app/.claude/worktrees/feature-x"));
     assert_eq!(created.branch.as_deref(), Some("feature-x"));
     assert!(!created.is_main);
     assert_eq!(
         fixture.git.added(),
         [(
-            PathBuf::from(ROOT),
-            PathBuf::from("/work/app/.claude/worktrees/feature-x"),
+            PathBuf::from(root()),
+            abs_path("/work/app/.claude/worktrees/feature-x"),
             "feature-x".to_owned()
         )]
     );
@@ -490,14 +451,10 @@ fn creates_a_worktree_under_claude_worktrees_on_a_new_branch() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn an_invalid_name_creates_nothing() {
     let fixture = fixture();
-    fixture.git.repository(ROOT);
-    let id = fixture.open_project(ROOT);
+    fixture.git.repository(root());
+    let id = fixture.open_project(root());
 
     let result = create(&fixture, &id, "../escape");
 
@@ -509,19 +466,15 @@ fn an_invalid_name_creates_nothing() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_name_taken_by_a_branch_or_a_folder_creates_nothing() {
     let fixture = fixture();
-    fixture.git.repository(ROOT);
+    fixture.git.repository(root());
     fixture.git.branch("taken");
     fixture.inspector.directory(
-        "/work/app/.claude/worktrees/there",
-        "/work/app/.claude/worktrees/there",
+        &abs("/work/app/.claude/worktrees/there"),
+        &abs("/work/app/.claude/worktrees/there"),
     );
-    let id = fixture.open_project(ROOT);
+    let id = fixture.open_project(root());
 
     assert_eq!(
         create(&fixture, &id, "taken"),
@@ -535,20 +488,20 @@ fn a_name_taken_by_a_branch_or_a_folder_creates_nothing() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_linked_worktrees_folder_is_refused_before_git_runs() {
-    for link in ["/work/app/.claude", "/work/app/.claude/worktrees"] {
+    for link in [
+        &abs("/work/app/.claude"),
+        &abs("/work/app/.claude/worktrees"),
+    ] {
         let fixture = fixture();
-        fixture.git.repository(ROOT);
+        fixture.git.repository(root());
         fixture.inspector.link(link);
         // Also when the name is taken behind the link: the link is the reason.
-        fixture
-            .inspector
-            .directory("/work/app/.claude/worktrees/x", "/home/me/skills/x");
-        let id = fixture.open_project(ROOT);
+        fixture.inspector.directory(
+            &abs("/work/app/.claude/worktrees/x"),
+            &abs("/home/me/skills/x"),
+        );
+        let id = fixture.open_project(root());
 
         assert_eq!(
             create(&fixture, &id, "x"),
@@ -559,15 +512,13 @@ fn a_linked_worktrees_folder_is_refused_before_git_runs() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_link_to_nothing_takes_its_name() {
     let fixture = fixture();
-    fixture.git.repository(ROOT);
-    fixture.inspector.link("/work/app/.claude/worktrees/x");
-    let id = fixture.open_project(ROOT);
+    fixture.git.repository(root());
+    fixture
+        .inspector
+        .link(&abs("/work/app/.claude/worktrees/x"));
+    let id = fixture.open_project(root());
 
     assert_eq!(
         create(&fixture, &id, "x"),
@@ -577,17 +528,13 @@ fn a_link_to_nothing_takes_its_name() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_worktree_git_reports_outside_the_project_is_an_error_that_says_where() {
     // Beside the project, with its name as a prefix: not inside.
-    for outside in ["/home/me/skills/x", "/work/app-other/x"] {
+    for outside in [&abs("/home/me/skills/x"), &abs("/work/app-other/x")] {
         let fixture = fixture();
-        fixture.git.repository(ROOT);
+        fixture.git.repository(root());
         *fixture.git.land_next_add_in.lock().expect("lock") = Some(outside.to_owned());
-        let id = fixture.open_project(ROOT);
+        let id = fixture.open_project(root());
 
         assert_eq!(
             create(&fixture, &id, "x"),
@@ -597,17 +544,13 @@ fn a_worktree_git_reports_outside_the_project_is_an_error_that_says_where() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_folder_outside_git_cannot_get_a_worktree() {
     let fixture = fixture();
-    let id = fixture.open_project("/work/notes");
+    let id = fixture.open_project(&abs("/work/notes"));
 
     assert_eq!(
         create(&fixture, &id, "x"),
-        Err(ProjectError::NotAGitRepository("/work/notes".to_owned()))
+        Err(ProjectError::NotAGitRepository(abs("/work/notes")))
     );
 }
 
@@ -622,69 +565,65 @@ fn find_in(fixture: &crate::fakes::Fixture, id: ProjectId, paths: &[&str]) -> Op
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_worktree_an_agent_created_under_claude_worktrees_is_found_before_any_watcher_reports_it() {
     let mut fixture = fixture();
-    fixture.git.repository(ROOT);
-    let id = ProjectId::parse(&fixture.open_project(ROOT)).expect("id");
+    fixture.git.repository(root());
+    let id = ProjectId::parse(&fixture.open_project(root())).expect("id");
     assert_eq!(
-        find_in(&fixture, id, &["/work/app/src"]),
-        Some(PathBuf::from(ROOT))
+        find_in(&fixture, id, &[&abs("/work/app/src")]),
+        Some(PathBuf::from(root()))
     );
     drain(&mut fixture.worktrees_changed);
 
     // `git worktree add` from the agent's shell: the listing does not have it yet.
-    fixture
-        .git
-        .add_outside(ROOT, "/work/app/.claude/worktrees/ABC-123-2", "ABC-123-2");
+    fixture.git.add_outside(
+        root(),
+        &abs("/work/app/.claude/worktrees/ABC-123-2"),
+        "ABC-123-2",
+    );
 
     assert_eq!(
         find_in(
             &fixture,
             id,
-            &["/work/app/.claude/worktrees/ABC-123-2/src/a.rs"]
+            &[&abs("/work/app/.claude/worktrees/ABC-123-2/src/a.rs")]
         ),
-        Some(PathBuf::from("/work/app/.claude/worktrees/ABC-123-2"))
+        Some(abs_path("/work/app/.claude/worktrees/ABC-123-2"))
     );
     let events = drain(&mut fixture.worktrees_changed);
     assert_eq!(events.len(), 1, "the new listing is published");
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_worktree_git_reports_outside_the_project_is_found_once_listed_again() {
     let fixture = fixture();
-    fixture.git.repository(ROOT);
-    let id = ProjectId::parse(&fixture.open_project(ROOT)).expect("id");
-    assert_eq!(find_in(&fixture, id, &["/work/app-gamma/x"]), None);
+    fixture.git.repository(root());
+    let id = ProjectId::parse(&fixture.open_project(root())).expect("id");
+    assert_eq!(find_in(&fixture, id, &[&abs("/work/app-gamma/x")]), None);
 
     fixture.clock.advance(Duration::from_secs(1));
-    fixture.git.add_outside(ROOT, "/work/app-gamma", "gamma");
+    fixture
+        .git
+        .add_outside(root(), &abs("/work/app-gamma"), "gamma");
 
     assert_eq!(
-        find_in(&fixture, id, &["/work/app-gamma/x"]),
-        Some(PathBuf::from("/work/app-gamma"))
+        find_in(&fixture, id, &[&abs("/work/app-gamma/x")]),
+        Some(abs_path("/work/app-gamma"))
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_folder_under_claude_worktrees_that_git_does_not_list_counts_for_nothing() {
     let fixture = fixture();
-    fixture.git.repository(ROOT);
-    let id = ProjectId::parse(&fixture.open_project(ROOT)).expect("id");
+    fixture.git.repository(root());
+    let id = ProjectId::parse(&fixture.open_project(root())).expect("id");
 
     assert_eq!(
-        find_in(&fixture, id, &["/work/app/.claude/worktrees/not-yet/a.rs"]),
+        find_in(
+            &fixture,
+            id,
+            &[&abs("/work/app/.claude/worktrees/not-yet/a.rs")]
+        ),
         None,
         "not the main worktree: the agent is about to work there"
     );
@@ -692,49 +631,48 @@ fn a_folder_under_claude_worktrees_that_git_does_not_list_counts_for_nothing() {
         find_in(
             &fixture,
             id,
-            &["/work/app/src", "/work/app/.claude/worktrees/not-yet/a.rs"]
+            &[
+                &abs("/work/app/src"),
+                &abs("/work/app/.claude/worktrees/not-yet/a.rs")
+            ]
         ),
-        Some(PathBuf::from(ROOT)),
+        Some(PathBuf::from(root())),
         "an earlier path decides"
     );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn unlisted_paths_list_again_at_most_once_a_second() {
     let fixture = fixture();
-    fixture.git.repository(ROOT);
-    let id = ProjectId::parse(&fixture.open_project(ROOT)).expect("id");
-    find_in(&fixture, id, &["/work/app/src"]);
+    fixture.git.repository(root());
+    let id = ProjectId::parse(&fixture.open_project(root())).expect("id");
+    find_in(&fixture, id, &[&abs("/work/app/src")]);
     let asked = fixture.git.asked();
 
-    find_in(&fixture, id, &["/tmp/out"]);
+    find_in(&fixture, id, &[&abs("/tmp/out")]);
     let once = fixture.git.asked();
     assert!(
         once > asked,
         "listed again for a path outside every worktree"
     );
-    find_in(&fixture, id, &["/tmp/out"]);
-    find_in(&fixture, id, &["/dev/null"]);
+    find_in(&fixture, id, &[&abs("/tmp/out")]);
+    find_in(&fixture, id, &[&abs("/dev/null")]);
     assert_eq!(fixture.git.asked(), once, "not again within a second");
 
-    find_in(&fixture, id, &["/work/app/.claude/worktrees/x/a"]);
+    find_in(&fixture, id, &[&abs("/work/app/.claude/worktrees/x/a")]);
     let for_the_candidate = fixture.git.asked();
     assert!(
         for_the_candidate > once,
         "a new folder under .claude/worktrees has its own turn"
     );
-    find_in(&fixture, id, &["/work/app/.claude/worktrees/x/b"]);
+    find_in(&fixture, id, &[&abs("/work/app/.claude/worktrees/x/b")]);
     assert_eq!(fixture.git.asked(), for_the_candidate);
 
     fixture.clock.advance(Duration::from_secs(1));
-    find_in(&fixture, id, &["/tmp/out"]);
+    find_in(&fixture, id, &[&abs("/tmp/out")]);
     assert!(
         fixture.git.asked() > for_the_candidate,
         "asked again after a second"
     );
-    find_in(&fixture, id, &["/work/app/src/a.rs"]);
+    find_in(&fixture, id, &[&abs("/work/app/src/a.rs")]);
 }

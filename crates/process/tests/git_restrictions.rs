@@ -139,10 +139,6 @@ fn undone_in(directory: &Path) -> Result<Vec<(OsString, OsString)>, GitConfigLis
 
 /// On disk, else in the index, else in the last commit: where git looks. From any folder.
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_submodule_gitmodules_never_ignores_is_ignored_wherever_git_reads_it() {
     let repo = repository();
     let root = repo.path();
@@ -165,10 +161,6 @@ fn a_submodule_gitmodules_never_ignores_is_ignored_wherever_git_reads_it() {
 
 /// Git does not look further than the file on disk, whatever the index holds.
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_gitmodules_on_disk_wins() {
     let repo = repository();
     repo.write(".gitmodules", NEVER_IGNORED);
@@ -196,10 +188,6 @@ fn without_gitmodules_there_is_nothing_to_undo() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_gitmodules_that_cannot_be_read_within_bounds_is_an_error() {
     let outside = scratch_dir();
     let linked = outside.write("modules", NEVER_IGNORED);

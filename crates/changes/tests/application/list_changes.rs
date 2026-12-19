@@ -1,6 +1,7 @@
 use changes::{ChangeStatus, ChangesError, FileChange, LineCounts, ListChangesQuery};
 
-use crate::fakes::{FEATURE, MAIN, change, fixture, path};
+use crate::fakes::{change, feature_root, fixture, main_root, path};
+use test_support::abs;
 
 fn query(directory: &str) -> ListChangesQuery {
     ListChangesQuery {
@@ -8,28 +9,28 @@ fn query(directory: &str) -> ListChangesQuery {
     }
 }
 
-/// `FEATURE` on branch `feature` at `h1`, forked from `main` (`m1`) at `mb`.
+/// `feature_root()` on branch `feature` at `h1`, forked from `main` (`m1`) at `mb`.
 fn feature_fixture() -> crate::fakes::Fixture {
     let fixture = fixture();
-    fixture.git.worktree(MAIN, Some("main"), Some("m1"));
-    fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
-    fixture.git.commit(FEATURE, "main", "m1");
+    fixture.git.worktree(main_root(), Some("main"), Some("m1"));
+    fixture
+        .git
+        .worktree(feature_root(), Some("feature"), Some("h1"));
+    fixture.git.commit(feature_root(), "main", "m1");
     fixture.git.merge_base("h1", "m1", "mb");
     fixture
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn lists_uncommitted_and_on_branch_changes_with_status_and_counts() {
     let fixture = feature_fixture();
-    fixture
-        .git
-        .locate_at("/work/app-feature/src", FEATURE, crate::fakes::REPO);
+    fixture.git.locate_at(
+        &abs("/work/app-feature/src"),
+        feature_root(),
+        crate::fakes::REPO,
+    );
     fixture.git.uncommitted(
-        FEATURE,
+        feature_root(),
         vec![
             change(ChangeStatus::Modified, "src/lib.rs", 3, 1),
             change(ChangeStatus::Added, "notes.txt", 2, 0),
@@ -53,10 +54,10 @@ fn lists_uncommitted_and_on_branch_changes_with_status_and_counts() {
     let view = fixture
         .handlers
         .list_changes
-        .handle(query("/work/app-feature/src"))
+        .handle(query(&abs("/work/app-feature/src")))
         .expect("listed");
 
-    assert_eq!(view.root, FEATURE);
+    assert_eq!(view.root, feature_root());
     assert_eq!(view.branch.as_deref(), Some("feature"));
     assert_eq!(view.head.as_deref(), Some("h1"));
     assert_eq!(view.base, "main");
@@ -76,21 +77,20 @@ fn lists_uncommitted_and_on_branch_changes_with_status_and_counts() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn without_the_base_branch_the_branch_group_is_empty() {
     let fixture = fixture();
-    fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
     fixture
         .git
-        .uncommitted(FEATURE, vec![change(ChangeStatus::Modified, "a.rs", 1, 1)]);
+        .worktree(feature_root(), Some("feature"), Some("h1"));
+    fixture.git.uncommitted(
+        feature_root(),
+        vec![change(ChangeStatus::Modified, "a.rs", 1, 1)],
+    );
 
     let view = fixture
         .handlers
         .list_changes
-        .handle(query(FEATURE))
+        .handle(query(feature_root()))
         .expect("listed");
 
     assert_eq!(view.base, "main");
@@ -100,14 +100,12 @@ fn without_the_base_branch_the_branch_group_is_empty() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_base_is_found_on_origin_when_there_is_no_local_branch() {
     let fixture = fixture();
-    fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
-    fixture.git.commit(FEATURE, "origin/main", "o1");
+    fixture
+        .git
+        .worktree(feature_root(), Some("feature"), Some("h1"));
+    fixture.git.commit(feature_root(), "origin/main", "o1");
     fixture.git.merge_base("h1", "o1", "mb");
     fixture
         .git
@@ -116,7 +114,7 @@ fn the_base_is_found_on_origin_when_there_is_no_local_branch() {
     let view = fixture
         .handlers
         .list_changes
-        .handle(query(FEATURE))
+        .handle(query(feature_root()))
         .expect("listed");
 
     assert_eq!(view.merge_base.as_deref(), Some("mb"));
@@ -124,21 +122,18 @@ fn the_base_is_found_on_origin_when_there_is_no_local_branch() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn before_the_first_commit_only_uncommitted_changes_are_listed() {
     let fixture = fixture();
-    fixture.git.worktree(MAIN, Some("main"), None);
-    fixture
-        .git
-        .uncommitted(MAIN, vec![change(ChangeStatus::Added, "README.md", 1, 0)]);
+    fixture.git.worktree(main_root(), Some("main"), None);
+    fixture.git.uncommitted(
+        main_root(),
+        vec![change(ChangeStatus::Added, "README.md", 1, 0)],
+    );
 
     let view = fixture
         .handlers
         .list_changes
-        .handle(query(MAIN))
+        .handle(query(main_root()))
         .expect("listed");
 
     assert_eq!(view.head, None);
@@ -148,40 +143,32 @@ fn before_the_first_commit_only_uncommitted_changes_are_listed() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_detached_head_has_no_branch() {
     let fixture = fixture();
-    fixture.git.worktree(FEATURE, None, Some("h1"));
+    fixture.git.worktree(feature_root(), None, Some("h1"));
 
     let view = fixture
         .handlers
         .list_changes
-        .handle(query(FEATURE))
+        .handle(query(feature_root()))
         .expect("listed");
 
     assert_eq!(view.branch, None);
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_folder_outside_git_has_nothing_to_compare() {
     let fixture = fixture();
 
     let error = fixture
         .handlers
         .list_changes
-        .handle(query("/tmp/not-a-repo"))
+        .handle(query(&abs("/tmp/not-a-repo")))
         .expect_err("not a repo");
 
     assert_eq!(
         error,
-        ChangesError::NotAGitRepository("/tmp/not-a-repo".to_owned())
+        ChangesError::NotAGitRepository(abs("/tmp/not-a-repo"))
     );
 }
 

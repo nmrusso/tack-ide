@@ -14,8 +14,9 @@ use changes::{
     GitStateWatcher, NoteWorkingTreeChangeCommand, UnfollowAllChangesCommand,
 };
 use shared::BroadcastEventBus;
+use test_support::abs_path;
 
-use crate::fakes::{FEATURE, MAIN};
+use crate::fakes::{feature_root, main_root};
 
 /// The watcher's side of a held `watch`: the root, then it signals `entered` and waits on
 /// `release`.
@@ -104,8 +105,8 @@ struct Fixture {
 
 fn fixture() -> Fixture {
     let git = Arc::new(FakeGit::default());
-    git.worktree(MAIN, Some("main"), Some("h1"));
-    git.worktree(FEATURE, Some("feature"), Some("h1"));
+    git.worktree(main_root(), Some("main"), Some("h1"));
+    git.worktree(feature_root(), Some("feature"), Some("h1"));
     let watcher = Arc::new(SlowWatcher::default());
     let handlers = ChangesHandlers::build(ChangesPorts {
         git,
@@ -131,11 +132,11 @@ fn a_watch_slow_to_start_does_not_hold_up_the_changes_of_another_worktree() {
         .handlers
         .follow_changes
         .handle(FollowChangesCommand {
-            root: PathBuf::from(FEATURE),
+            root: PathBuf::from(feature_root()),
         })
         .expect("followed");
-    let hold = fixture.watcher.hold_watch(MAIN);
-    let following = follow_in_background(&fixture, MAIN);
+    let hold = fixture.watcher.hold_watch(main_root());
+    let following = follow_in_background(&fixture, main_root());
     hold.entered
         .recv_timeout(Duration::from_secs(5))
         .expect("the watch started");
@@ -145,8 +146,8 @@ fn a_watch_slow_to_start_does_not_hold_up_the_changes_of_another_worktree() {
         let note_working_tree_change = fixture.handlers.note_working_tree_change.clone();
         thread::spawn(move || {
             note_working_tree_change.handle(NoteWorkingTreeChangeCommand {
-                root: PathBuf::from(FEATURE),
-                paths: vec![PathBuf::from("/work/app-feature/a.rs")],
+                root: PathBuf::from(feature_root()),
+                paths: vec![abs_path("/work/app-feature/a.rs")],
             });
             noted_tx.send(()).ok();
         });
@@ -161,19 +162,19 @@ fn a_watch_slow_to_start_does_not_hold_up_the_changes_of_another_worktree() {
     following.join().expect("follow thread").expect("followed");
     assert_eq!(
         *fixture.watcher.noted.lock().expect("lock"),
-        [PathBuf::from(FEATURE)]
+        [PathBuf::from(feature_root())]
     );
     assert_eq!(
         fixture.watcher.watching(),
-        [PathBuf::from(FEATURE), PathBuf::from(MAIN)]
+        [PathBuf::from(feature_root()), PathBuf::from(main_root())]
     );
 }
 
 #[test]
 fn a_worktree_unfollowed_while_its_watch_starts_is_not_left_watched() {
     let fixture = fixture();
-    let hold = fixture.watcher.hold_watch(MAIN);
-    let following = follow_in_background(&fixture, MAIN);
+    let hold = fixture.watcher.hold_watch(main_root());
+    let following = follow_in_background(&fixture, main_root());
     hold.entered
         .recv_timeout(Duration::from_secs(5))
         .expect("the watch started");

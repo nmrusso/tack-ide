@@ -1,6 +1,7 @@
 use changes::{ChangeStatus, ChangesError, CompareWorktreesQuery};
+use test_support::abs;
 
-use crate::fakes::{FEATURE, MAIN, change, fixture};
+use crate::fakes::{change, feature_root, fixture, main_root};
 
 fn compare(left: &str, right: &str) -> CompareWorktreesQuery {
     CompareWorktreesQuery {
@@ -10,39 +11,39 @@ fn compare(left: &str, right: &str) -> CompareWorktreesQuery {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn compares_committed_heads_and_uncommitted_files_on_disk() {
     let fixture = fixture();
-    fixture.git.worktree(MAIN, Some("main"), Some("m1"));
-    fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
+    fixture.git.worktree(main_root(), Some("main"), Some("m1"));
+    fixture
+        .git
+        .worktree(feature_root(), Some("feature"), Some("h1"));
     fixture.git.committed(
         "m1",
         "h1",
         vec![change(ChangeStatus::Added, "src/feature.rs", 10, 0)],
     );
     // Dirty on the right only: differs on disk.
-    fixture
-        .git
-        .uncommitted(FEATURE, vec![change(ChangeStatus::Modified, "a.rs", 1, 1)]);
-    fixture.git.on_disk(MAIN, "a.rs", "one\n");
-    fixture.git.on_disk(FEATURE, "a.rs", "two\n");
+    fixture.git.uncommitted(
+        feature_root(),
+        vec![change(ChangeStatus::Modified, "a.rs", 1, 1)],
+    );
+    fixture.git.on_disk(main_root(), "a.rs", "one\n");
+    fixture.git.on_disk(feature_root(), "a.rs", "two\n");
     // Dirty on the left, same content on both sides: left out.
-    fixture
-        .git
-        .uncommitted(MAIN, vec![change(ChangeStatus::Modified, "same.rs", 1, 1)]);
-    fixture.git.on_disk(MAIN, "same.rs", "x\n");
-    fixture.git.on_disk(FEATURE, "same.rs", "x\n");
+    fixture.git.uncommitted(
+        main_root(),
+        vec![change(ChangeStatus::Modified, "same.rs", 1, 1)],
+    );
+    fixture.git.on_disk(main_root(), "same.rs", "x\n");
+    fixture.git.on_disk(feature_root(), "same.rs", "x\n");
 
     let view = fixture
         .handlers
         .compare_worktrees
-        .handle(compare(MAIN, FEATURE))
+        .handle(compare(main_root(), feature_root()))
         .expect("compared");
 
-    assert_eq!(view.left.root, MAIN);
+    assert_eq!(view.left.root, main_root());
     assert_eq!(view.right.branch.as_deref(), Some("feature"));
     assert_eq!(view.committed.len(), 1);
     assert_eq!(view.committed[0].path, "src/feature.rs");
@@ -53,27 +54,27 @@ fn compares_committed_heads_and_uncommitted_files_on_disk() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_file_only_on_one_side_is_added_or_deleted() {
     let fixture = fixture();
-    fixture.git.worktree(MAIN, Some("main"), Some("m1"));
-    fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
+    fixture.git.worktree(main_root(), Some("main"), Some("m1"));
     fixture
         .git
-        .uncommitted(FEATURE, vec![change(ChangeStatus::Added, "new.rs", 2, 0)]);
-    fixture.git.on_disk(FEATURE, "new.rs", "a\nb\n");
-    fixture
-        .git
-        .uncommitted(MAIN, vec![change(ChangeStatus::Added, "draft.md", 1, 0)]);
-    fixture.git.on_disk(MAIN, "draft.md", "x\n");
+        .worktree(feature_root(), Some("feature"), Some("h1"));
+    fixture.git.uncommitted(
+        feature_root(),
+        vec![change(ChangeStatus::Added, "new.rs", 2, 0)],
+    );
+    fixture.git.on_disk(feature_root(), "new.rs", "a\nb\n");
+    fixture.git.uncommitted(
+        main_root(),
+        vec![change(ChangeStatus::Added, "draft.md", 1, 0)],
+    );
+    fixture.git.on_disk(main_root(), "draft.md", "x\n");
 
     let view = fixture
         .handlers
         .compare_worktrees
-        .handle(compare(MAIN, FEATURE))
+        .handle(compare(main_root(), feature_root()))
         .expect("compared");
 
     let json = serde_json::to_value(&view.uncommitted).expect("serializable");
@@ -86,25 +87,19 @@ fn a_file_only_on_one_side_is_added_or_deleted() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn worktrees_of_different_repositories_cannot_be_compared() {
     let fixture = fixture();
-    fixture.git.worktree(MAIN, Some("main"), Some("m1"));
+    fixture.git.worktree(main_root(), Some("main"), Some("m1"));
+    let elsewhere = abs("/elsewhere/repo");
     fixture
         .git
-        .locate_at("/elsewhere/repo", "/elsewhere/repo", "/elsewhere/repo/.git");
+        .locate_at(&elsewhere, &elsewhere, &abs("/elsewhere/repo/.git"));
 
     let error = fixture
         .handlers
         .compare_worktrees
-        .handle(compare(MAIN, "/elsewhere/repo"))
+        .handle(compare(main_root(), &elsewhere))
         .expect_err("other repo");
 
-    assert_eq!(
-        error,
-        ChangesError::WorktreeNotFound("/elsewhere/repo".to_owned())
-    );
+    assert_eq!(error, ChangesError::WorktreeNotFound(elsewhere));
 }

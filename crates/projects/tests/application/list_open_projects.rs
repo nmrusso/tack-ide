@@ -18,10 +18,6 @@ fn nothing_is_open_at_start() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn lists_the_open_projects_in_the_order_they_were_opened() {
     let fixture = fixture();
     for name in ["zeta", "alpha", "mid"] {

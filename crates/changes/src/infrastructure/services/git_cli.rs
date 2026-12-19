@@ -7,7 +7,7 @@ use process::{
     BoundedCommand, BoundedCommandError, BoundedOutput, GIT_CONFIG_LISTING, GIT_CONFIG_PINS,
     undoing_repository_commands,
 };
-use shared::TrustedRoots;
+use shared::{AbsolutePath, TrustedRoots};
 
 use crate::domain::model::opened_worktree::OpenedWorktree;
 use crate::domain::types::changes_error::ChangesError;
@@ -170,9 +170,14 @@ impl GitCli {
     }
 }
 
-/// `path` with symlinks resolved, or as is when it cannot be (a deleted worktree).
+/// `path` with symlinks resolved, or only normalized when it cannot be (a deleted worktree): git
+/// on Windows prints `C:/a/b`, the key of that folder is `C:\\a\\b` (`AbsolutePath`).
 pub(crate) fn canonical(path: &Path) -> PathBuf {
-    dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    dunce::canonicalize(path).unwrap_or_else(|_| {
+        path.to_str()
+            .and_then(|text| AbsolutePath::parse(text).ok())
+            .map_or_else(|| path.to_path_buf(), AbsolutePath::into_path_buf)
+    })
 }
 
 pub(crate) fn failed(command: &str, message: &str) -> ChangesError {

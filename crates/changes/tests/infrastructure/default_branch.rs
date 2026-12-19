@@ -11,10 +11,6 @@ use crate::support::Repo;
 const TIMEOUT: Duration = Duration::from_secs(15);
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn it_is_where_origin_head_points() {
     let origin = Repo::with_initial_commit();
     origin.git(&["branch", "-m", "main", "trunk"]);
@@ -62,10 +58,6 @@ fn none_when_nothing_names_it() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_linked_worktree_has_its_repository_s_default_branch() {
     let repo = Repo::with_initial_commit();
     let feature = repo.add_worktree("feature");

@@ -5,7 +5,7 @@ use changes::{
 };
 use test_support::drain;
 
-use crate::fakes::{FEATURE, MAIN, REPO, fixture};
+use crate::fakes::{REPO, feature_root, fixture, main_root};
 
 fn set(directory: &str, branch: &str) -> SetBaseBranchCommand {
     SetBaseBranchCommand {
@@ -15,29 +15,27 @@ fn set(directory: &str, branch: &str) -> SetBaseBranchCommand {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn the_chosen_base_applies_to_every_worktree_of_the_repository() {
     let mut fixture = fixture();
-    fixture.git.worktree(MAIN, Some("main"), Some("m1"));
-    fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
-    fixture.git.commit(MAIN, "develop", "d1");
-    fixture.git.commit(FEATURE, "develop", "d1");
+    fixture.git.worktree(main_root(), Some("main"), Some("m1"));
+    fixture
+        .git
+        .worktree(feature_root(), Some("feature"), Some("h1"));
+    fixture.git.commit(main_root(), "develop", "d1");
+    fixture.git.commit(feature_root(), "develop", "d1");
     fixture.git.merge_base("h1", "d1", "mb-dev");
 
     fixture
         .handlers
         .set_base_branch
-        .handle(set(MAIN, "develop"))
+        .handle(set(main_root(), "develop"))
         .expect("set");
 
     let view = fixture
         .handlers
         .list_changes
         .handle(ListChangesQuery {
-            directory: FEATURE.to_owned(),
+            directory: feature_root().to_owned(),
         })
         .expect("listed");
     assert_eq!(view.base, "develop");
@@ -45,7 +43,7 @@ fn the_chosen_base_applies_to_every_worktree_of_the_repository() {
     assert_eq!(
         drain(&mut fixture.updated),
         vec![ChangesUpdated {
-            root: PathBuf::from(MAIN),
+            root: PathBuf::from(main_root()),
             repository: PathBuf::from(REPO),
             reasons: vec![RefreshReason::OnDemand],
         }]
@@ -53,18 +51,14 @@ fn the_chosen_base_applies_to_every_worktree_of_the_repository() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_branch_that_does_not_exist_is_refused() {
     let mut fixture = fixture();
-    fixture.git.worktree(MAIN, Some("main"), Some("m1"));
+    fixture.git.worktree(main_root(), Some("main"), Some("m1"));
 
     let error = fixture
         .handlers
         .set_base_branch
-        .handle(set(MAIN, "nope"))
+        .handle(set(main_root(), "nope"))
         .expect_err("unknown branch");
 
     assert_eq!(error, ChangesError::BaseBranchNotFound("nope".to_owned()));
@@ -72,18 +66,14 @@ fn a_branch_that_does_not_exist_is_refused() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_name_git_would_read_as_an_option_is_refused() {
     let fixture = fixture();
-    fixture.git.worktree(MAIN, Some("main"), Some("m1"));
+    fixture.git.worktree(main_root(), Some("main"), Some("m1"));
 
     let error = fixture
         .handlers
         .set_base_branch
-        .handle(set(MAIN, "--output=/tmp/x"))
+        .handle(set(main_root(), "--output=/tmp/x"))
         .expect_err("invalid");
 
     assert_eq!(

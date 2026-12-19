@@ -137,7 +137,7 @@ fn fixture() -> Fixture {
 fn opened_event() -> ProjectOpened {
     ProjectOpened {
         project_id: ProjectId::new(),
-        root: ProjectRoot::new("/work/app").expect("absolute"),
+        root: ProjectRoot::new(test_support::abs("/work/app")).expect("absolute"),
         name: "app".to_owned(),
     }
 }
@@ -151,10 +151,6 @@ async fn next_sync(asked: &mut mpsc::UnboundedReceiver<Asked>) -> Asked {
 }
 
 #[tokio::test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 async fn the_startup_sync_and_each_opened_project_sync_off_the_async_worker() {
     let mut fixture = fixture();
     let worker = thread::current().id();

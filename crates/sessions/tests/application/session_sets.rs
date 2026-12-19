@@ -1,6 +1,8 @@
 //! Session sets (TECHNICAL.md §3.5 Session sets): park a project's sessions under a name and
 //! bring them back later, each resuming its conversation where it ran.
 
+use std::path::Path;
+
 use projects::WorktreeMode;
 use providers::{LaunchMode, ProviderKindView};
 use serde_json::json;
@@ -461,10 +463,6 @@ fn a_conversation_that_cannot_be_resumed_starts_fresh_and_the_rest_restore_norma
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_session_whose_folder_is_gone_comes_back_at_the_project_root_and_says_so() {
     let fixture = fixture();
     fixture
@@ -472,9 +470,10 @@ fn a_session_whose_folder_is_gone_comes_back_at_the_project_root_and_says_so() {
         .set_mode(fixture.project, WorktreeMode::Create, "wt-{session}");
     let session = fixture.create(Some("In a worktree"));
     let worktree = "/work/app/.claude/worktrees/wt-in-a-worktree";
-    assert_eq!(session.cwd, worktree);
+    // Compared as paths: the folder has the system's separators (`\\` on Windows).
+    assert_eq!(Path::new(&session.cwd), Path::new(worktree));
     let set = fixture.save_set("Billing", true).expect("parked");
-    assert_eq!(set.entries[0].cwd, worktree);
+    assert_eq!(Path::new(&set.entries[0].cwd), Path::new(worktree));
     fixture.projects.remove_folder(worktree);
 
     let restored = fixture.restore_set(&set.id, false).expect("restored");

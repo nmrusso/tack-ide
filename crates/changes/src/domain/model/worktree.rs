@@ -24,7 +24,7 @@ impl Worktree {
     }
 
     pub fn is_rooted_at(&self, root: &Path) -> bool {
-        self.root == root
+        shared::is_same_path(&self.root, root)
     }
 }
 

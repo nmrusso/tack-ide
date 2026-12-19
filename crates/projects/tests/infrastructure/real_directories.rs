@@ -31,7 +31,7 @@ fn opens_a_real_directory_at_its_canonical_root() {
 
     let view = handlers.open_project.handle(open(&app)).expect("opened");
 
-    let canonical = fs::canonicalize(&app).expect("canonical");
+    let canonical = dunce::canonicalize(&app).expect("canonical");
     assert_eq!(view.root, canonical.display().to_string());
     assert_eq!(view.name, "my-app");
 }

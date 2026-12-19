@@ -15,10 +15,6 @@ use test_support::{close_database, git, open_migrated_database, scratch_dir};
 use crate::support::data_dir;
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_repositorys_filter_runs_only_while_its_project_is_trusted() {
     let scratch = scratch_dir();
     let marker = scratch.path().join("marker");

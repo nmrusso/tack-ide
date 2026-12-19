@@ -237,7 +237,7 @@ fn repository(scratch: &ScratchDir) -> (PathBuf, PathBuf) {
     let root = scratch.folder("project");
     git(&root, &["init", "-q", "-b", "main"]);
     git(&root, &["commit", "-q", "--allow-empty", "-m", "Start"]);
-    let worktree = root.join(".claude/worktrees/login");
+    let worktree = root.join(".claude").join("worktrees").join("login");
     let path = worktree.display().to_string();
     git(&root, &["worktree", "add", "-q", "-b", "login", &path]);
     (root, worktree)

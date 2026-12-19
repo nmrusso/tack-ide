@@ -36,10 +36,6 @@ fn watch(root: &Path, repository: &Path) -> Result<(), ChangesError> {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_git_file_that_is_not_a_small_regular_file_is_refused() {
     let repo = Repo::with_initial_commit();
     let linked = repo.add_worktree("linked");
@@ -50,18 +46,20 @@ fn a_git_file_that_is_not_a_small_regular_file_is_refused() {
 
     let elsewhere = repo.scratch.path().join("pointer");
     fs::write(&elsewhere, &pointer).expect("written");
-    let replacements: [(&str, &dyn Fn()); 3] = [
-        ("a FIFO", &|| {
-            let made = Command::new("mkfifo").arg(&dot_git).status();
-            assert!(made.expect("mkfifo").success());
-        }),
+    let fifo: (&str, &dyn Fn()) = ("a FIFO", &|| {
+        let made = Command::new("mkfifo").arg(&dot_git).status();
+        assert!(made.expect("mkfifo").success());
+    });
+    let others: [(&str, &dyn Fn()); 2] = [
         ("a link", &|| symlink(&elsewhere, &dot_git).expect("link")),
         ("an oversized file", &|| {
             let padded = format!("{pointer}{}", "\n".repeat(8 * 1024));
             fs::write(&dot_git, padded).expect("written");
         }),
     ];
-    for (case, replace) in replacements {
+    // Windows has no FIFO in a folder.
+    let fifos = if cfg!(unix) { vec![fifo] } else { Vec::new() };
+    for (case, replace) in fifos.into_iter().chain(others) {
         fs::remove_file(&dot_git).expect("removed");
         replace();
 

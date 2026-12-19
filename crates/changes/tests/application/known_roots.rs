@@ -4,7 +4,7 @@ use std::sync::Arc;
 use changes::{ChangesError, CompareWorktreesQuery, ListChangesQuery, ListWorktreeChangesQuery};
 use shared::KnownRoots;
 
-use crate::fakes::{FEATURE, MAIN, fixture};
+use crate::fakes::{feature_root, fixture, main_root};
 
 /// Only folders under `0` are known.
 struct Only(&'static str);
@@ -16,24 +16,20 @@ impl KnownRoots for Only {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_folder_that_is_no_open_project_nor_session_folder_is_refused() {
     let fixture = fixture();
-    fixture.git.worktree(MAIN, Some("main"), Some("m1"));
+    fixture.git.worktree(main_root(), Some("main"), Some("m1"));
     fixture
         .handlers
         .restrict_roots_to(Arc::new(Only("/elsewhere")));
 
-    let unknown = Err(ChangesError::UnknownRoot(MAIN.to_owned()));
+    let unknown = Err(ChangesError::UnknownRoot(main_root().to_owned()));
     assert_eq!(
         fixture
             .handlers
             .list_changes
             .handle(ListChangesQuery {
-                directory: MAIN.to_owned()
+                directory: main_root().to_owned()
             })
             .map(|_| ()),
         unknown
@@ -43,7 +39,7 @@ fn a_folder_that_is_no_open_project_nor_session_folder_is_refused() {
             .handlers
             .list_worktree_changes
             .handle(ListWorktreeChangesQuery {
-                directory: MAIN.to_owned()
+                directory: main_root().to_owned()
             })
             .map(|_| ()),
         unknown
@@ -53,8 +49,8 @@ fn a_folder_that_is_no_open_project_nor_session_folder_is_refused() {
             .handlers
             .compare_worktrees
             .handle(CompareWorktreesQuery {
-                left: MAIN.to_owned(),
-                right: FEATURE.to_owned(),
+                left: main_root().to_owned(),
+                right: feature_root().to_owned(),
             })
             .map(|_| ()),
         unknown
@@ -62,23 +58,23 @@ fn a_folder_that_is_no_open_project_nor_session_folder_is_refused() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn another_worktree_of_a_known_folders_repository_can_be_compared_with_it() {
     let fixture = fixture();
-    fixture.git.worktree(MAIN, Some("main"), Some("m1"));
-    fixture.git.worktree(FEATURE, Some("feature"), Some("m1"));
-    fixture.handlers.restrict_roots_to(Arc::new(Only(MAIN)));
+    fixture.git.worktree(main_root(), Some("main"), Some("m1"));
+    fixture
+        .git
+        .worktree(feature_root(), Some("feature"), Some("m1"));
+    fixture
+        .handlers
+        .restrict_roots_to(Arc::new(Only(main_root())));
 
     assert!(
         fixture
             .handlers
             .compare_worktrees
             .handle(CompareWorktreesQuery {
-                left: FEATURE.to_owned(),
-                right: MAIN.to_owned(),
+                left: feature_root().to_owned(),
+                right: main_root().to_owned(),
             })
             .is_ok()
     );

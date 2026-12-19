@@ -10,7 +10,7 @@ use projects::{
     WorktreeChangeListener, WorktreeName, WorktreeWatcher,
 };
 use shared::{BroadcastEventBus, EventBus, EventSubscription, FixedClock};
-use test_support::fixed_clock;
+use test_support::{abs, abs_path, fixed_clock};
 
 /// A filesystem made of the paths it was told about; anything else does not exist.
 #[derive(Default)]
@@ -21,25 +21,26 @@ pub struct FakeDirectoryInspector {
 }
 
 impl FakeDirectoryInspector {
-    /// `path` is a directory whose canonical form is `canonical`.
+    /// `path` is a directory whose canonical form is `canonical` (both spelled the Unix way or
+    /// already this system's: every path these fakes take goes through `abs`).
     pub fn directory(&self, path: &str, canonical: &str) {
         self.entries
             .lock()
             .expect("lock")
-            .insert(PathBuf::from(path), Ok(PathBuf::from(canonical)));
+            .insert(abs_path(path), Ok(abs_path(canonical)));
     }
 
     /// `path` exists but is a regular file.
     pub fn file(&self, path: &str) {
-        self.entries.lock().expect("lock").insert(
-            PathBuf::from(path),
-            Err(ProjectError::NotADirectory(path.to_owned())),
-        );
+        self.entries
+            .lock()
+            .expect("lock")
+            .insert(abs_path(path), Err(ProjectError::NotADirectory(abs(path))));
     }
 
     /// `path` is a link to nothing (say what it resolves to with `directory`).
     pub fn link(&self, path: &str) {
-        self.links.lock().expect("lock").push(PathBuf::from(path));
+        self.links.lock().expect("lock").push(abs_path(path));
     }
 
     pub fn calls(&self) -> usize {
@@ -85,7 +86,7 @@ pub struct FakeGit {
 impl FakeGit {
     /// `root` is the main worktree (on `main`) of a repository whose common dir is `.git`.
     pub fn repository(&self, root: &str) {
-        let root = PathBuf::from(root);
+        let root = abs_path(root);
         self.repositories
             .lock()
             .expect("lock")
@@ -102,7 +103,7 @@ impl FakeGit {
         self.worktrees
             .lock()
             .expect("lock")
-            .entry(PathBuf::from(root))
+            .entry(abs_path(root))
             .or_default()
             .push(worktree(path, branch, false));
         self.branches.lock().expect("lock").push(branch.to_owned());
@@ -138,7 +139,7 @@ impl FakeGit {
 
 pub fn worktree(path: &str, branch: &str, is_main: bool) -> ProjectWorktree {
     ProjectWorktree {
-        path: PathBuf::from(path),
+        path: abs_path(path),
         branch: Some(branch.to_owned()),
         head: Some("abc123".to_owned()),
         is_main,
@@ -336,9 +337,7 @@ pub fn fixture() -> Fixture {
 }
 
 pub fn open(path: &str) -> OpenProjectCommand {
-    OpenProjectCommand {
-        path: path.to_owned(),
-    }
+    OpenProjectCommand { path: abs(path) }
 }
 
 impl Fixture {

@@ -161,34 +161,27 @@ mod tests {
     use super::*;
     use crate::domain::model::worktree_name_template::WorktreeNameTemplate;
     use crate::domain::types::worktree_mode::WorktreeMode;
+    use test_support::{abs, abs_path};
 
     fn project() -> Project {
         Project::opened(
-            ProjectRoot::new("/work/my-app").expect("absolute"),
+            ProjectRoot::new(abs("/work/my-app")).expect("absolute"),
             Timestamp::from_millis(10),
         )
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn a_new_project_is_open_and_named_after_its_folder() {
         let project = project();
         assert!(project.is_open());
         assert_eq!(project.name(), "my-app");
         assert_eq!(project.created_at(), Timestamp::from_millis(10));
         assert_eq!(project.last_opened_at(), Timestamp::from_millis(10));
-        assert!(project.is_rooted_at(&ProjectRoot::new("/work/my-app").expect("absolute")));
-        assert!(!project.is_rooted_at(&ProjectRoot::new("/work/other").expect("absolute")));
+        assert!(project.is_rooted_at(&ProjectRoot::new(abs("/work/my-app")).expect("absolute")));
+        assert!(!project.is_rooted_at(&ProjectRoot::new(abs("/work/other")).expect("absolute")));
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn closing_twice_changes_nothing_the_second_time() {
         let mut project = project();
         assert!(project.close());
@@ -197,10 +190,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn reopening_keeps_the_id_and_updates_the_open_time() {
         let mut project = project();
         let id = project.id();
@@ -220,13 +209,9 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn rehydrating_keeps_every_saved_field() {
         let id = ProjectId::new();
-        let root = ProjectRoot::new("/work/my-app").expect("absolute");
+        let root = ProjectRoot::new(abs("/work/my-app")).expect("absolute");
 
         let project = Project::rehydrate(
             id,
@@ -257,10 +242,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn a_new_project_is_untrusted_until_the_user_trusts_it_and_reopening_keeps_the_decision() {
         let mut project = project();
         assert!(!project.is_trusted());
@@ -276,10 +257,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn a_new_project_creates_no_worktrees_and_names_them_after_the_session() {
         let project = project();
         assert_eq!(project.worktree_settings(), &WorktreeSettings::default());
@@ -290,20 +267,19 @@ mod tests {
         );
         assert_eq!(
             project.worktrees_folder(),
-            std::path::PathBuf::from("/work/my-app/.claude/worktrees")
+            abs_path("/work/my-app/.claude/worktrees")
         );
         assert_eq!(
             project.worktree_parent_folders(),
-            ["/work/my-app/.claude", "/work/my-app/.claude/worktrees"]
-                .map(std::path::PathBuf::from)
+            [
+                &abs("/work/my-app/.claude"),
+                &abs("/work/my-app/.claude/worktrees")
+            ]
+            .map(std::path::PathBuf::from)
         );
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T5: Unix paths in the test or in what it checks"
-    )]
     fn changing_the_worktree_settings_to_the_same_ones_changes_nothing() {
         let mut project = project();
         let settings = WorktreeSettings {

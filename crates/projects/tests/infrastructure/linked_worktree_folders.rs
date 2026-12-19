@@ -109,47 +109,27 @@ fn assert_refused(link: &str, target: &str) {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_linked_claude_folder_is_refused() {
     assert_refused(".claude", "../../.claude");
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_linked_worktrees_folder_is_refused() {
     assert_refused(".claude/worktrees", "../../../.claude/skills");
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn links_to_nothing_are_refused() {
     assert_refused(".claude", "../../missing");
     assert_refused(".claude/worktrees", "../../../.claude/missing");
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_link_inside_the_project_is_refused_too() {
     assert_refused(".claude/worktrees", "..");
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn real_and_missing_folders_get_the_worktree() {
     for folder in [None, Some(".claude"), Some(".claude/worktrees")] {
         let home = Home::with_clone(|_| {});
@@ -167,10 +147,6 @@ fn real_and_missing_folders_get_the_worktree() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_project_reached_through_a_link_gets_the_worktree() {
     let home = Home::with_clone(|_| {});
     let work = home.scratch.path().join("work");
@@ -184,10 +160,6 @@ fn a_project_reached_through_a_link_gets_the_worktree() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_project_moved_behind_a_link_after_it_was_opened_gets_the_worktree() {
     let home = Home::with_clone(|_| {});
     let handlers = home.handlers();
@@ -227,13 +199,14 @@ impl DirectoryInspector for SwappingInspector {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_folder_swapped_after_the_check_is_reported_with_where_the_worktree_is() {
     let home = Home::with_clone(|_| {});
-    let skills = home.scratch.path().join("home/.claude/skills");
+    let skills = home
+        .scratch
+        .path()
+        .join("home")
+        .join(".claude")
+        .join("skills");
     let (real, git) = real_inspector_and_git();
     let handlers = ProjectHandlers::build(ProjectPorts {
         projects: ProjectStore::in_memory(),

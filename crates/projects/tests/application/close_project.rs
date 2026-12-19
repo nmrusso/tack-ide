@@ -2,6 +2,7 @@ use projects::{CloseProjectCommand, ListOpenProjectsQuery, ProjectError, Project
 use test_support::drain;
 
 use crate::fakes::{fixture, open};
+use test_support::abs;
 
 fn close(project_id: &str) -> CloseProjectCommand {
     CloseProjectCommand {
@@ -10,17 +11,15 @@ fn close(project_id: &str) -> CloseProjectCommand {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn closing_removes_it_from_the_open_projects_and_publishes_project_closed() {
     let mut fixture = fixture();
-    fixture.inspector.directory("/work/app", "/work/app");
+    fixture
+        .inspector
+        .directory(&abs("/work/app"), &abs("/work/app"));
     let view = fixture
         .handlers
         .open_project
-        .handle(open("/work/app"))
+        .handle(open(&abs("/work/app")))
         .expect("opened");
 
     fixture
@@ -45,17 +44,15 @@ fn closing_removes_it_from_the_open_projects_and_publishes_project_closed() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn closing_a_closed_project_does_nothing() {
     let mut fixture = fixture();
-    fixture.inspector.directory("/work/app", "/work/app");
+    fixture
+        .inspector
+        .directory(&abs("/work/app"), &abs("/work/app"));
     let view = fixture
         .handlers
         .open_project
-        .handle(open("/work/app"))
+        .handle(open(&abs("/work/app")))
         .expect("opened");
     fixture
         .handlers

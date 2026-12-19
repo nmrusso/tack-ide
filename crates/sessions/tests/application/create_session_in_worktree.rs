@@ -1,7 +1,7 @@
 //! A project's worktree mode: `create` (and `ask` when the user says so) creates the session's
 //! worktree first and launches it there; `off` never does.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use projects::WorktreeMode;
 use providers::ProviderKindView;
@@ -26,12 +26,12 @@ fn ask(create: bool, name: Option<&str>) -> WorktreeChoiceView {
     }
 }
 
-fn launched_in(fixture: &Fixture) -> Vec<String> {
+fn launched_in(fixture: &Fixture) -> Vec<PathBuf> {
     fixture
         .terminals
         .started()
         .iter()
-        .map(|launch| launch.cwd.display().to_string())
+        .map(|launch| launch.cwd.clone())
         .collect()
 }
 
@@ -46,10 +46,6 @@ fn off_never_creates_a_worktree() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn create_makes_a_worktree_named_from_the_template_and_launches_there() {
     let fixture = fixture();
     fixture
@@ -58,8 +54,9 @@ fn create_makes_a_worktree_named_from_the_template_and_launches_there() {
 
     let session = create(&fixture, Some("Fix login"), None).expect("created");
 
-    let folder = "/work/app/.claude/worktrees/wt-fix-login";
-    assert_eq!(session.cwd, folder);
+    // Compared as paths: the folder has the system's separators (`\\` on Windows).
+    let folder = Path::new("/work/app/.claude/worktrees/wt-fix-login");
+    assert_eq!(Path::new(&session.cwd), folder);
     assert_eq!(launched_in(&fixture), [folder]);
     assert_eq!(
         fixture.worktrees.created(),
@@ -87,10 +84,6 @@ fn a_default_session_name_fills_the_template_too() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn a_taken_template_name_is_numbered() {
     let fixture = fixture();
     fixture
@@ -101,14 +94,13 @@ fn a_taken_template_name_is_numbered() {
 
     let session = create(&fixture, Some("Fix"), None).expect("created");
 
-    assert_eq!(session.cwd, "/work/app/.claude/worktrees/fix-3");
+    assert_eq!(
+        Path::new(&session.cwd),
+        Path::new("/work/app/.claude/worktrees/fix-3")
+    );
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T5: Unix paths in the test or in what it checks"
-)]
 fn ask_creates_only_when_the_user_says_so_with_the_name_given() {
     let fixture = fixture();
     fixture
@@ -126,7 +118,10 @@ fn ask_creates_only_when_the_user_says_so_with_the_name_given() {
 
     assert_eq!(at_root.cwd, ROOT);
     assert_eq!(without_answer.cwd, ROOT);
-    assert_eq!(in_worktree.cwd, "/work/app/.claude/worktrees/my-branch");
+    assert_eq!(
+        Path::new(&in_worktree.cwd),
+        Path::new("/work/app/.claude/worktrees/my-branch")
+    );
     assert_eq!(
         fixture.worktrees.created(),
         [(fixture.project, "my-branch".to_owned())]
@@ -167,7 +162,7 @@ fn a_project_no_longer_in_git_launches_at_its_root_instead() {
     let session = create(&fixture, Some("Fix"), None).expect("created");
 
     assert_eq!(session.cwd, ROOT);
-    assert_eq!(launched_in(&fixture), [ROOT]);
+    assert_eq!(launched_in(&fixture), [Path::new(ROOT)]);
     assert!(fixture.worktrees.created().is_empty());
 }
 

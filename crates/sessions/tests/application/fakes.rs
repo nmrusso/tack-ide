@@ -303,8 +303,10 @@ impl ProjectWorktrees for FakeProjectWorktrees {
             .lock()
             .expect("lock")
             .push((project_id, name.to_string()));
+        // Component by component, as the Project module joins it (native separators).
         let folder = PathBuf::from(ROOT)
-            .join(".claude/worktrees")
+            .join(".claude")
+            .join("worktrees")
             .join(name.as_str());
         self.worktrees
             .lock()

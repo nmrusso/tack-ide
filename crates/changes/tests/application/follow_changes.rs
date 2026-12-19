@@ -10,43 +10,44 @@ use changes::{
     ChangesUpdated, FollowChangesCommand, GitLocation, NoteWorkingTreeChangeCommand, RefreshReason,
     UnfollowAllChangesCommand,
 };
-use test_support::{TIMEOUT, drain};
+use test_support::{TIMEOUT, abs, abs_path, drain};
 
-use crate::fakes::{FEATURE, Fixture, MAIN, REPO, fixture};
+use crate::fakes::{Fixture, REPO, feature_root, fixture, main_root};
 
 fn follow(fixture: &Fixture, root: &str) {
     fixture
         .handlers
         .follow_changes
         .handle(FollowChangesCommand {
-            root: PathBuf::from(root),
+            root: abs_path(root),
         })
         .expect("followed");
 }
 
+/// `root` and `paths` in their Unix spelling or already this system's (`abs` is idempotent).
 fn note(fixture: &Fixture, root: &str, paths: &[&str]) {
     fixture
         .handlers
         .note_working_tree_change
         .handle(NoteWorkingTreeChangeCommand {
-            root: PathBuf::from(root),
-            paths: paths.iter().map(PathBuf::from).collect(),
+            root: abs_path(root),
+            paths: paths.iter().map(|path| abs_path(path)).collect(),
         });
 }
 
 #[test]
 fn a_worktree_shown_is_followed_once() {
     let fixture = fixture();
-    fixture.git.worktree(MAIN, Some("main"), Some("h1"));
+    fixture.git.worktree(main_root(), Some("main"), Some("h1"));
 
-    follow(&fixture, MAIN);
-    follow(&fixture, MAIN);
+    follow(&fixture, main_root());
+    follow(&fixture, main_root());
 
-    assert_eq!(fixture.watcher.roots(), [PathBuf::from(MAIN)]);
+    assert_eq!(fixture.watcher.roots(), [PathBuf::from(main_root())]);
     assert_eq!(
-        fixture.watcher.listener(MAIN).0,
+        fixture.watcher.listener(main_root()).0,
         GitLocation {
-            root: PathBuf::from(MAIN),
+            root: PathBuf::from(main_root()),
             repository: PathBuf::from(REPO),
         }
     );
@@ -89,16 +90,18 @@ fn past_eight_worktrees_the_one_shown_longest_ago_stops_being_followed() {
 #[test]
 fn a_change_of_git_state_announces_the_worktrees_changes() {
     let mut fixture = fixture();
-    fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
-    follow(&fixture, FEATURE);
+    fixture
+        .git
+        .worktree(feature_root(), Some("feature"), Some("h1"));
+    follow(&fixture, feature_root());
 
-    let (location, listener) = fixture.watcher.listener(FEATURE);
+    let (location, listener) = fixture.watcher.listener(feature_root());
     listener.git_state_changed(&location, &[RefreshReason::Index, RefreshReason::Refs]);
 
     assert_eq!(
         drain(&mut fixture.updated),
         [ChangesUpdated {
-            root: PathBuf::from(FEATURE),
+            root: PathBuf::from(feature_root()),
             repository: PathBuf::from(REPO),
             reasons: vec![RefreshReason::Index, RefreshReason::Refs],
         }]
@@ -108,27 +111,32 @@ fn a_change_of_git_state_announces_the_worktrees_changes() {
 #[test]
 fn working_tree_changes_go_to_the_deepest_followed_worktree_they_are_in() {
     let fixture = fixture();
-    let nested = "/work/app/.claude/worktrees/x";
-    fixture.git.worktree(MAIN, Some("main"), Some("h1"));
+    let nested = abs("/work/app/.claude/worktrees/x");
+    let nested = nested.as_str();
+    fixture.git.worktree(main_root(), Some("main"), Some("h1"));
     fixture.git.worktree(nested, Some("x"), Some("h1"));
-    follow(&fixture, MAIN);
+    follow(&fixture, main_root());
     follow(&fixture, nested);
 
     note(
         &fixture,
-        MAIN,
+        main_root(),
         &["/work/app/src/a.rs", "/work/app/src/b.rs"],
     );
-    note(&fixture, MAIN, &["/work/app/.claude/worktrees/x/src/a.rs"]);
+    note(
+        &fixture,
+        main_root(),
+        &["/work/app/.claude/worktrees/x/src/a.rs"],
+    );
     note(&fixture, "/work/app/src", &[]);
     note(&fixture, "/elsewhere", &["/elsewhere/a.rs"]);
 
     assert_eq!(
         fixture.watcher.working_tree_changes(),
         [
-            PathBuf::from(MAIN),
+            PathBuf::from(main_root()),
             PathBuf::from(nested),
-            PathBuf::from(MAIN),
+            PathBuf::from(main_root()),
         ],
         "once per worktree and burst; nothing for a folder in no followed worktree"
     );
@@ -137,10 +145,12 @@ fn working_tree_changes_go_to_the_deepest_followed_worktree_they_are_in() {
 #[test]
 fn unfollowing_everything_stops_every_watch() {
     let fixture = fixture();
-    fixture.git.worktree(MAIN, Some("main"), Some("h1"));
-    fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
-    follow(&fixture, MAIN);
-    follow(&fixture, FEATURE);
+    fixture.git.worktree(main_root(), Some("main"), Some("h1"));
+    fixture
+        .git
+        .worktree(feature_root(), Some("feature"), Some("h1"));
+    follow(&fixture, main_root());
+    follow(&fixture, feature_root());
 
     let stopped = fixture
         .handlers
@@ -149,22 +159,24 @@ fn unfollowing_everything_stops_every_watch() {
 
     assert_eq!(stopped, 2);
     assert!(fixture.watcher.roots().is_empty());
-    note(&fixture, MAIN, &["/work/app/a.rs"]);
+    note(&fixture, main_root(), &["/work/app/a.rs"]);
     assert!(fixture.watcher.working_tree_changes().is_empty());
 }
 
 #[test]
 fn a_slow_git_lookup_of_one_worktree_does_not_hold_up_the_changes_of_another() {
     let fixture = fixture();
-    fixture.git.worktree(MAIN, Some("main"), Some("h1"));
-    fixture.git.worktree(FEATURE, Some("feature"), Some("h1"));
-    follow(&fixture, FEATURE);
-    let hold = fixture.git.hold_locate(MAIN);
+    fixture.git.worktree(main_root(), Some("main"), Some("h1"));
+    fixture
+        .git
+        .worktree(feature_root(), Some("feature"), Some("h1"));
+    follow(&fixture, feature_root());
+    let hold = fixture.git.hold_locate(main_root());
     let following = {
         let follow_changes = fixture.handlers.follow_changes.clone();
         thread::spawn(move || {
             follow_changes.handle(FollowChangesCommand {
-                root: PathBuf::from(MAIN),
+                root: PathBuf::from(main_root()),
             })
         })
     };
@@ -175,8 +187,8 @@ fn a_slow_git_lookup_of_one_worktree_does_not_hold_up_the_changes_of_another() {
         let note_working_tree_change = fixture.handlers.note_working_tree_change.clone();
         thread::spawn(move || {
             note_working_tree_change.handle(NoteWorkingTreeChangeCommand {
-                root: PathBuf::from(FEATURE),
-                paths: vec![PathBuf::from("/work/app-feature/a.rs")],
+                root: PathBuf::from(feature_root()),
+                paths: vec![abs_path("/work/app-feature/a.rs")],
             });
             noted_tx.send(()).ok();
         });
@@ -191,24 +203,24 @@ fn a_slow_git_lookup_of_one_worktree_does_not_hold_up_the_changes_of_another() {
     following.join().expect("follow thread").expect("followed");
     assert_eq!(
         fixture.watcher.working_tree_changes(),
-        [PathBuf::from(FEATURE)]
+        [PathBuf::from(feature_root())]
     );
     assert_eq!(
         fixture.watcher.roots(),
-        [PathBuf::from(FEATURE), PathBuf::from(MAIN)]
+        [PathBuf::from(feature_root()), PathBuf::from(main_root())]
     );
 }
 
 #[test]
 fn two_follows_of_one_worktree_racing_watch_it_once() {
     let fixture = fixture();
-    fixture.git.worktree(MAIN, Some("main"), Some("h1"));
-    let hold = fixture.git.hold_locate(MAIN);
+    fixture.git.worktree(main_root(), Some("main"), Some("h1"));
+    let hold = fixture.git.hold_locate(main_root());
     let first = {
         let follow_changes = fixture.handlers.follow_changes.clone();
         thread::spawn(move || {
             follow_changes.handle(FollowChangesCommand {
-                root: PathBuf::from(MAIN),
+                root: PathBuf::from(main_root()),
             })
         })
     };
@@ -220,7 +232,7 @@ fn two_follows_of_one_worktree_racing_watch_it_once() {
         let follow_changes = fixture.handlers.follow_changes.clone();
         thread::spawn(move || {
             let followed = follow_changes.handle(FollowChangesCommand {
-                root: PathBuf::from(MAIN),
+                root: PathBuf::from(main_root()),
             });
             second_tx.send(followed).ok();
         });
@@ -233,5 +245,5 @@ fn two_follows_of_one_worktree_racing_watch_it_once() {
         "the second follow waited for the first one's git lookup: {second:?}"
     );
     first.join().expect("follow thread").expect("followed");
-    assert_eq!(fixture.watcher.roots(), [PathBuf::from(MAIN)]);
+    assert_eq!(fixture.watcher.roots(), [PathBuf::from(main_root())]);
 }

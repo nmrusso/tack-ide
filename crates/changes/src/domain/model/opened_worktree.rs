@@ -94,7 +94,7 @@ impl OpenedWorktree {
     pub fn is_of_repository(&self, repository: &Path) -> bool {
         self.opened
             .as_ref()
-            .is_some_and(|opened| opened.repository == repository)
+            .is_some_and(|opened| shared::is_same_path(&opened.repository, repository))
     }
 }
 
