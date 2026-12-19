@@ -262,3 +262,17 @@ Same lines as PLAN.md (S1–S8).
   - What stays: a session name, model or extra argument holding what `cmd.exe` reads still makes a
     `.cmd` CLI refuse to start, with the reason; Claude Code's native installer (`claude.exe`) has
     no such limit.
+- The tests un-ignored by the ConPTY follow-up that typed POSIX commands now type PowerShell on
+  Windows (the run with a child and its URL, the app's shutdown with a background job, the flooded
+  terminal quit with the app); a stopped language server's waiter reports code 1 there
+  (`TerminateProcess`), not a signal. The fake Codex reads its input, as the real one does: a
+  Windows console echoes typed text only while the program reads it. A helper that sends its
+  output elsewhere still holds the command's pipe on Windows (a child inherits every inheritable
+  handle of its parent, and `std` offers no handle list without `unsafe`), so the marker's
+  "helper left running" test is Unix only; the marker serves the login shell, which only Unix reads.
+- A PTY started on Windows drops the `\\?\` of a canonical path from its folder and its program
+  where the plain form reads the same (`process::start_path`), found by the batch-file tests:
+  `cmd.exe` cannot use a `\\?\` folder ("UNC paths are not supported"), falls back to the Windows
+  folder, and npm's `%~dp0` then names nothing. A text rule like `dunce`'s (drive path under
+  `MAX_PATH`, no `.`/`..`, no name ending in a dot or space, no device name), written in the
+  `process` kernel rather than taking `dunce` as a dependency; elsewhere the path is kept as it is.

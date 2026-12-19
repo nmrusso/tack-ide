@@ -118,6 +118,10 @@ impl PortablePtyHost {
                 command.env(key, value);
             }
         }
+        // On Windows without `\\?\` where it reads the same: `cmd.exe` cannot use it as its folder.
+        #[cfg(windows)]
+        command.cwd(process::start_path(terminal.cwd().as_path()));
+        #[cfg(not(windows))]
         command.cwd(terminal.cwd().as_path());
         command.env("TACK_SESSION_ID", terminal.session_id().to_string());
         command.env("TERM", "xterm-256color");
@@ -139,7 +143,8 @@ impl PortablePtyHost {
     /// On Windows, looked up here (`process::resolve_on_path`: `PATHEXT`, `Path` whatever its
     /// case) on the processes' environment: the PTY library would take an extensionless file
     /// first, such as the shell script npm puts beside `claude.cmd`. A batch file is refused
-    /// when an argument holds what `cmd.exe` would run (`batch_file_arguments`).
+    /// when an argument holds what `cmd.exe` would run (`batch_file_arguments`). Without `\\?\`
+    /// where it reads the same (`process::start_path`).
     #[cfg(windows)]
     fn startable(&self, program: &str, args: &[String]) -> Result<String, PtyError> {
         use std::path::Path;
@@ -156,7 +161,10 @@ impl PortablePtyHost {
             ),
         }
         .map_err(|error| PtyError::Spawn(error.into()))?;
-        let resolved = resolved.to_string_lossy().into_owned();
+        // A batch file's own folder (`%~dp0`) must be one `cmd.exe` can use.
+        let resolved = process::start_path(&resolved)
+            .to_string_lossy()
+            .into_owned();
         if batch_file_arguments::is_batch_file(&resolved)
             && let Some(position) = args
                 .iter()

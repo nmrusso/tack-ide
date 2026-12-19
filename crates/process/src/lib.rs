@@ -25,6 +25,8 @@
 //!   through another CLI ([`git_config_pin_variables`]).
 //! - [`restricted_git_variables`]: what keeps that git from running what a repository names (its
 //!   filter drivers, hooks and transports), for folders the user does not trust.
+//! - [`start_path`]: a path a program is started with, without the `\\?\` of a canonical Windows
+//!   path when the plain form names the same file (`cmd.exe` cannot use it as its folder).
 //! - [`raise_open_files_limit`]: the app's own limit of open files, raised on macOS (an app
 //!   opened from Finder gets 256), which its file watchers and the sessions' tools need.
 
@@ -47,6 +49,7 @@ mod process_job;
 pub mod process_table;
 mod resolve_error;
 mod resolve_on_path;
+mod start_path;
 mod submodule_ignores;
 mod user_shell;
 mod usual_bin_folders;
@@ -65,5 +68,6 @@ pub use process_group_child::ProcessGroupChild;
 pub use process_job::ProcessJob;
 pub use resolve_error::ResolveError;
 pub use resolve_on_path::{resolve_on_path, windows_program_extensions};
+pub use start_path::start_path;
 pub use user_shell::{account_shell, user_shell};
 pub use usual_bin_folders::usual_bin_folders;

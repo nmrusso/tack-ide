@@ -270,7 +270,8 @@ fn a_real_run_gets_a_free_port_announces_its_url_and_stops_with_its_children() {
              Set-Content -Path '{}' -Value $child.Id; \
              Write-Output ('listening on http://0.0.0.0:' + $env:PORT + '/'); \
              Wait-Process -Id $child.Id",
-            pid_file.display()
+            // Windows PowerShell's `Set-Content` cannot write to a `\\?\` path.
+            pid_file.display().to_string().trim_start_matches(r"\\?\")
         )
     } else {
         format!(

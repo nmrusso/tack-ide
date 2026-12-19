@@ -37,6 +37,7 @@
 - S3/S4 infrastructure (crates/providers/tests/infrastructure/hook_settings_file.rs) — the file is written in a new folder and replaced when the settings change, nothing else left beside it; the same settings leave it untouched; `0600` on Unix; a path that cannot be written is a `HookSettings` error.
 - S3/S4 app (apps/desktop/src-tauri/tests/app/activity.rs) — the hook's settings file is this run's (`hooks/claude-<pid>.json`) and `stop` removes it; at start the files of runs whose process is gone are removed, this run's and other files are kept.
 - S3/S4 infrastructure (crates/sessions/tests/infrastructure/batch_file_clis.rs, Windows only) — with npm-like `claude.cmd` and `codex.cmd` (batch files handing `%*` to the fake program) and the activity hook, a Claude session starts with `--name Fix login --settings <file>`, the file holding the hook settings, and a Codex session with `-c notify=['<program>','codex']`.
+- S4 infrastructure (crates/process/tests/start_path.rs) — a canonical drive path loses its `\\?\` (also the drive alone, a trailing `\`, non-ASCII names, the longest plain path); a path without it is kept; `\\?\UNC\…`, a volume path, `.`/`..`, a name ending in a dot or a space, an empty name, a device name (`NUL`, `com1.txt`, `aux .log`), a character a name cannot hold, a control character and a path over `MAX_PATH` keep it. The batch-file session tests start from canonical (`\\?\`) folders.
 - S1 app (apps/desktop/src-tauri/tests/app/session_commands.rs, output_flow.rs, pull_requests.rs, subagent_requests.rs, relaunch.rs, terminal_commands.rs) — the desktop's shell-script fixtures are replaced by the Rust fake program (`claude-args`, `flooding-claude`, `gh-pr-42`, `records-args`); the terminal commands run PowerShell on Windows.
 - S8 app (apps/desktop/src-tauri/tests/app/bundle_config.rs) — the Windows installer installs for the current user (`installMode` `currentUser`) and fetches the WebView2 bootstrapper only when WebView2 is missing (`downloadBootstrapper`, silent); the `.ico` is in the icon list.
 - S8 app (apps/desktop/src-tauri/tests/app/stage_tack_hook.rs) — a Windows build stages `tack-hook.exe` as `binaries/tack-hook-x86_64-pc-windows-msvc.exe`, the bundler's name, and nothing without `.exe`.
@@ -63,7 +64,8 @@ being ConPTY's unanswered cursor query (feature.md); the tests T2, T3 and T6 had
 script fakes) start the Rust fake program, or are Unix only by nature: the four `output_flow.rs`
 terminal tests type POSIX shell commands, `process_table::the_accounts_shell_is_a_program_that_exists`
 (Windows accounts name no shell) and `send_to_session` (its fake reads the terminal raw, which needs
-the console API through `unsafe`). Relabelled before: `process_group_child::it_leads_its_own_process_group`
+the console API through `unsafe`). `bounded_command::output_complete_at_its_marker_leaves_a_helper_that_let_the_output_go_running`
+is Unix only too: a Windows child inherits its parent's output pipe whatever its own output. Relabelled before: `process_group_child::it_leads_its_own_process_group`
 (Unix only: process groups); `forward::without_a_socket_variable_it_uses_the_runtime_dir` (Unix only,
 Windows has no default pipe; `without_a_socket_variable_it_sends_nothing` is its Windows counterpart).
 
@@ -242,7 +244,7 @@ Windows has no default pipe; `without_a_socket_variable_it_sends_nothing` is its
 - crates/workflows/tests/infrastructure/ticket_detection.rs (2)
 - crates/workflows/tests/infrastructure/watching.rs (1)
 
-### Unix only (stay ignored: modes, owners, inodes; a held folder cannot be moved on Windows; POSIX shell commands typed into a PTY; `setsid`; `exec >&-`; the login shell; an account's shell; a terminal read raw): 79
+### Unix only (stay ignored: modes, owners, inodes; a held folder cannot be moved on Windows; POSIX shell commands typed into a PTY; `setsid`; `exec >&-`; the login shell; an account's shell; a terminal read raw): 80
 - apps/desktop/src-tauri/tests/app/deferred_environment.rs (3)
 - apps/desktop/src-tauri/tests/app/login_environment.rs (10)
 - apps/desktop/src-tauri/tests/app/output_flow.rs (4)
@@ -258,7 +260,7 @@ Windows has no default pipe; `without_a_socket_variable_it_sends_nothing` is its
 - crates/files/tests/infrastructure/real_files.rs (1)
 - crates/files/tests/infrastructure/reveal.rs (3)
 - crates/files/tests/infrastructure/swapped_folders.rs (3)
-- crates/process/tests/bounded_command.rs (12)
+- crates/process/tests/bounded_command.rs (13)
 - crates/process/tests/process_group_child.rs (1)
 - crates/process/tests/process_table.rs (1)
 - crates/providers/tests/infrastructure/hook_settings_file.rs (1)
