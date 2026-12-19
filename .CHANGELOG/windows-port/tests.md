@@ -25,7 +25,7 @@ comment): the providers hook tests (`hook_listener`, `hook_decisions`, `hook_sup
 `claude_hook_contract`, `codex_notify_contract`) and `apps/tack-hook/tests/{decisions,forward}.rs` (T3),
 `apps/desktop/src-tauri/tests/signals.rs` (Unix signals, stays).
 
-### T2 (processes: job objects, signals): 49
+### T2 (processes: job objects, signals): 51
 - apps/desktop/src-tauri/tests/app/language_shutdown.rs (1)
 - apps/desktop/src-tauri/tests/app/relaunch.rs (3)
 - apps/desktop/src-tauri/tests/app/shutdown.rs (3)
@@ -39,6 +39,7 @@ comment): the providers hook tests (`hook_listener`, `hook_decisions`, `hook_sup
 - crates/providers/tests/infrastructure/path_binary_locator.rs (1)
 - crates/runs/tests/infrastructure/real_modules.rs (2)
 - crates/sessions/tests/infrastructure/real_session.rs (6)
+- crates/sessions/tests/infrastructure/session_location.rs (2)
 - crates/terminals/tests/infrastructure/output_waits.rs (2)
 - crates/terminals/tests/infrastructure/real_pty.rs (4)
 - crates/terminals/tests/infrastructure/shutdown.rs (3)

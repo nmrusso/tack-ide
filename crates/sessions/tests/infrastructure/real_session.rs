@@ -107,7 +107,12 @@ fn closing_the_project_suspends_its_session_for_restore_and_kills_its_cli() {
 #[test]
 fn a_provider_missing_from_the_search_path_leaves_the_session_failed() {
     let app = App::start();
-    std::fs::remove_file(app.bin.path().join("claude")).expect("claude removed");
+    std::fs::remove_file(
+        app.bin
+            .path()
+            .join(test_support::program_file_name("claude")),
+    )
+    .expect("claude removed");
 
     let (view, _) = create(&app, ProviderKindView::Claude, None);
 
