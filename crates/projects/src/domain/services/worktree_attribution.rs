@@ -46,7 +46,11 @@ pub fn unlisted_hint(paths: &[PathBuf], worktrees: &[PathBuf]) -> Option<Unliste
     }
     normal
         .iter()
-        .any(|path| !worktrees.iter().any(|worktree| shared::is_within(path, worktree)))
+        .any(|path| {
+            !worktrees
+                .iter()
+                .any(|worktree| shared::is_within(path, worktree))
+        })
         .then_some(UnlistedWorktreeHint::OutsideEveryWorktree)
 }
 
