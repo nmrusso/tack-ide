@@ -90,5 +90,8 @@ Same lines as PLAN.md (S1–S8).
   only", and Windows' default shell has a test of its own; a session leader (`setsid`), `exec >&-`
   and the login shell's environment are Unix only; what kills a tree or a background job is T2;
   the raw-input session test stays T4 (the fake would need the console API to read raw, and
-  `unsafe` is forbidden).
+  `unsafe` is forbidden). The PTY tests that wait for a process to end (a terminal's program, a
+  session's CLI, a run) are ported to the fake programs but hung on the Windows runner (ConPTY's
+  end, the terminals' session end): T2's, labelled so. `trusting_everything` (test-support)
+  trusts `/` as every folder, also on Windows, where no path starts with it.
 

@@ -12,9 +12,9 @@
 - S1 CI (`.github/workflows/ci.yml`, windows-2022) — the whole gate (fmt, clippy, every test, UI) runs on Windows; what needs Unix is ignored there by name with its reason, every one listed below. The shell-script fakes stay until T4 replaces them.
 - S1 test-support (`crates/test-support/fakes`, `tests/process.rs`) — the shell-script and Python fakes are gone: one Rust fake program plays every role on every OS, found by its bare name on a search path.
 - S4 infrastructure (`crates/process/tests/bounded_command.rs`) — on Windows a bare name resolves through `PATHEXT` in the first folder that has it (`claude` → npm's `claude.cmd`), `.exe` before `.cmd` in one folder, never an extensionless file or a `.ps1`; `Path` in any case; a batch file gets `&` and `"` as text; Claude Code's and npm's folders are among the usual ones; the default shell is PowerShell. `PATHEXT` keeps only what can be started, in its order (every OS).
-- S4 infrastructure (`crates/providers/tests/infrastructure/path_binary_locator.rs`, `crates/assist/tests/infrastructure/*`, `crates/pulls/tests/infrastructure/gh_code_host.rs`, `crates/changes/tests/infrastructure/git_process.rs`, `crates/language/tests/infrastructure/*`, `crates/sessions/tests/infrastructure/real_session.rs`) — claude, codex, gh, git and a language server are found and run on Windows as on Unix (fake programs).
-- S4 infrastructure (`crates/terminals/tests/infrastructure/real_pty.rs`) — Windows' default shell starts in ConPTY and its exit code is published; a program gets its arguments, environment and folder, and only the given environment.
-- S4 unit (`crates/terminals/src/infrastructure/services/batch_file_arguments.rs`, `crates/shared/src/environment/variable_name.rs`) — which arguments a batch file in a PTY may get; variable names in any case on Windows only.
+- S4 infrastructure (`crates/providers/tests/infrastructure/path_binary_locator.rs`, `crates/assist/tests/infrastructure/*`, `crates/pulls/tests/infrastructure/gh_code_host.rs`, `crates/changes/tests/infrastructure/git_process.rs`, `crates/language/tests/infrastructure/*`) — claude, codex, gh, git and a language server are found and run on Windows as on Unix (fake programs). The PTY ones (`crates/sessions/tests/infrastructure/real_session.rs`, `crates/terminals/tests/infrastructure/real_pty.rs`, `crates/runs/tests/infrastructure/real_modules.rs`) are ported too but wait for a ConPTY process to end, which hung on the runner: T2's.
+- S4 infrastructure (`crates/terminals/tests/infrastructure/real_pty.rs`) — a batch file is not started in a PTY with an argument `cmd.exe` would run (`&`, `%PATH%`, a JSON with quotes); the tests of Windows' default shell in ConPTY and of a program's arguments, environment and folder there are written, ignored on Windows until T2 (a PTY process's end hung on the runner).
+- S4 unit (`crates/shared/src/environment/variable_name.rs`) — variable names in any case on Windows only.
 - S4 app (`apps/desktop/src-tauri/tests/app/login_environment.rs`, `launcher_traces.rs`) — the app's environment with the usual folders searched (Windows' user environment); on Windows `cargo run` and a package script leave nothing of theirs on `Path`.
 
 ## Ignored on Windows
@@ -25,10 +25,10 @@ comment): the providers hook tests (`hook_listener`, `hook_decisions`, `hook_sup
 `claude_hook_contract`, `codex_notify_contract`) and `apps/tack-hook/tests/{decisions,forward}.rs` (T3),
 `apps/desktop/src-tauri/tests/signals.rs` (Unix signals, stays).
 
-### T2 (processes: job objects, signals): 37
+### T2 (processes: job objects, signals): 49
 - apps/desktop/src-tauri/tests/app/language_shutdown.rs (1)
 - apps/desktop/src-tauri/tests/app/relaunch.rs (3)
-- apps/desktop/src-tauri/tests/app/shutdown.rs (2)
+- apps/desktop/src-tauri/tests/app/shutdown.rs (3)
 - crates/assist/tests/infrastructure/claude_headless.rs (2)
 - crates/assist/tests/infrastructure/cli_process.rs (1)
 - crates/assist/tests/infrastructure/codex_exec.rs (1)
@@ -37,8 +37,10 @@ comment): the providers hook tests (`hook_listener`, `hook_decisions`, `hook_sup
 - crates/process/tests/process_group_child.rs (6)
 - crates/process/tests/process_table.rs (4)
 - crates/providers/tests/infrastructure/path_binary_locator.rs (1)
-- crates/runs/tests/infrastructure/real_modules.rs (1)
+- crates/runs/tests/infrastructure/real_modules.rs (2)
+- crates/sessions/tests/infrastructure/real_session.rs (6)
 - crates/terminals/tests/infrastructure/output_waits.rs (2)
+- crates/terminals/tests/infrastructure/real_pty.rs (4)
 - crates/terminals/tests/infrastructure/shutdown.rs (3)
 
 ### T3 (hook transport): 35
