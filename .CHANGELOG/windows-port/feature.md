@@ -144,3 +144,38 @@ Same lines as PLAN.md (S1–S8).
   real Recycle Bin: ignored, refuses to run without `TACK_TEST_REAL_TRASH=1`, run by CI's Windows job
   only, and empties from the Recycle Bin what it put there. A held folder cannot be renamed on Windows,
   so the swapped-folder trash test stays Unix only.
+- T7: the Windows bundle is an NSIS installer for x86_64 (`--bundles nsis`; `bundle.targets` stays
+  Linux's), installing for the current user (`installMode` `currentUser`: `%LOCALAPPDATA%\Tack IDE`,
+  `HKCU`, no UAC), so the in-app updater runs the next installer as the same user. No `.msi`: Tauri's
+  installs per machine, which needs administrator rights.
+- T7: WebView2 through `downloadBootstrapper` (silent), Tauri's default and recommendation for a
+  small installer: Windows 11 and an up-to-date Windows 10 have WebView2, and the installer fetches
+  Microsoft's bootstrapper only where it is missing (the network is needed then). `embedBootstrapper`
+  (+1.8 MB) only helps Windows 7, which WebView2 no longer supports; the offline installer adds 127 MB.
+- T7: `tack-hook.exe` is the sidecar: the stage script builds `tack-hook.exe` for a `*-windows-*`
+  triple and stages it as `tack-hook-<triple>.exe`, which the bundler installs beside `tack-ide.exe`.
+  It runs in Git's `sh` (on the PATH on GitHub's runners and with Git for Windows).
+- T7: the app updates itself when the bundler marked its executable as the NSIS installer's
+  (`tauri::utils::platform::bundle_type`, the same mark the updater reads to ask for
+  `windows-x86_64-nsis`): `Installation::WindowsInstaller`. `latest.json` names `windows-x86_64-nsis`
+  and `windows-x86_64`, both the `-setup.exe` (Tauri 2's updater takes the installer itself, no zip).
+- T7: the updater plugin's install on Windows starts the installer and calls `process::exit` at once,
+  skipping the app's shutdown (sessions saved for restore, terminals and jobs ended, the database
+  closed, the log flushed). So on Windows `install_update` keeps the verified installer
+  (`AppUpdates::take_installer`); the shutdown hands it to `run` (`AfterShutdown`, `AppExit`), which
+  runs it after the log is closed: passive, with `/R` when the user chose "Restart to update" (a
+  relaunch of the old executable would race the installer replacing it), without it when the app is
+  just closed (the next start is the new version). The UI is unchanged: its copy ("restart to use it;
+  if you wait, it applies the next time you open the app") holds. `on_before_exit` was set aside: it
+  runs inside the install, on an async worker, where the shutdown (which blocks on the runtime) cannot.
+- T7: Authenticode is optional, on the installer only, in a job of its own (`windows-sign`: signtool,
+  the `.pfx` imported into the runner account's store in one step and removed at the end), as
+  `apple-sign` keeps Apple's secrets from the build. The programs inside stay unsigned: signing them
+  would happen while bundling, with the certificate in the build job, and a file an installer writes
+  has no download mark for SmartScreen. The updater's minisign signature is made after, over the
+  signed installer. Certificates issued since June 2023 cannot be exported as a `.pfx` (hardware or
+  cloud keys): with one, that step calls the signing service's tool instead.
+- T7: the build is one reusable workflow (`windows-bundle.yml`) called by the release and by
+  `windows-preview.yml` (a push to `windows-port` or `desktop-ports`), which installs the installer
+  silently on the runner, checks the install folder, the bundle mark and the `HKCU` registration, and
+  uninstalls it. The release's gate runs on Windows too.

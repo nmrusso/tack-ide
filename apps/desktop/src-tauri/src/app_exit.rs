@@ -7,14 +7,20 @@
 //! window that looks usable (its commands would fail, their state not managed) is left showing
 //! while the app exits. A failure the user must act on (the old build's folders could not move)
 //! is also shown to them in a native dialog: a desktop launch has no stderr to read.
+//!
+//! On Windows an update the user installed is the next release's installer, which runs once the
+//! app has shut down and its log is closed (`install_after_run`; the installer replaces the app's
+//! files, and the process ends as it starts).
 
 use std::error::Error;
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_dialog::{Dialog, DialogExt, MessageDialogButtons, MessageDialogKind};
+
+use crate::updater::UpdateInstaller;
 
 /// The title of the dialog a failed setup shows.
 const DIALOG_TITLE: &str = "Tack IDE";
@@ -65,13 +71,31 @@ impl<R: Runtime> EndingApp for AppHandle<R> {
     }
 }
 
-/// Shared by `setup` (which reports its failure) and `run` (which turns the run into a code).
+/// Shared by `setup` (which reports its failure), the shutdown (which hands over an update's
+/// installer) and `run` (which turns the run into a code, then runs the installer).
 #[derive(Debug, Clone, Default)]
 pub struct AppExit {
     setup_failed: Arc<AtomicBool>,
+    installer: Arc<Mutex<Option<UpdateInstaller>>>,
 }
 
 impl AppExit {
+    /// The shutdown is done: `installer` runs once the log is closed (Windows).
+    pub fn install_after_run(&self, installer: UpdateInstaller) {
+        *self
+            .installer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(installer);
+    }
+
+    /// The installer to run now that the app has shut down, if an update left one.
+    pub fn take_installer(&self) -> Option<UpdateInstaller> {
+        self.installer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+    }
+
     /// `setup` failed (logged here): the run fails whatever code the event loop ends with.
     pub fn setup_failed(&self, error: &dyn Error) {
         tracing::error!(%error, "the app failed to set up");

@@ -9,10 +9,12 @@ How Tack IDE is packaged, signed and released (TECHNICAL.md §6.1, App updates).
 | AppImage                 | Runs from anywhere (`chmod +x`, then run it)          | In-app: signed releases, user confirms         |
 | `.deb`                   | `/usr/bin/tack-ide`, menu entry, icons                | Through the package (`apt`/`dpkg`), no in-app  |
 | `.dmg` (macOS universal) | `Tack IDE.app`, dragged to Applications               | In-app (`.app.tar.gz`): signed, user confirms  |
+| `-setup.exe` (Windows)   | `%LOCALAPPDATA%\Tack IDE` for the user, no admin rights; Start menu entry, uninstaller | In-app (the next installer): signed, user confirms |
 
 Each carries `tack-hook` next to the app's executable, which is where the app looks for it (in a
 debug build it also looks in the cargo target dir): `/usr/bin/tack-hook` in the `.deb` and the
-AppImage, `Contents/MacOS/tack-hook` in the `.app`. Without it the app runs without hooks. It is the
+AppImage, `Contents/MacOS/tack-hook` in the `.app`, `tack-hook.exe` beside `tack-ide.exe` in the
+Windows install folder. Without it the app runs without hooks. It is the
 bundles' sidecar (`bundle.externalBin`), which `tauri.bundle.conf.json` adds to `tauri.conf.json`
 for a bundle build only (`pnpm -C apps/desktop build`): the app's build script copies each sidecar
 and fails when it is not staged, so `cargo build`, `cargo test` and `tauri dev` run without it.
@@ -22,6 +24,16 @@ Apple secrets it is signed **ad hoc** (`bundle.macOS.signingIdentity` is `-`), w
 needs to run it at all, and not notarized: users allow it once (see "Trying a macOS build"). With
 them, the release signs it with the Developer ID and notarizes it.
 
+The Windows installer (NSIS, x86_64) installs for the current user only (`installMode`
+`currentUser`): no UAC prompt, registered under `HKCU`. The app needs the WebView2 runtime, which
+Windows 11 and an up-to-date Windows 10 have; where it is missing the installer downloads
+Microsoft's bootstrapper and runs it silently (`webviewInstallMode` `downloadBootstrapper`, Tauri's
+default: the installer stays a few MB, at the price of needing the network then). Without a code
+signing certificate the installer is unsigned and SmartScreen warns on its first run (see "Trying a
+Windows build"); with one, the release signs the installer (Authenticode). The programs it installs
+are not signed either way: signing them happens while bundling, which would put the certificate in
+the build job, and a file the installer writes carries no download mark for SmartScreen to check.
+
 Both carry the desktop entry `usr/share/applications/Tack IDE.desktop` (named after `productName`) with
 `StartupWMClass=tack-ide`, which is the app id of the app's windows (TECHNICAL.md §6.1, Window
 identity), and the icon in every usual size (`usr/share/icons/hicolor/<size>/apps/tack-ide.png`). An
@@ -30,10 +42,14 @@ AppImageLauncher has added its entry.
 
 The in-app updater is compiled in only when the build has **both** an updater public key and an
 endpoint (`TACK_UPDATER_PUBKEY`, `TACK_UPDATER_ENDPOINT`, read at compile time), and it runs
-only from an AppImage or a macOS `.app` (its executable in `<name>.app/Contents/MacOS/`). A local
-build, or the `.deb`, never checks for updates. An update is
+only from an AppImage, a macOS `.app` (its executable in `<name>.app/Contents/MacOS/`) or the app
+the Windows installer installed (the bundler marks its executable). A local build, or the `.deb`,
+never checks for updates. An update is
 downloaded and installed only after the user confirms; it takes effect on the next start, and open
-sessions come back through the normal restore flow.
+sessions come back through the normal restore flow. On Windows the update is the new release's
+installer: the app keeps it, verified, and runs it once it has shut down (passive, with a progress
+window), on "Restart to update" (the installer then starts the new version) or when the app is
+closed.
 
 ## One-time setup
 
@@ -83,6 +99,22 @@ sessions come back through the normal restore flow.
 
    Without them the macOS app is signed ad hoc and not notarized; in-app updates still work.
 
+4. Optional, for a Windows installer SmartScreen does not warn about: an Authenticode code signing
+   certificate (paid; an EV one, or an OV one once it has built a reputation), exported with its key
+   as a `.pfx`. Set both secrets, or neither (the `plan` job fails on one):
+
+   | Kind     | Name                           | Value                                                       |
+   | -------- | ------------------------------ | ----------------------------------------------------------- |
+   | Secret   | `WINDOWS_CERTIFICATE`          | the `.pfx`, in base64 (`base64 -w0 cert.pfx`)               |
+   | Secret   | `WINDOWS_CERTIFICATE_PASSWORD` | the `.pfx`'s password                                       |
+   | Variable | `WINDOWS_TIMESTAMP_URL`        | optional; an RFC 3161 timestamp server (default DigiCert's) |
+
+   Certificates issued since June 2023 keep their key on a hardware token or in a cloud signing
+   service and cannot be exported as a `.pfx`: then `windows-sign`'s signing step must call that
+   service's tool instead (for example Azure Artifact Signing's), with its credentials as the
+   secrets. Without a certificate the installer is unsigned; in-app updates still work (they are
+   signed with the updater's key).
+
 ### Recommended: protect the tags and the key
 
 The workflow runs without these settings; only the repository's owner can turn them on. Without them,
@@ -95,8 +127,8 @@ whoever can push a `v*` tag can run a workflow file of their own with the signin
    - Optionally, required reviewers (the run then waits for an approval in each job that names it).
    - Add `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as environment secrets.
    - In `release.yml`, add `environment: release` to the `sign` job (it uses the key) and to the `plan`
-     job (it checks that there is one), and merge that. The Apple secrets can move there too: then
-     add it to `apple-sign` as well.
+     job (it checks that there is one), and merge that. The Apple and Windows secrets can move there
+     too: then add it to `apple-sign` and `windows-sign` as well.
    - Then delete the two repository secrets. In another order, a release in between is unsigned.
 
 ## Cutting a release
@@ -112,22 +144,30 @@ whoever can push a `v*` tag can run a workflow file of their own with the signin
    ```
 
 3. The `Release` workflow (`.github/workflows/release.yml`) checks that the tag matches
-   `tauri.conf.json`, runs the gate on Linux and macOS, builds the Linux bundles and the macOS app
-   (`macos-bundle.yml`), signs and notarizes the macOS app when the Apple secrets exist
-   (`apple-sign`), signs the updates in a job of its own and **drafts** a release with:
+   `tauri.conf.json`, runs the gate on Linux, macOS and Windows, builds the Linux bundles, the macOS
+   app (`macos-bundle.yml`) and the Windows installer (`windows-bundle.yml`), signs and notarizes the
+   macOS app when the Apple secrets exist (`apple-sign`), signs the Windows installer when its
+   certificate exists (`windows-sign`), signs the updates in a job of its own and **drafts** a
+   release with:
    - `tack-ide_<version>_amd64.AppImage` (+ `.sig` when signed)
    - `tack-ide_<version>_amd64.deb`
    - `tack-ide_<version>_universal.dmg`
    - `tack-ide_<version>_universal.app.tar.gz` (+ `.sig` when signed): the macOS app for the updater
+   - `tack-ide_<version>_x64-setup.exe` (+ `.sig` when signed): the Windows installer, which is also
+     the update
    - `latest.json` (when signed): the updater's manifest (`apps/desktop/scripts/updater-manifest.sh`),
-     pointing `linux-x86_64` at the AppImage and `darwin-aarch64` and `darwin-x86_64` at the
-     `.app.tar.gz`, each with its signature.
+     pointing `linux-x86_64` at the AppImage, `darwin-aarch64` and `darwin-x86_64` at the
+     `.app.tar.gz` and `windows-x86_64` (and `windows-x86_64-nsis`, which the installed app asks for
+     first) at the installer, each with its signature.
    Before drafting, it checks that every bundle carries the hook: `dpkg -c` on the `.deb` must list
    `./usr/bin/tack-hook`, and the AppImage, extracted (`--appimage-extract`), must have an
    executable `squashfs-root/usr/bin/tack-hook`. The desktop entry of each must name the app's windows
    and its icon. The `.app` must have `Contents/MacOS/tack-hook`, it and the app universal
    (`lipo -archs`: `x86_64 arm64`), signed (`codesign --verify`), with the bundle id and the version
-   in `Info.plist`; the `.dmg` must hold that app and the `.app.tar.gz` must unpack to it. It also
+   in `Info.plist`; the `.dmg` must hold that app and the `.app.tar.gz` must unpack to it. The
+   installer, run silently (`/S`) on the runner, must put `tack-ide.exe` (marked as the installer's)
+   and `tack-hook.exe` in `%LOCALAPPDATA%\Tack IDE`, register the app for the user with the version,
+   and its uninstaller must remove them. It also
    checks that each signature is of `TACK_UPDATER_PUBKEY`'s key and names the version: the app
    refuses an update whose signature does not name the version `latest.json` announces, so an older
    release cannot be offered as a newer one.
@@ -141,8 +181,9 @@ Automated tests cannot cover these; run them on a clean Linux desktop session (n
 
 - **The tag drafts the release**: pushing the `v*` tag ran the `Release` workflow to the end and
   left a **draft** (not published) release with the AppImage, the `.deb`, the `.dmg`, the
-  `.app.tar.gz` and, when signed, their `.sig` files and `latest.json`. `latest.json` names the tag's
-  version, and its URLs point at this release's AppImage and `.app.tar.gz`.
+  `.app.tar.gz`, the `-setup.exe` and, when signed, their `.sig` files and `latest.json`.
+  `latest.json` names the tag's version, and its URLs point at this release's AppImage,
+  `.app.tar.gz` and `-setup.exe`.
 - **The `.deb` installs and runs from the menu**: `sudo apt install ./tack-ide_<version>_amd64.deb`,
   then start "Tack IDE" from the desktop menu (not a terminal). It opens, finds `claude` /
   `codex` from the login shell's `PATH`, and a session starts.
@@ -163,6 +204,36 @@ On a Mac (Apple Silicon, and Intel when one is at hand), from the draft's `.dmg`
 - **Hooks reach the app**: a Claude session goes `working` then `idle`/`waiting`.
 - **It updates**, when signed: an installed older signed release offers this version after the draft
   is published, installs it after you confirm, and the next start runs the new version.
+
+On Windows (10 or 11, x86_64), from the draft's `-setup.exe`:
+
+- **It installs without administrator rights and opens**: run the installer (unsigned: as in
+  "Trying a Windows build"); no UAC prompt; the app opens from the Start menu, its window shows its
+  own UI, it finds `claude` / `codex` as the user's terminal does, and a session starts in
+  PowerShell.
+- **Hooks reach the app**: a Claude session goes `working` then `idle`/`waiting`.
+- **It updates**, when signed: an installed older signed release offers this version after the draft
+  is published; after you confirm and choose "Restart to update", the installer runs with a progress
+  window and starts the new version, and the open sessions come back.
+- Settings → Apps → Installed apps → Tack IDE → Uninstall removes it.
+
+## Trying a Windows build
+
+A push to the `windows-port` or `desktop-ports` branch runs `Windows preview`
+(`.github/workflows/windows-preview.yml`), which builds the installer as the release does (no
+Authenticode signature, no updater), installs it on the runner, checks it and uninstalls it, and keeps
+it for 14 days as the run's artifact `windows-bundles`, with no tag and no release. Download it from
+the run's page (Summary → Artifacts; it comes as a `.zip`), or:
+
+```bash
+gh run download <run id> -R <owner>/<repo> -n windows-bundles
+```
+
+Run `tack-ide_<version>_x64-setup.exe`. It is not signed, so SmartScreen stops it first ("Windows
+protected your PC"): choose **More info**, then **Run anyway**. (If the file's Properties show an
+**Unblock** box, ticking it before running does the same.) The installer asks for no administrator
+rights; the app is then in the Start menu as Tack IDE. A preview build has no updater: install the
+next one over it.
 
 ## Trying a macOS build
 
@@ -203,6 +274,10 @@ After that it opens as any app.
 - The same holds for the Apple secrets: the macOS app is built signed ad hoc, and `apple-sign`, a job
   that runs only Xcode's tools, signs it with the Developer ID (the certificate in one step, in a
   keychain of its own, deleted at the end) and notarizes it (the Apple ID in another step).
+- And for the Windows certificate: the installer is built unsigned, and `windows-sign`, a job that
+  runs only the Windows SDK's `signtool`, signs it (the certificate in one step, in the runner
+  account's store, removed at the end). The updater's signature is made afterwards, over the signed
+  installer.
 - Rust, Node and pnpm are pinned to exact versions at the top of the workflow (`RUST_VERSION`,
   `NODE_VERSION`, `PNPM_VERSION`); the Tauri CLI and every package come from the lockfiles. Not
   pinned: the runner image and its `apt` packages, and what the AppImage bundler downloads
@@ -231,6 +306,15 @@ pnpm -C apps/desktop build --target universal-apple-darwin --bundles app,dmg
 The stage script builds `tack-hook` for both architectures and joins them with `lipo`
 (`tack-hook-universal-apple-darwin`). The app and the `.dmg` land in
 `target/universal-apple-darwin/release/bundle/{macos,dmg}/`.
+
+On Windows (Git for Windows installed: the stage script runs in its `sh`):
+
+```bash
+pnpm -C apps/desktop build --bundles nsis
+```
+
+The hook is staged as `tack-hook-x86_64-pc-windows-msvc.exe`; the installer lands in
+`target/release/bundle/nsis/` (the bundler downloads NSIS on first use).
 
 A local build has no updater. To try the updater end to end, build signed against a test key pair
 (kept outside the repository) and a test endpoint:

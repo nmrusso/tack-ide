@@ -24,6 +24,11 @@
 - S7 infrastructure (crates/resources/tests/infrastructure/live_process_stats.rs, sampling_job.rs) — on Windows through `sysinfo`: this process with its memory; its CPU time between PowerShell's `TotalProcessorTime` before and after; a busy `cmd.exe` child in its tree with CPU and private bytes; an ended or killed-but-unwaited child is gone; the job samples while watched.
 - S6 infrastructure (crates/files/tests/infrastructure/explorer_reveal.rs, Windows only) — reveal runs Explorer with `/select,"<path>"` as Windows hands it to the program (a batch file records `%*`: a name with a space and commas, the root), never a `\\?\` path; an Explorer that cannot run is a reveal error; nothing outside the root is revealed.
 - S6 infrastructure (crates/files/tests/infrastructure/trash.rs, Windows CI only, `TACK_TEST_REAL_TRASH=1`) — a file, a folder and a link go to the Recycle Bin, the link's target untouched; the root and what is outside it are refused.
+- S8 app (apps/desktop/src-tauri/tests/app/bundle_config.rs) — the Windows installer installs for the current user (`installMode` `currentUser`) and fetches the WebView2 bootstrapper only when WebView2 is missing (`downloadBootstrapper`, silent); the `.ico` is in the icon list.
+- S8 app (apps/desktop/src-tauri/tests/app/stage_tack_hook.rs) — a Windows build stages `tack-hook.exe` as `binaries/tack-hook-x86_64-pc-windows-msvc.exe`, the bundler's name, and nothing without `.exe`.
+- S8 app (apps/desktop/src-tauri/tests/app/updater.rs) — an executable the NSIS installer installed updates in-app, one with no bundle or an `.msi`'s does not; with the build's settings the updater is on there; `latest.json` offers `windows-x86_64-nsis` and `windows-x86_64` the installer with its signature.
+- S8 app (apps/desktop/src-tauri/tests/app/relaunch.rs) — after the shutdown an update's installer runs instead of a relaunch, restarting the app only when a restart was asked; without one a restart relaunches the app.
+- S8 CI (.github/workflows/windows-bundle.yml, via windows-preview.yml on a branch push and release.yml on a tag) — the installer is built; run silently (`/S`) it puts `tack-ide.exe` (marked `__TAURI_BUNDLE_TYPE_VAR_NSS`, so the updater asks for `-nsis`), `tack-hook.exe` and `uninstall.exe` in `%LOCALAPPDATA%\Tack IDE`, registers Tack IDE with the version under `HKCU`, nothing under Program Files; its silent uninstall removes the programs and the registration. The release's `latest.json` must name `windows-x86_64` and `windows-x86_64-nsis`.
 
 ## Ignored on Windows
 Every one is `#[cfg_attr(not(unix), ignore = "Windows port Tn: …")]` (or `"Unix only: …"`), so
@@ -79,13 +84,13 @@ Windows counterpart.
 - crates/terminals/tests/infrastructure/real_pty.rs (8)
 - crates/test-support/tests/process.rs (1)
 
-### T5 (Windows paths: `/…` literals, separators, `\\?\`, file sharing and locks): 676
+### T5 (Windows paths: `/…` literals, separators, `\\?\`, file sharing and locks): 677
 - apps/desktop/src-tauri/tests/app/changes_commands.rs (2)
 - apps/desktop/src-tauri/tests/app/folder_trust.rs (2)
 - apps/desktop/src-tauri/tests/app/language_commands.rs (2)
 - apps/desktop/src-tauri/tests/app/open_work_roots.rs (1)
 - apps/desktop/src-tauri/tests/app/pull_requests.rs (4)
-- apps/desktop/src-tauri/tests/app/updater.rs (3)
+- apps/desktop/src-tauri/tests/app/updater.rs (4)
 - apps/desktop/src-tauri/tests/app/window_identity.rs (2)
 - apps/desktop/src-tauri/tests/instance_lock.rs (2)
 - apps/desktop/src-tauri/tests/legacy_data.rs (4)
@@ -259,9 +264,9 @@ tests run there; 12 then failed on what is not ported yet and are relabelled: T4
 (the trusted folder is not recognized through `\\?\` paths, its fake server a script too) for
 `language_commands.rs` (2), listed with those tasks above.
 
-### Unix only (stay ignored: modes, owners, inodes; a held folder cannot be moved on Windows): 42
+### Unix only (stay ignored: modes, owners, inodes; a held folder cannot be moved on Windows): 43
 - apps/desktop/src-tauri/tests/app/preview_host.rs (1)
-- apps/desktop/src-tauri/tests/app/stage_tack_hook.rs (4)
+- apps/desktop/src-tauri/tests/app/stage_tack_hook.rs (5)
 - apps/desktop/src-tauri/tests/instance_lock.rs (1)
 - apps/desktop/src-tauri/tests/logging.rs (2)
 - crates/arch-tests/tests/fixtures.rs (1)
@@ -280,3 +285,7 @@ tests run there; 12 then failed on what is not ported yet and are relabelled: T4
 
 ## Coverage Notes
 The real app on Windows (installer, SmartScreen, Claude Code hooks) is checked by hand before release.
+Only a tagged release proves the rest of S8: the updater's signature over the installer (`sign`),
+Authenticode signing (`windows-sign`, needs a certificate), and an installed signed release updating
+itself through the next installer (`AppExit` runs it after the shutdown; not reachable from tests:
+an `Update` comes only from a real check).

@@ -1,7 +1,7 @@
 //! What `tauri build` packages (`tauri.conf.json`, plus `tauri.bundle.conf.json` for a bundle):
 //! "Tack IDE" as `tack-ide`, a `.deb` and an AppImage on Linux, an ad-hoc signed `.app` and `.dmg` on
-//! macOS, each with `tack-hook` beside the app's executable, and no updater artifacts: the release
-//! workflow signs the updates after the build.
+//! macOS, an NSIS installer for one user on Windows, each with `tack-hook` beside the app's
+//! executable, and no updater artifacts: the release workflow signs the updates after the build.
 
 #![expect(
     clippy::expect_used,
@@ -117,6 +117,26 @@ fn the_mac_app_is_signed_ad_hoc_unless_the_release_has_an_identity() {
     // Apple Silicon runs no unsigned code: without a Developer ID (`APPLE_SIGNING_IDENTITY`,
     // which overrides this), the app and its sidecar are signed ad hoc.
     assert_eq!(config()["bundle"]["macOS"]["signingIdentity"], "-");
+}
+
+#[test]
+fn the_windows_installer_installs_for_the_user_without_administrator_rights() {
+    // `%LOCALAPPDATA%\Tack IDE`, registered under `HKCU`: no UAC prompt, and the in-app updater
+    // runs the next installer as the same user.
+    assert_eq!(
+        config()["bundle"]["windows"]["nsis"]["installMode"],
+        "currentUser"
+    );
+}
+
+#[test]
+fn the_windows_installer_fetches_webview2_only_when_it_is_missing() {
+    // The bootstrapper is downloaded at install time, and only where WebView2 is not installed
+    // (Windows 11 and an up-to-date Windows 10 have it): the installer stays small.
+    assert_eq!(
+        config()["bundle"]["windows"]["webviewInstallMode"],
+        serde_json::json!({ "type": "downloadBootstrapper", "silent": true })
+    );
 }
 
 #[test]

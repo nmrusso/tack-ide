@@ -19,7 +19,7 @@ use test_support::unix::symlink;
 use tack_ide_lib::relaunch::{
     Relaunch, relaunch_args, relaunch_program, relaunched_from, wait_for_exit,
 };
-use tack_ide_lib::shutdown::on_run_event;
+use tack_ide_lib::shutdown::{AfterShutdown, on_run_event};
 use tauri::test::{mock_builder, mock_context, noop_assets};
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use test_support::{ScratchDir, TIMEOUT, eventually, scratch_dir};
@@ -234,4 +234,30 @@ fn a_request_is_remembered() {
     relaunch.request();
 
     assert!(relaunch.is_requested());
+}
+
+#[test]
+fn after_a_shutdown_without_an_update_to_install_a_restart_relaunches_the_app() {
+    assert_eq!(AfterShutdown::<()>::of(None, true), AfterShutdown::Relaunch);
+    assert_eq!(AfterShutdown::<()>::of(None, false), AfterShutdown::Nothing);
+}
+
+#[test]
+fn an_update_s_installer_runs_after_the_shutdown_and_restarts_the_app_when_asked() {
+    // Windows: the installer replaces the executable a relaunch would start, so it starts the new
+    // version itself; closing the app installs it for the next start.
+    assert_eq!(
+        AfterShutdown::of(Some("installer"), true),
+        AfterShutdown::Install {
+            installer: "installer",
+            restart: true
+        }
+    );
+    assert_eq!(
+        AfterShutdown::of(Some("installer"), false),
+        AfterShutdown::Install {
+            installer: "installer",
+            restart: false
+        }
+    );
 }

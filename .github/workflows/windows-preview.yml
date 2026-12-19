@@ -1,0 +1,26 @@
+# A Windows build to try before a release: on a push to the Windows port's branches, the unsigned
+# installer (no Authenticode signature, no updater) as a workflow artifact, `windows-bundles`, after
+# it was installed, checked and uninstalled on the runner. No tag, no release. It runs on push:
+# `workflow_dispatch` only offers the default branch's workflows.
+# How to run an installer Windows does not know yet: docs/RELEASING.md, "Trying a Windows build".
+name: Windows preview
+
+on:
+  push:
+    branches: [windows-port, desktop-ports]
+
+permissions: {}
+
+concurrency:
+  group: windows-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: Bundle
+    uses: ./.github/workflows/windows-bundle.yml
+    permissions:
+      contents: read
+    with:
+      updater: false
+      retention-days: 14

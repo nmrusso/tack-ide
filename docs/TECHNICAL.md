@@ -2303,12 +2303,23 @@ module touches it.
 
 **App updates**
 
-- Distribution: AppImage and the macOS `.app` in a universal `.dmg` (with Tauri's updater: signed
-  releases, check on startup, user confirms; on macOS the update is the `.app.tar.gz`), and `.deb`
-  (updated through the package, no in-app updater). Every bundle carries `tack-hook` beside the app's
-  executable, as the bundler's sidecar (`tauri.bundle.conf.json`, added for a bundle build only). The
-  macOS app is signed ad hoc, or with a Developer ID and notarized when the release has Apple's
-  secrets.
+- Distribution: AppImage, the macOS `.app` in a universal `.dmg` and the Windows NSIS installer
+  (with Tauri's updater: signed releases, check on startup, user confirms; on macOS the update is the
+  `.app.tar.gz`, on Windows the next installer), and `.deb` (updated through the package, no in-app
+  updater). Every bundle carries `tack-hook` beside the app's executable, as the bundler's sidecar
+  (`tauri.bundle.conf.json`, added for a bundle build only; `tack-hook.exe` on Windows). The macOS
+  app is signed ad hoc, or with a Developer ID and notarized when the release has Apple's secrets.
+- Windows: the installer installs for the user only (`%LOCALAPPDATA%\Tack IDE`, `HKCU`, no
+  administrator rights) and fetches Microsoft's WebView2 bootstrapper only where WebView2 is missing
+  (`downloadBootstrapper`). It is signed (Authenticode, the installer only) when the release has a
+  certificate, unsigned otherwise (SmartScreen warns once). The app updates itself when the bundler
+  marked its executable as the installer's (`Installation::WindowsInstaller`, from
+  `tauri::utils::platform::bundle_type`). The updater plugin's install on Windows runs the installer
+  and ends the process at once, so the app keeps the verified installer instead
+  (`AppUpdates::take_installer`) and runs it after the normal shutdown and once its log is closed
+  (`shutdown::AfterShutdown`, `AppExit`): passive, starting the new version itself when the user
+  chose "Restart to update" (a relaunch of the old executable would race it), or just installing when
+  the app is closed.
 - The signature must name the version announced (`requireSignedVersion`): `latest.json` is not signed, so
   without it an older signed release could be offered as a newer one. How releases are signed:
   `docs/RELEASING.md`.

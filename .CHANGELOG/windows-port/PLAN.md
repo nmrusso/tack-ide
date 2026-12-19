@@ -35,6 +35,7 @@ Depends on: macos-port T1–T2 (portable wait and process module).
   - Scope: navigation_guards (http://tauri.localhost), response guard, preview_host, crates/resources, reveal in Explorer. S6, S7
   - S6 stays open: Windows tests prove the guard, the IPC origin, reveal and the Recycle Bin; the installed app's start is checked by hand (T7).
   - Depends on: T1
-- [ ] T7 Package and release for Windows — agent: rust-feature-builder
+- [>] T7 Package and release for Windows — agent: rust-feature-builder
   - Scope: NSIS bundle, .ico, tack-hook sidecar, updater, release.yml Windows job, latest.json, optional Authenticode signing, docs/RELEASING.md. S8
+  - Built and checked by `windows-preview.yml` (silent install, files, uninstall); finished after a real tagged release proves the updater's signature, the self-update and, with a certificate, Authenticode.
   - Depends on: T2–T6

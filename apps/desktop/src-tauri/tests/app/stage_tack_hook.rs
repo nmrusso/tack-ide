@@ -1,6 +1,7 @@
 //! `scripts/stage-tack-hook.sh` stages `tack-hook` where the bundler takes the sidecar from:
 //! `binaries/tack-hook-<target triple>`, one per target, and for a universal macOS build also each
-//! architecture's (the app's build script copies those) and the two joined by `lipo`.
+//! architecture's (the app's build script copies those) and the two joined by `lipo`. A Windows
+//! target's program is `tack-hook.exe`, staged as `tack-hook-<target triple>.exe`.
 //!
 //! The script runs from a copy of its folder layout in a scratch dir, with `cargo`, `rustc` and
 //! `lipo` replaced by fakes that record what they were asked: nothing is built.
@@ -16,7 +17,8 @@ use test_support::unix::PermissionsExt;
 
 use test_support::{ScratchDir, scratch_dir};
 
-/// `cargo build ... --target <triple>`: writes the triple as the built program.
+/// `cargo build ... --target <triple>`: writes the triple as the built program (`tack-hook.exe`
+/// for a Windows target, as cargo names it).
 const FAKE_CARGO: &str = r#"#!/bin/sh
 target=
 while [ $# -gt 0 ]; do
@@ -24,8 +26,9 @@ while [ $# -gt 0 ]; do
 	shift
 done
 [ -n "$target" ] || { echo "no --target" >&2; exit 1; }
+case $target in *-windows-*) exe=.exe ;; *) exe= ;; esac
 mkdir -p "$CARGO_TARGET_DIR/$target/release"
-printf '%s\n' "$target" > "$CARGO_TARGET_DIR/$target/release/tack-hook"
+printf '%s\n' "$target" > "$CARGO_TARGET_DIR/$target/release/tack-hook$exe"
 "#;
 
 const FAKE_RUSTC: &str = "#!/bin/sh\nprintf 'rustc 1.0.0\\nhost: riscv64gc-unknown-linux-gnu\\n'\n";
@@ -85,10 +88,11 @@ impl Layout {
         command.output().expect("sh")
     }
 
-    fn staged(&self, triple: &str) -> PathBuf {
-        self.dir.path().join(format!(
-            "apps/desktop/src-tauri/binaries/tack-hook-{triple}"
-        ))
+    /// `name`: `<triple>`, or `<triple>.exe` for a Windows target.
+    fn staged(&self, name: &str) -> PathBuf {
+        self.dir
+            .path()
+            .join(format!("apps/desktop/src-tauri/binaries/tack-hook-{name}"))
     }
 
     fn staged_text(&self, triple: &str) -> String {
@@ -157,6 +161,25 @@ fn a_universal_mac_build_gets_both_architectures_and_their_union() {
         "aarch64-apple-darwin\nx86_64-apple-darwin\n"
     );
     assert!(layout.is_executable("universal-apple-darwin"));
+}
+
+#[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: file modes, owners or inodes, which Windows has not"
+)]
+fn a_windows_build_stages_the_hook_s_exe_under_the_bundler_s_name() {
+    let layout = Layout::new();
+
+    let output = layout.stage(Some("x86_64-pc-windows-msvc"));
+
+    assert!(output.status.success(), "{output:?}");
+    // The bundler takes `tack-hook-<triple>.exe` and installs it as `tack-hook.exe`.
+    assert_eq!(
+        layout.staged_text("x86_64-pc-windows-msvc.exe"),
+        "x86_64-pc-windows-msvc\n"
+    );
+    assert!(!layout.staged("x86_64-pc-windows-msvc").exists());
 }
 
 #[test]
