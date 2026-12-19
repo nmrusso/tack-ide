@@ -71,9 +71,8 @@ Same lines as PLAN.md (S1–S8).
   runs a `.cmd`/`.bat` through `cmd.exe` and escapes its arguments for it (refusing what it cannot),
   so the bounded runs (`git`, `gh`, `--version`, assist) need nothing more. `portable-pty` only
   quotes for C programs, so the PTY resolves the program itself on Windows and refuses a batch file
-  whose arguments are not plain (`PtyError::UnsafeBatchArgument`). For T3: Claude's
-  `--settings <json>` and Codex's `-c notify=[…]` hold `"`, so with `claude.cmd`/`codex.cmd` the
-  hook settings must reach the CLI through a file, or the session will not start.
+  whose arguments are not plain (`PtyError::UnsafeBatchArgument`). Claude's `--settings <json>`
+  and Codex's `-c notify=[…]` held `"`: the follow-up below hands them over without one.
 - T4: the terminal's default shell on Windows is PowerShell 7 (`pwsh` on the `Path`), else Windows
   PowerShell, else `%ComSpec%`, else `cmd.exe`. Runs use `powershell.exe -NoLogo -NoProfile
   -Command` there: simple commands (`pnpm run dev`, `exit 3`, `;`) read alike, but a command that
@@ -89,11 +88,11 @@ Same lines as PLAN.md (S1–S8).
   commands; ConPTY redraws what a program prints, so their byte counts do not hold) are "Unix
   only", and Windows' default shell has a test of its own; a session leader (`setsid`), `exec >&-`
   and the login shell's environment are Unix only; what kills a tree or a background job is T2;
-  the raw-input session test stays T4 (the fake would need the console API to read raw, and
+  the raw-input session test is Unix only (the fake would need the console API to read raw, and
   `unsafe` is forbidden). The PTY tests that wait for a process to end (a terminal's program, a
-  session's CLI, a run) are ported to the fake programs but hung on the Windows runner (ConPTY's
-  end, the terminals' session end): T2's, labelled so. `trusting_everything` (test-support)
-  trusts `/` as every folder, also on Windows, where no path starts with it.
+  session's CLI, a run) hung on the Windows runner: fixed by the ConPTY follow-up below.
+  `trusting_everything` (test-support) trusts `/` as every folder, also on Windows, where no path
+  starts with it.
 
 - T2: a process the app starts on Windows goes in a job object of its own that ends everything in it
   when closed (`win32job`, a safe API over the `windows` crate the tree already links; `process-wrap`
@@ -220,3 +219,46 @@ Same lines as PLAN.md (S1–S8).
   `windows-preview.yml` (a push to `windows-port` or `desktop-ports`), which installs the installer
   silently on the runner, checks the install folder, the bundle mark and the `HKCU` registration, and
   uninstalls it. The release's gate runs on Windows too.
+- Merge of T2/T3/T6 with T4: what each side had labelled for the other is settled. T4's "T2"
+  labels (trees, job objects) run on Windows now; the tests T2, T3 and T6 had put under T4 (shell
+  script fakes) start the Rust fake program (`claude-args`, `flooding-claude`, `gh-pr-42`, the
+  `lsp` role, a new `records-args` for the relaunch's stand-in app; the desktop's shell-script
+  fixtures are gone), except what is Unix by nature: the output-flow tests that type POSIX shell
+  commands, the account's shell (Windows accounts name none) and the raw-input session.
+- ConPTY end (T2 follow-up): the hang was not the end but the start. `portable-pty` opens the
+  pseudo console with `PSEUDOCONSOLE_INHERIT_CURSOR`, so ConPTY first sends `ESC[6n` and runs
+  nothing of the program until the terminal answers; T2's terminal tests answered it by hand, the
+  session, run and app tests did not, so their programs never ran and never ended. The flag cannot
+  be dropped without our own ConPTY binding (`unsafe`), and the page cannot be relied on (a session
+  starts before its page attaches, a page reloads). So the PTY host answers the first query itself
+  (`ESC[1;1R`, a new terminal's) and leaves it out of the output (`StartupCursorQuery`, domain,
+  tested everywhere; a query split between reads is found; only the first 4 KiB are looked at, and
+  later queries are the program's own, for the page). Then the end: ConPTY's output pipe reaches
+  EOF only once the pseudo console is closed (its `conhost` holds the write end), so on Windows the
+  waiter closes it (drops the master) right after the program exits and its job is ended, then lets
+  the reader drain to that EOF (at most 2 s) before publishing the exit: the last output precedes
+  the exit. The reader is released from flow control first (`process_ended`), since closing may
+  wait for `conhost` to flush what it painted last.
+- `claude.cmd` / `codex.cmd` (T3/T4 follow-up), decided against resolving npm's shim: npm's
+  `cmd-shim` (7.x) writes `"%_prog%" <args> "%dp0%\<script>" %*` after an `IF EXIST node.exe`
+  choice and a variables block, while pnpm, Yarn, Volta and Scoop write shims of their own;
+  reading a batch file to guess what it runs would trade a clear refusal for silent misreads (and
+  npm's shim already avoids cmd's "Terminate batch job?"). Instead the app's own arguments are made
+  plain for `cmd.exe`:
+  - Claude: `--settings <file>`. The file is this run's (`<data>/tack-ide/hooks/claude-<pid>.json`),
+    shared by its sessions: the settings name only the hook program (sessions are told apart by
+    `TACK_SESSION_ID`), so a file per session would hold the same text; one per run keeps a dev
+    build and an installed app (different hook programs, the same data folder) apart. Written by
+    `PlanLaunchHandler` through a port (`HookSettingsFile`, `PrivateHookSettingsFile`: `0600`,
+    written beside and moved into place, left alone when it holds the settings already, so a
+    running Claude never sees it change); removed when the run stops (`Activity::stop`), and the
+    files of runs whose process is gone are removed at start. Not removed per session: a resumed or
+    restarted session needs it again, and it holds nothing secret. On every platform, so one path
+    is tested everywhere (Claude documents `--settings <file-or-json>`).
+  - Codex: `-c notify=['<program>','codex']`: TOML literal strings take a Windows path as it is and
+    hold no `"`; no space either. A program path holding `'` falls back to a basic string (and a
+    batch file then refuses it). Codex's profiles would need the user's own `config.toml` or
+    `CODEX_HOME`, which the app does not touch.
+  - What stays: a session name, model or extra argument holding what `cmd.exe` reads still makes a
+    `.cmd` CLI refuse to start, with the reason; Claude Code's native installer (`claude.exe`) has
+    no such limit.

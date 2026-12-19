@@ -1,7 +1,7 @@
 //! Fake `codex`. A new session (no arguments) first writes its rollout file as Codex does, under
 //! `codex-sessions/YYYY/MM/DD/` beside the name it was started as: one `session_meta` line with
-//! its id, its cwd and its start time. Then it prints its pid and arguments and runs until it
-//! is killed.
+//! its id, its cwd and its start time. Then it prints its pid and arguments, and reads its input
+//! until it is killed.
 
 use std::fs;
 use std::process;
@@ -53,6 +53,17 @@ pub fn run() -> u8 {
         process::id(),
         arguments.join(" ")
     ));
+    // Reads what is typed, as the real one does: a Windows console echoes input only while a
+    // program reads it (a Unix terminal echoes it anyway).
+    std::thread::spawn(|| {
+        let mut line = String::new();
+        while std::io::stdin()
+            .read_line(&mut line)
+            .is_ok_and(|read| read > 0)
+        {
+            line.clear();
+        }
+    });
     std::thread::sleep(Duration::from_secs(300));
     0
 }

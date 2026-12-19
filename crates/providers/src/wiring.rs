@@ -30,6 +30,7 @@ use crate::domain::model::activity_hook::ActivityHook;
 use crate::domain::services::activity_source::ActivitySource;
 use crate::domain::services::binary_locator::BinaryLocator;
 use crate::domain::services::hook_decisions::HookDecisions;
+use crate::domain::services::hook_settings_file::HookSettingsFile;
 use crate::domain::services::model_catalog::ModelCatalog;
 use crate::domain::services::provider_session_locator::ProviderSessionLocator;
 use crate::infrastructure::mappers::{hook_envelope_mapper, hook_reply_mapper};
@@ -41,6 +42,7 @@ use crate::infrastructure::services::hook_socket_listener::{HookSocketListener, 
 use crate::infrastructure::services::hook_socket_path;
 use crate::infrastructure::services::no_hook_decisions::NoHookDecisions;
 use crate::infrastructure::services::path_binary_locator::PathBinaryLocator;
+use crate::infrastructure::services::private_hook_settings_file::PrivateHookSettingsFile;
 use crate::infrastructure::services::socket_hook_decisions::SocketHookDecisions;
 
 /// How long `<binary> --version` may take before the provider is reported unavailable.
@@ -70,6 +72,8 @@ pub struct ProviderPorts {
     pub models: Arc<dyn ModelCatalog>,
     /// `None`: sessions are planned without hooks.
     pub hook: Option<ActivityHook>,
+    /// Where Claude's hook settings are written when the hook hands them over in a file.
+    pub hook_settings: Arc<dyn HookSettingsFile>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -82,6 +86,7 @@ impl ProviderPorts {
             sessions: no_session_locator(),
             models: no_model_catalog(),
             hook: None,
+            hook_settings: private_hook_settings_file(),
         }
     }
 }
@@ -108,6 +113,7 @@ impl ProviderHandlers {
                 codex_model_catalog(home.join("models_cache.json"))
             }),
             hook,
+            hook_settings: private_hook_settings_file(),
         })
     }
 
@@ -118,11 +124,12 @@ impl ProviderHandlers {
             sessions,
             models,
             hook,
+            hook_settings,
         } = ports;
         Self {
             list_providers: ListProvidersHandler::new(binaries.clone()),
             list_provider_models: ListProviderModelsHandler::new(models),
-            plan_launch: PlanLaunchHandler::new(binaries, hook),
+            plan_launch: PlanLaunchHandler::new(binaries, hook, hook_settings),
             locate_provider_session: LocateProviderSessionHandler::new(sessions),
         }
     }
@@ -135,6 +142,11 @@ pub fn binary_locator(
     version_timeout: Duration,
 ) -> Arc<dyn BinaryLocator> {
     Arc::new(PathBinaryLocator::new(environment, version_timeout))
+}
+
+/// The `HookSettingsFile` on the local disk, private to the user.
+pub fn private_hook_settings_file() -> Arc<dyn HookSettingsFile> {
+    Arc::new(PrivateHookSettingsFile::default())
 }
 
 /// The `ProviderSessionLocator` of an app that does not know where Codex keeps its rollout

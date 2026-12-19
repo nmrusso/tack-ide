@@ -35,15 +35,23 @@ impl TerminalOutput for Output {
     }
 }
 
+/// The shell the terminals run.
+const SHELL: &str = if cfg!(windows) {
+    "powershell.exe"
+} else {
+    "/bin/sh"
+};
+
 /// Terminals as the app builds them (`TerminalHandlers::new`), in this process's environment,
-/// plain terminals running `/bin/sh` (the shell chosen in Settings → General).
+/// plain terminals running `/bin/sh` (PowerShell on Windows), the shell chosen in Settings →
+/// General.
 fn terminal_handlers() -> TerminalHandlers {
     let settings = settings::wiring::SettingsHandlers::in_memory();
     settings
         .update_settings
         .handle(settings::UpdateSettingsCommand {
             general: Some(settings::GeneralSettingsPatch {
-                shell: Some("/bin/sh".to_owned()),
+                shell: Some(SHELL.to_owned()),
                 ..settings::GeneralSettingsPatch::default()
             }),
             ..settings::UpdateSettingsCommand::default()
@@ -74,7 +82,8 @@ fn fixture() -> Fixture {
     Fixture { app, exits }
 }
 
-/// Spawns `/bin/sh` with `sleep 300 &` in it; returns (terminal id, shell pid, job pid).
+/// Spawns the shell with `sleep 300 &` in it (a long `ping` on Windows); returns (terminal id,
+/// shell pid, job pid).
 fn shell_with_background_job(app: &App<MockRuntime>) -> (String, u32, u32) {
     let terminals = app.state::<TerminalHandlers>();
     let output = Arc::new(Output::default());
@@ -92,8 +101,21 @@ fn shell_with_background_job(app: &App<MockRuntime>) -> (String, u32, u32) {
         )
         .expect("spawned")
         .id;
-    write(app, &id, "sleep 300 &\recho PIDS $$ $!\r");
-    let text = || String::from_utf8_lossy(&output.0.lock().expect("lock")).into_owned();
+    if cfg!(windows) {
+        write(
+            app,
+            &id,
+            "$p = Start-Process -FilePath ping.exe -ArgumentList '-n','300','127.0.0.1' -NoNewWindow -PassThru\r",
+        );
+        write(app, &id, "Write-Output (\"PIDS {0} {1}\" -f $PID, $p.Id)\r");
+    } else {
+        write(app, &id, "sleep 300 &\recho PIDS $$ $!\r");
+    }
+    let text = || {
+        test_support::without_escape_sequences(&String::from_utf8_lossy(
+            &output.0.lock().expect("lock"),
+        ))
+    };
     let (shell, job) = eventually_some(TIMEOUT, || {
         text().lines().find_map(|line| {
             let (_, pids) = line.split_once("PIDS ")?;

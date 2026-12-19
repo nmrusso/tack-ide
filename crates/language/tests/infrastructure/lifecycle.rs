@@ -127,8 +127,9 @@ fn stopping_kills_a_server_that_ignores_exit_and_its_helpers() {
         .handle(StopLanguageServerCommand { server_id: id })
         .expect("stopped");
 
-    // Killed after the grace: the waiter reports it (killed by a signal, no exit code).
-    assert_eq!(client.exit(), None);
+    // Killed after the grace: the waiter reports it (killed by a signal, no exit code; on
+    // Windows ended with code 1, as `TerminateProcess` is given).
+    assert_eq!(client.exit(), if cfg!(windows) { Some(1) } else { None });
     assert!(is_gone_soon(pid), "the stubborn server outlived its stop");
     assert!(
         is_gone_soon(helper),

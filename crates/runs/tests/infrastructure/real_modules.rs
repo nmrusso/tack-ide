@@ -263,10 +263,21 @@ fn a_real_run_gets_a_free_port_announces_its_url_and_stops_with_its_children() {
     let taken = TcpListener::bind("0.0.0.0:0").expect("a port");
     let default_port = taken.local_addr().expect("addr").port();
     let pid_file = app.root.path().join("child.pid");
-    let command = format!(
-        "sleep 30 & echo $! > '{}'; printf 'listening on http://0.0.0.0:%s/\\n' \"$PORT\"; wait",
-        pid_file.display()
-    );
+    // A child in the background, its pid in the file, then the URL, in `sh` or PowerShell.
+    let command = if cfg!(windows) {
+        format!(
+            "$child = Start-Process -FilePath ping.exe -ArgumentList '-n','30','127.0.0.1' -NoNewWindow -PassThru; \
+             Set-Content -Path '{}' -Value $child.Id; \
+             Write-Output ('listening on http://0.0.0.0:' + $env:PORT + '/'); \
+             Wait-Process -Id $child.Id",
+            pid_file.display()
+        )
+    } else {
+        format!(
+            "sleep 30 & echo $! > '{}'; printf 'listening on http://0.0.0.0:%s/\\n' \"$PORT\"; wait",
+            pid_file.display()
+        )
+    };
     let configuration = app
         .save("server", &command, Some(default_port))
         .expect("saved");

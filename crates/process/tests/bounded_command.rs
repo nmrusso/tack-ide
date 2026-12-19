@@ -159,6 +159,10 @@ fn output_complete_at_its_marker_does_not_wait_for_a_helper_holding_it_open() {
 }
 
 #[test]
+#[cfg_attr(
+    not(unix),
+    ignore = "Unix only: on Windows a child inherits every inheritable handle of its parent, its output pipe too, whatever its own output, so the helper holds the output and is ended with the command (the marker is for the login shell, read on Unix only)"
+)]
 fn output_complete_at_its_marker_leaves_a_helper_that_let_the_output_go_running() {
     let scratch = scratch_dir();
     let pid_file = scratch.path().join("helper.pid");

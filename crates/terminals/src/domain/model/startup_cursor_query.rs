@@ -1,8 +1,3 @@
-#![cfg_attr(
-    all(not(windows), not(test)),
-    expect(dead_code, reason = "only Windows' pseudo console asks it")
-)]
-
 /// The cursor query a terminal's output opens with on Windows, answered by the PTY host itself.
 ///
 /// A Windows pseudo console (ConPTY, as `portable-pty` opens it, inheriting the cursor) first asks

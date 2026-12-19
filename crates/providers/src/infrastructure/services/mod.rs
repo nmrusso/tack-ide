@@ -8,4 +8,5 @@ pub(crate) mod hook_socket_listener;
 pub(crate) mod hook_socket_path;
 pub(crate) mod no_hook_decisions;
 pub(crate) mod path_binary_locator;
+pub(crate) mod private_hook_settings_file;
 pub(crate) mod socket_hook_decisions;

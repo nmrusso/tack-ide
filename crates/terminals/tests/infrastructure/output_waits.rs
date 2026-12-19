@@ -183,11 +183,25 @@ fn a_process_that_exits_while_its_output_waits_leaves_all_of_it_before_its_exit(
     assert_reader_ended(output);
 }
 
+/// What floods the terminal until it is killed, in the tests' shell (PowerShell on Windows).
+const FLOOD: &str = if cfg!(windows) {
+    "while ($true) { 'flood' }"
+} else {
+    "yes flood"
+};
+
+/// Prints `PID <the shell's pid>`, in the tests' shell.
+const ECHO_PID: &str = if cfg!(windows) {
+    "Write-Output \"PID $PID\""
+} else {
+    "echo PID $$"
+};
+
 #[test]
 fn killing_a_terminal_that_waits_ends_it_and_its_reader() {
     let output = FlowedOutput::new();
     let mut shell = Shell::spawn_into(output.clone());
-    shell.type_line("yes flood");
+    shell.type_line(FLOOD);
     wait_until_full(&output);
 
     shell
@@ -206,7 +220,7 @@ fn killing_a_terminal_that_waits_ends_it_and_its_reader() {
 fn quitting_the_app_ends_the_terminals_that_wait() {
     let output = FlowedOutput::new();
     let mut shell = Shell::spawn_into(output.clone());
-    shell.type_line("echo PID $$; yes flood");
+    shell.type_line(&format!("{ECHO_PID}; {FLOOD}"));
     wait_until_full(&output);
     // The shell may write its prompt or control codes before it on the line; the echo of the
     // command itself has no number.

@@ -187,6 +187,53 @@ fn stop_closes_the_socket() {
 }
 
 #[test]
+fn claudes_hook_settings_go_through_this_runs_file_which_stop_removes() {
+    let dir = short_scratch();
+    let folder = dir.path().join("hooks");
+    let activity =
+        Activity::start_with(socket_in(&dir), Some(hook_program_in(&dir)), clock(), bus())
+            .with_hook_settings_in(&folder);
+    let file = folder.join(format!("claude-{}.json", std::process::id()));
+    assert_eq!(
+        activity.hook().expect("hook").settings_file(),
+        Some(file.as_path())
+    );
+    fs::create_dir_all(&folder).expect("folder");
+    fs::write(&file, "{}").expect("written by a launch");
+
+    activity.stop();
+
+    assert!(!file.exists());
+}
+
+#[test]
+fn the_settings_files_of_runs_that_are_gone_are_removed_at_start() {
+    let dir = short_scratch();
+    let folder = dir.path().join("hooks");
+    fs::create_dir_all(&folder).expect("folder");
+    let mut ended = std::process::Command::new(test_support::fake_program_playing("silent"))
+        .spawn()
+        .expect("started");
+    let ended_pid = ended.id();
+    ended.wait().expect("ended");
+    drop(ended);
+    let gone = folder.join(format!("claude-{ended_pid}.json"));
+    let running = folder.join(format!("claude-{}.json", std::process::id()));
+    let other = folder.join("notes.json");
+    for file in [&gone, &running, &other] {
+        fs::write(file, "{}").expect("written");
+    }
+
+    let activity =
+        Activity::start_with(socket_in(&dir), Some(hook_program_in(&dir)), clock(), bus())
+            .with_hook_settings_in(&folder);
+
+    assert!(!gone.exists(), "an ended run's file is removed");
+    assert!(running.exists() && other.exists());
+    activity.stop();
+}
+
+#[test]
 fn without_the_program_there_is_no_listener_and_no_hook() {
     let dir = short_scratch();
 

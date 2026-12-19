@@ -19,6 +19,9 @@ pub enum ProviderError {
     RelativeWorkingDirectory(String),
     #[error("the activity hook needs absolute UTF-8 paths, got `{0}`")]
     InvalidHookPath(String),
+    /// Claude's hook settings could not be written to their file (`HookSettingsFile`).
+    #[error("cannot write the hook settings to {0}")]
+    HookSettings(String),
     #[error("invalid launch options: {0}")]
     InvalidLaunchOptions(String),
     /// An extra argument repeats a flag the app passes itself (session id, resume, hooks).

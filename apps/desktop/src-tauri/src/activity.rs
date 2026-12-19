@@ -8,6 +8,12 @@
 //! Started before the providers are wired, stopped when the app exits (`shutdown`). Without the
 //! program or the socket, the app runs on without hooks (logged). Its `decisions()` answer the
 //! `PermissionRequest` hooks that wait for the app (the Inbox module).
+//!
+//! Claude's hook settings reach it through a file of this run (`hooks/claude-<pid>.json` in the
+//! app's data folder, written before each Claude launch), not as JSON on its command line: on
+//! Windows npm's `claude.cmd` runs through `cmd.exe`, which a `"` in an argument would derail
+//! (the PTY refuses such a start). The run removes its file when it stops; one a run that ended
+//! without stopping left is removed by the next start.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -23,6 +29,8 @@ pub struct Activity {
     events: Arc<dyn EventBus<ActivityReported>>,
     listener: Option<HookListener>,
     hook: Option<ActivityHook>,
+    /// This run's file of Claude's hook settings, removed when it stops.
+    settings_file: Option<PathBuf>,
 }
 
 impl Activity {
@@ -35,6 +43,8 @@ impl Activity {
     /// Reports buffered per subscriber: parallel subagents fire bursts of hooks, and a
     /// subscriber that falls behind loses reports (sessions and subagents then resync).
     pub const CAPACITY: usize = 4096;
+    /// The folder of the app's data folder the hook settings files are in.
+    pub const HOOKS_DIR: &'static str = "hooks";
 
     /// Production: the default socket, `tack-hook` next to this executable (or, in debug
     /// builds, in the cargo target dir).
@@ -43,12 +53,32 @@ impl Activity {
         let program = std::env::current_exe()
             .ok()
             .and_then(|exe| hook_program_for(&exe, dev_target.as_deref()));
-        Self::start_with(
+        let activity = Self::start_with(
             default_hook_socket_path(),
             program,
             clock,
             Arc::new(BroadcastEventBus::<ActivityReported>::new(Self::CAPACITY)),
-        )
+        );
+        match dirs::data_dir() {
+            Some(data_dir) => activity
+                .with_hook_settings_in(&storage::app_data_dir_in(&data_dir).join(Self::HOOKS_DIR)),
+            None => activity,
+        }
+    }
+
+    /// Claude's hook settings go through this run's file in `folder` (`claude-<pid>.json`),
+    /// removed by `stop`. The files of runs that are gone are removed now.
+    #[must_use]
+    pub fn with_hook_settings_in(mut self, folder: &Path) -> Self {
+        remove_files_of_ended_runs(folder);
+        let file = folder.join(settings_file_name(std::process::id()));
+        self.hook = self.hook.take().and_then(|hook| {
+            hook.with_settings_file(file.clone())
+                .inspect_err(|error| tracing::warn!(%error, "no activity hook"))
+                .ok()
+        });
+        self.settings_file = self.hook.is_some().then_some(file);
+        self
     }
 
     /// Listens on `socket_path` when `program` exists; publishes on `events`.
@@ -62,6 +92,7 @@ impl Activity {
             events,
             listener: None,
             hook: None,
+            settings_file: None,
         };
         let Some(program) = program else {
             tracing::warn!(
@@ -105,10 +136,45 @@ impl Activity {
     }
 
     /// Stops the listener (releasing the hooks that wait for a decision) and removes its
-    /// socket. Idempotent.
+    /// socket and this run's hook settings file. Idempotent.
     pub fn stop(&self) {
         if let Some(listener) = &self.listener {
             listener.stop();
+        }
+        if let Some(file) = &self.settings_file {
+            match std::fs::remove_file(file) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    tracing::warn!(%error, file = %file.display(), "hook settings file left");
+                }
+            }
+        }
+    }
+}
+
+/// The hook settings file of the run with process id `pid`.
+fn settings_file_name(pid: u32) -> String {
+    format!("claude-{pid}.json")
+}
+
+/// Removes from `folder` the hook settings files whose run is gone (its process no longer runs).
+fn remove_files_of_ended_runs(folder: &Path) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let pid = name
+            .to_str()
+            .and_then(|name| name.strip_prefix("claude-"))
+            .and_then(|rest| rest.strip_suffix(".json"))
+            .and_then(|pid| pid.parse::<u32>().ok());
+        if let Some(pid) = pid
+            && pid != std::process::id()
+            && !process::process_table::is_running(pid)
+        {
+            std::fs::remove_file(entry.path()).ok();
         }
     }
 }

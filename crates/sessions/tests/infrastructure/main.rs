@@ -14,6 +14,7 @@
 
 mod activity_mapping;
 mod activity_status;
+mod batch_file_clis;
 mod hook_frames;
 mod linked_worktree_folders;
 mod real_session;

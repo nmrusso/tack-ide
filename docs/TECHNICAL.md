@@ -374,6 +374,14 @@ own too ("Save for later"): a set of kind `single`.
     revoked): a shell seen exiting (`process::process_table::is_exiting`) counts as ended, so what
     it left still goes and its exit is not held back by a page that does not read.
   - A terminal that waits counts as printing (`CountTerminalOutput`), so its session does not look idle.
+- **Windows' pseudo console** (ConPTY, as `portable-pty` opens it, inheriting the cursor) first
+  asks the terminal where its cursor is (`ESC[6n`) and runs nothing of the program until it is
+  answered. The PTY host answers that first query itself, as a new terminal would (`ESC[1;1R`),
+  and leaves it out of the output (`StartupCursorQuery`): a terminal no page shows yet would
+  otherwise never start, and a page's own answer would reach the program as typed input. Later
+  queries are the program's and go to the page. The pseudo console's output reaches its end only
+  once the console is closed, so when the program exits the waiter closes it first and then lets
+  the reader drain (up to 2 s), and the exit still comes after the last output.
 - Every terminal belongs to a session (`session_id`), and the PTY receives
   `TACK_SESSION_ID` in its env to correlate hooks. Other modules start terminals with
   `StartTerminal` (a typed session id and a launch); the UI's `SpawnTerminal` is its text form,
@@ -424,13 +432,19 @@ own too ("Save for later"): a set of kind `single`.
   (`portable-pty` quotes for C programs only), so a batch file is started there only when every
   argument is plain (letters, digits and `-_.,:;=/\+@#$*?~'[]{}`, no `%`, `!`, `^`, `&`, `|`, `<`,
   `>`, `"`, `(`, `)` nor control characters); otherwise the terminal fails to start, naming the
-  argument (`PtyError::UnsafeBatchArgument`).
+  argument (`PtyError::UnsafeBatchArgument`). The app's own arguments are plain for it (Claude's
+  hook settings go through a file, Codex's `notify` as TOML literal strings; see Status); a
+  session name, model or extra argument that is not makes a session of npm's `claude.cmd` or
+  `codex.cmd` fail to start, with that reason. npm's shim is not resolved to the `node` and script
+  it runs: npm's, pnpm's, Yarn's, Volta's and Scoop's shims each have their own shape, and
+  guessing what a batch file runs from its text is not safer than refusing; Claude Code's own
+  installer gives `claude.exe`, which has no such limit.
 - **`launch_plan`** (domain service): builds the command for *new* or *resume*:
 
 | Provider | New                                                                  | Resume                     |
 | -------- | -------------------------------------------------------------------- | -------------------------- |
-| Claude   | `claude --session-id <uuid> --name <name> --settings <hooks.json>`  | `claude --resume <uuid> …` |
-| Codex    | `codex -c notify=[…]`                                                | `codex resume <id>`        |
+| Claude   | `claude --session-id <uuid> --name <name> --settings <hooks file>`  | `claude --resume <uuid> …` |
+| Codex    | `codex -c notify=['…','codex']`                                      | `codex resume <id>`        |
 
 - **`LaunchOptions`** (per session, chosen in the New session dialog, persisted, reused on restart and
   resume; the last choice is remembered per project and provider):
@@ -465,14 +479,21 @@ own too ("Save for later"): a set of kind `single`.
   - Claude: hooks (`UserPromptSubmit` → Working, `Notification` → Waiting with reason, `Stop` → Idle,
     `SessionStart` → Idle and its `session_id` becomes the session's provider session id (new after
     `/clear`), `PostToolUseFailure` with `is_interrupt` → Idle, `SessionEnd`) injected with `--settings`,
-    **without touching `~/.claude/settings.json`**. The hook runs a small binary (`tack-hook`) that
+    **without touching `~/.claude/settings.json`**. `--settings` names a file of this run of the app,
+    `<data>/tack-ide/hooks/claude-<pid>.json` (written before each Claude launch when it does not hold
+    the settings already, `0600`, moved into place whole; `HookSettingsFile`), not the JSON itself:
+    no `"` on the command line, which npm's `claude.cmd` on Windows could not take. Every session of
+    the run shares it (it names the hook program only; `TACK_HOOK_SOCKET` tells sessions apart); the
+    run removes it when it stops, and the next start removes those of runs that are gone. A failed
+    write fails the launch (`ProviderError::HookSettings`). The hook runs a small binary (`tack-hook`) that
     sends the event to the app over a Unix socket (a named pipe on Windows). On Windows the hook
     runs without a shell (`"command": "<folder>\\tack-hook.exe"`, `"args": ["claude"]`; Claude Code
     2.1.139 and later): a shell command runs there in Git Bash, or in PowerShell when Git Bash is
     missing, and no one quoting suits both. Esc interrupts a turn without any hook: a Claude
     session Working whose terminal prints nothing (its spinner stopped) for 10 s is Idle.
-  - Codex: `notify` via `-c` (`notify=["<tack-hook>", "codex"]`; Codex appends the JSON as the last
-    argument). Fallback: heuristic based on output activity. On Windows a command line holds at most
+  - Codex: `notify` via `-c` (`notify=['<tack-hook>','codex']`, TOML literal strings, no space: no
+    `"`, for npm's `codex.cmd`; a basic string for a path holding a `'`; Codex appends the JSON as
+    the last argument). Fallback: heuristic based on output activity. On Windows a command line holds at most
     32 767 characters, so a notification longer than that cannot reach `tack-hook.exe`.
   - A `presentation/event_handlers` translates each signal into `ReportSessionActivity`.
 - **`tack-hook`** (`apps/tack-hook`, a separate binary): built with the app and found **next to the
@@ -2395,7 +2416,7 @@ described.
 
 | Area                         | Limitation                                                                                   |
 | ---------------------------- | -------------------------------------------------------------------------------------------- |
-| Platform                     | **Linux** released; macOS and Windows being ported (§1.2): the previews' snapshots, native keys and response guard are WebKitGTK's (Linux only, §3.5 Preview). On Windows, for now: Claude Code's hooks need 2.1.139 or later there (they run without a shell); a process's start time is known to the second, so one started less than a second after a resource sample counts no CPU until the next (§3.5 Resources). |
+| Platform                     | **Linux** released; macOS and Windows being ported (§1.2): the previews' snapshots, native keys and response guard are WebKitGTK's (Linux only, §3.5 Preview). On Windows, for now: Claude Code's hooks need 2.1.139 or later there (they run without a shell); with npm's `claude.cmd` or `codex.cmd`, a session whose name, model or extra arguments hold what `cmd.exe` would run (`"`, `%`, `&`, `(`…) does not start (§3.5 Provider); a process's start time is known to the second, so one started less than a second after a resource sample counts no CPU until the next (§3.5 Resources). |
 | Processes                    | No daemon: closing the app stops every CLI, terminal, run and language server. A session comes back as its **conversation** (`--resume` / `resume <id>`), not as its process; runs are not restored (§1.2, §4.2, Runs). |
 | Codex status                 | Codex reports through `notify` only: no permission decisions (the Inbox lists a waiting Codex session as "open session" only), and terminal output activity is the fallback for Working / Idle. Its hooks rarely name a folder, so its location is polled from its process's folder (§3.5 Provider, Inbox). |
 | Codex resume                 | A Codex session whose id was never bound (no `thread-id` from `notify` and no matching rollout file) cannot be resumed; it can only be restarted fresh (§3.5 Session, Provider). |

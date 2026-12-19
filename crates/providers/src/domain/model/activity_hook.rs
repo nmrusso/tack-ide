@@ -6,13 +6,16 @@ use crate::domain::types::provider_kind::ProviderKind;
 /// How a session's CLI reports its activity to the app (TECHNICAL.md §3.5 Provider, Status):
 /// its hooks run `program` (`tack-hook`), which writes each hook to the app's `socket`.
 ///
-/// Both paths are absolute and valid UTF-8 (they end up in a JSON settings document and in the
-/// environment).
+/// Its paths are absolute and valid UTF-8 (they end up in a JSON settings document, on a command
+/// line and in the environment).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActivityHook {
     program: PathBuf,
     socket: PathBuf,
     run: HookRun,
+    /// Where Claude's hook settings are written, to name the file on its command line
+    /// (`--settings <file>`) instead of the JSON itself; `None`: the JSON is the argument.
+    settings_file: Option<PathBuf>,
 }
 
 /// How Claude runs a hook's command.
@@ -56,7 +59,30 @@ impl ActivityHook {
             program,
             socket,
             run: HookRun::native(),
+            settings_file: None,
         })
+    }
+
+    /// The same hook, with Claude's hook settings handed over in `file` (written before each
+    /// Claude launch): a command line then holds its path, never a `"`, so a batch file (npm's
+    /// `claude.cmd` on Windows, which `cmd.exe` runs) can be started with it.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHookPath` when `file` is not absolute or not UTF-8.
+    pub fn with_settings_file(self, file: PathBuf) -> Result<Self, ProviderError> {
+        if !file.is_absolute() || file.to_str().is_none() {
+            return Err(ProviderError::InvalidHookPath(file.display().to_string()));
+        }
+        Ok(Self {
+            settings_file: Some(file),
+            ..self
+        })
+    }
+
+    /// Where Claude's hook settings are written, when they go through a file.
+    pub fn settings_file(&self) -> Option<&Path> {
+        self.settings_file.as_deref()
     }
 
     /// The same hook, run by Claude as `run` says rather than as this platform's default.

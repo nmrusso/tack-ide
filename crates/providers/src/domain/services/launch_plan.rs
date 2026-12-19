@@ -1,17 +1,21 @@
 //! Domain service: the command line that starts a provider session (TECHNICAL.md §3.5 Provider).
 //!
 //! New sessions:
-//! - Claude: `claude --session-id <uuid> [--name <name>] [--settings <hooks json>]`. The app
-//!   chooses the id, so it never has to be discovered; the name is passed only when it is not
+//! - Claude: `claude --session-id <uuid> [--name <name>] [--settings <hooks file or json>]`. The
+//!   app chooses the id, so it never has to be discovered; the name is passed only when it is not
 //!   blank. With an `ActivityHook`, `--settings` subscribes every event in
 //!   `ClaudeHook::SUBSCRIBED_EVENTS` to the hook program and `TACK_HOOK_SOCKET` goes in the
 //!   environment. `--settings` adds to the user's own settings and hooks; it never replaces them
-//!   (verified on `claude 2.1.346`, TECHNICAL.md §3.5 Provider).
+//!   (verified on `claude 2.1.346`, TECHNICAL.md §3.5 Provider). It names the hook's settings file
+//!   when it has one (`ActivityHook::settings_file`, written by whoever plans the launch with
+//!   [`claude_hook_settings`]), else holds the JSON.
 //! - Codex: plain `codex` (it takes no session id or name at launch). With an `ActivityHook`,
-//!   `-c notify=["<hook program>", "codex"]` makes Codex run the hook program after every turn
+//!   `-c notify=['<hook program>','codex']` makes Codex run the hook program after every turn
 //!   (`agent-turn-complete`, the JSON as its last argument), with `TACK_HOOK_SOCKET` in the
 //!   environment. It overrides a `notify` of the user's `~/.codex/config.toml` for this session
-//!   only (Codex takes one `notify` program).
+//!   only (Codex takes one `notify` program). TOML literal strings (`'…'`, no escapes, so a
+//!   Windows path's backslashes stay as they are) and no space: no `"`, so a batch file (npm's
+//!   `codex.cmd`) can be started with it; a path that holds a `'` takes a basic string.
 //!
 //! Resumed sessions (the CLI's own session, conversation included):
 //! - Claude: `claude --resume <uuid> [--name <name>] [--settings <hooks json>]`.
@@ -79,7 +83,7 @@ pub fn resume_session(
             let mut args = vec!["--resume".to_owned(), claude_session_id(session_id)?];
             args.extend(claude_name(name));
             if let Some(hook) = hook {
-                args.extend(["--settings".to_owned(), claude_hook_settings(hook)]);
+                args.extend(["--settings".to_owned(), claude_settings_argument(hook)]);
                 env.push(hook.env());
             }
             args
@@ -120,7 +124,7 @@ pub fn new_session(
         ProviderKind::Claude => {
             let mut args = new_claude_session(session_id, name)?;
             if let Some(hook) = hook {
-                args.extend(["--settings".to_owned(), claude_hook_settings(hook)]);
+                args.extend(["--settings".to_owned(), claude_settings_argument(hook)]);
                 env.push(hook.env());
             }
             args
@@ -209,7 +213,7 @@ fn ensure_absolute(cwd: &std::path::Path) -> Result<(), ProviderError> {
 /// `PermissionRequest`, which takes one (`*`, every tool) and waits for the app's decision
 /// (`DECISION_HOOK_TIMEOUT_SECS`). `command` is a shell command line (`HookRun::Shell`), or the
 /// program alone with `"args": ["claude"]` (`HookRun::Exec`, no shell).
-fn claude_hook_settings(hook: &ActivityHook) -> String {
+pub fn claude_hook_settings(hook: &ActivityHook) -> String {
     let command = |timeout: u64| match hook.run() {
         HookRun::Shell => json!({
             "type": "command",
@@ -245,7 +249,15 @@ fn claude_hook_settings(hook: &ActivityHook) -> String {
     json!({ "hooks": hooks }).to_string()
 }
 
-/// `notify=["<hook program>", "codex"]`, a TOML override (`-c`) of Codex's `notify`: Codex
+/// `--settings`' value: the hook's settings file, when it has one, else the settings' JSON.
+fn claude_settings_argument(hook: &ActivityHook) -> String {
+    hook.settings_file().map_or_else(
+        || claude_hook_settings(hook),
+        |file| file.to_string_lossy().into_owned(),
+    )
+}
+
+/// `notify=['<hook program>','codex']`, a TOML override (`-c`) of Codex's `notify`: Codex
 /// runs that program after each turn with the notification's JSON as one more argument.
 fn codex_notify_config(hook: &ActivityHook) -> String {
     let argv: Vec<String> = hook
@@ -253,7 +265,7 @@ fn codex_notify_config(hook: &ActivityHook) -> String {
         .iter()
         .map(|arg| toml_string(arg))
         .collect();
-    format!("notify=[{}]", argv.join(", "))
+    format!("notify=[{}]", argv.join(","))
 }
 
 fn new_codex_session(session_id: Option<&str>) -> Result<Vec<String>, ProviderError> {
@@ -263,8 +275,18 @@ fn new_codex_session(session_id: Option<&str>) -> Result<Vec<String>, ProviderEr
     }
 }
 
-/// A TOML basic string: quoted, with `"`, `\\` and control characters escaped.
+/// A TOML string of `text`: a literal one (`'text'`, taken as it is) when it holds no `'` nor
+/// control character, else a basic one.
 fn toml_string(text: &str) -> String {
+    if text.contains('\'') || text.chars().any(char::is_control) {
+        toml_basic_string(text)
+    } else {
+        format!("'{text}'")
+    }
+}
+
+/// A TOML basic string: quoted, with `"`, `\\` and control characters escaped.
+fn toml_basic_string(text: &str) -> String {
     let mut quoted = String::with_capacity(text.len() + 2);
     quoted.push('"');
     for character in text.chars() {

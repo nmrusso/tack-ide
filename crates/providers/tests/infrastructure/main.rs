@@ -20,6 +20,7 @@ mod codex_notify_contract;
 mod codex_rollout_locator;
 mod hook_decisions;
 mod hook_listener;
+mod hook_settings_file;
 // The named pipe's own (Windows only: a Unix socket has none of it).
 #[cfg(windows)]
 mod hook_pipe;
