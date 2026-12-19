@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::model::activity_hook::ActivityHook;
+use crate::domain::model::activity_hook::{ActivityHook, HookRun};
 use crate::domain::types::claude_hook::ClaudeHook;
 
 const SESSION_ID: &str = "01890a5d-ac96-774b-bcce-b302099a8057";
@@ -15,12 +15,19 @@ fn claude(session_id: Option<&str>, name: Option<&str>) -> Result<PlannedLaunch,
     )
 }
 
+/// A hook Claude runs through a shell, whatever the platform.
 fn hook() -> ActivityHook {
     ActivityHook::new(
         PathBuf::from("/opt/tack ide/tack-hook"),
         PathBuf::from("/run/user/1000/tack-ide/hooks.sock"),
     )
     .expect("valid hook")
+    .run_as(HookRun::Shell)
+}
+
+/// `unix` or `windows`, whichever is an absolute path here.
+fn absolute(unix: &str, windows: &str) -> PathBuf {
+    PathBuf::from(if cfg!(windows) { windows } else { unix })
 }
 
 fn claude_with_hooks(name: Option<&str>) -> PlannedLaunch {
@@ -395,6 +402,51 @@ fn a_permission_request_hook_matches_every_tool_and_may_wait_for_the_user() {
     );
     // Outlasts the hook's own wait for a decision (1 h).
     const { assert!(DECISION_HOOK_TIMEOUT_SECS > ClaudePermissionRequest::DECISION_WAIT.as_secs()) };
+}
+
+#[test]
+fn without_a_shell_the_hook_settings_give_the_program_and_its_provider_apart() {
+    let program = absolute(
+        "/opt/tack ide/tack-hook",
+        r"C:\Program Files\Tack IDE\tack-hook.exe",
+    );
+    let hook = ActivityHook::new(
+        program.clone(),
+        absolute(
+            "/run/user/1000/tack-ide/hooks.sock",
+            r"\\.\pipe\tack-ide-hooks-0123",
+        ),
+    )
+    .expect("valid hook")
+    .run_as(HookRun::Exec);
+    let launch = new_session(
+        ProviderKind::Claude,
+        absolute("/usr/bin/claude", r"C:\tools\claude.exe"),
+        absolute("/home/someone/project", r"C:\work\project"),
+        Some(SESSION_ID),
+        None,
+        Some(&hook),
+    )
+    .expect("planned");
+    let settings: Value =
+        serde_json::from_str(launch.args.last().expect("settings")).expect("JSON settings");
+
+    let command = |timeout: u64| {
+        serde_json::json!({
+            "type": "command",
+            "command": program.to_str().expect("utf-8"),
+            "args": ["claude"],
+            "timeout": timeout,
+        })
+    };
+    for (event, groups) in settings["hooks"].as_object().expect("hooks object") {
+        let expected = if event == "PermissionRequest" {
+            serde_json::json!([{ "matcher": "*", "hooks": [command(DECISION_HOOK_TIMEOUT_SECS)] }])
+        } else {
+            serde_json::json!([{ "hooks": [command(HOOK_TIMEOUT_SECS)] }])
+        };
+        assert_eq!(groups, &expected, "{event}");
+    }
 }
 
 #[test]

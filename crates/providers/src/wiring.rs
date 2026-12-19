@@ -12,6 +12,7 @@
 //! With the `test-support` feature (tests only, enabled from `[dev-dependencies]`), the ports
 //! have test defaults (`ProviderPorts::with_defaults`).
 
+#[cfg(unix)]
 use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -36,12 +37,10 @@ use crate::infrastructure::services::bus_activity_source::BusActivitySource;
 use crate::infrastructure::services::codex_model_cache::CodexModelCache;
 use crate::infrastructure::services::codex_rollout_locator::CodexRolloutLocator;
 use crate::infrastructure::services::hook_frame_reader;
-#[cfg(unix)]
 use crate::infrastructure::services::hook_socket_listener::{HookSocketListener, ListenerRules};
 use crate::infrastructure::services::hook_socket_path;
 use crate::infrastructure::services::no_hook_decisions::NoHookDecisions;
 use crate::infrastructure::services::path_binary_locator::PathBinaryLocator;
-#[cfg(unix)]
 use crate::infrastructure::services::socket_hook_decisions::SocketHookDecisions;
 
 /// How long `<binary> --version` may take before the provider is reported unavailable.
@@ -179,62 +178,27 @@ pub fn codex_home(environment: &[(String, String)]) -> Option<PathBuf> {
         .filter(|home| home.is_absolute())
 }
 
-#[cfg(all(unix, any(test, feature = "test-support")))]
-pub use crate::infrastructure::services::hook_socket_listener::ListenerRules as HookListenerRules;
+#[cfg(any(test, feature = "test-support"))]
+pub use crate::infrastructure::services::hook_socket_listener::{
+    ListenerRules as HookListenerRules, UserId as HookUserId,
+};
 
-/// The listening end of the hook pipeline (a Unix socket `tack-hook` writes to). Each hook
-/// frame is published on the bus it was started with as `ActivityReported`. Stops on `stop` or
-/// drop.
-#[cfg(unix)]
+/// The listening end of the hook pipeline (a Unix socket `tack-hook` writes to; a named pipe on
+/// Windows). Each hook frame is published on the bus it was started with as `ActivityReported`.
+/// Stops on `stop` or drop.
 pub struct HookListener {
     socket: HookSocketListener,
 }
 
-/// The listening end of the hook pipeline, which Windows does not have yet: it never starts
-/// (`start` says so), and the app runs without hooks.
-#[cfg(not(unix))]
-pub struct HookListener {
-    never: std::convert::Infallible,
-}
-
-#[cfg(not(unix))]
-impl HookListener {
-    /// # Errors
-    ///
-    /// Always `Unsupported`: no hook transport on this platform yet.
-    pub fn start(
-        _socket_path: PathBuf,
-        _clock: Arc<dyn Clock>,
-        _events: Arc<dyn EventBus<ActivityReported>>,
-    ) -> io::Result<Self> {
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "no hook transport on this platform yet",
-        ))
-    }
-
-    pub fn socket_path(&self) -> &Path {
-        match self.never {}
-    }
-
-    pub fn decisions(&self) -> Arc<dyn HookDecisions> {
-        match self.never {}
-    }
-
-    pub fn stop(&self) {
-        match self.never {}
-    }
-}
-
-#[cfg(unix)]
 impl HookListener {
     /// Listens on `socket_path`: its directory is created private (0700) if needed, the socket is
-    /// 0600, and a stale socket left by a dead app is replaced.
+    /// 0600, and a stale socket left by a dead app is replaced. On Windows `socket_path` names a
+    /// pipe (`\\.\pipe\…`) that only the user's account may open.
     ///
     /// # Errors
     ///
-    /// `AddrInUse` when another live app listens there; an I/O error when the path holds something
-    /// else or the directory belongs to another user.
+    /// `AddrInUse` when another live app listens there (on Windows: the pipe exists); an I/O
+    /// error when the path holds something else or the directory belongs to another user.
     pub fn start(
         socket_path: PathBuf,
         clock: Arc<dyn Clock>,
@@ -287,11 +251,21 @@ const _: () = assert!(hook_envelope_mapper::VERSION == hook_reply_mapper::VERSIO
 
 /// The app's hook socket: `$XDG_RUNTIME_DIR/tack-ide/hooks.sock`, or
 /// `/tmp/tack-ide-<uid>/hooks.sock` without a usable `XDG_RUNTIME_DIR`.
+#[cfg(unix)]
 pub fn default_hook_socket_path() -> PathBuf {
     hook_socket_path(std::env::var_os("XDG_RUNTIME_DIR").as_deref())
 }
 
+/// The app's hook pipe: `\\.\pipe\tack-ide-hooks-<random>`, another each call (each start of
+/// the app), so no other process can claim it first. `tack-hook` learns it from the session's
+/// environment (`TACK_HOOK_SOCKET`).
+#[cfg(windows)]
+pub fn default_hook_socket_path() -> PathBuf {
+    hook_socket_path::fresh_pipe()
+}
+
 /// `default_hook_socket_path` for a given `XDG_RUNTIME_DIR` value.
+#[cfg(unix)]
 pub fn hook_socket_path(xdg_runtime_dir: Option<&OsStr>) -> PathBuf {
     hook_socket_path::resolve(xdg_runtime_dir)
 }

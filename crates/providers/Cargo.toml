@@ -27,6 +27,13 @@ process.workspace = true
 # The owner of the hook socket (`getuid`) and who connects to it (`SO_PEERCRED`).
 nix = { workspace = true, features = ["socket", "user"] }
 
+[target.'cfg(windows)'.dependencies]
+# The hook transport: a named pipe only the user's account may open.
+interprocess.workspace = true
+widestring.workspace = true
+# The pipe's random name.
+uuid = { workspace = true, features = ["v4", "std"] }
+
 [features]
 # Test defaults of the ports (`ProviderPorts::with_defaults`) for this module's tests and the tests
 # of the modules using its contract. Enabled only from `[dev-dependencies]`, never in the app.

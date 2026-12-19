@@ -1,6 +1,6 @@
 //! `tack-hook`: what every Claude hook and Codex `notify` of an app session runs (TECHNICAL.md
 //! §3.5 Provider, Status). Reads the payload (JSON) and sends it to the app as one frame on its
-//! Unix socket, tagged with the session's `TACK_SESSION_ID`:
+//! Unix socket (a named pipe on Windows), tagged with the session's `TACK_SESSION_ID`:
 //!
 //! - `tack-hook claude` (the default): the hook payload on stdin.
 //! - `tack-hook codex <json>`: Codex appends the notification's JSON as the last argument and
@@ -44,16 +44,13 @@
 //!
 //! Socket: `$TACK_HOOK_SOCKET` (the app sets it on the session), else
 //! `$XDG_RUNTIME_DIR/tack-ide/hooks.sock`, else `/tmp/tack-ide-<uid>/hooks.sock`
-//! (same default as `providers`' `hook_socket_path`). Windows has no hook transport yet: there
-//! the hook connects to nothing and sends nothing.
+//! (same default as `providers`' `hook_socket_path`). Windows: the app's named pipe
+//! (`\\.\pipe\tack-ide-hooks-<random>`), whose name only `$TACK_HOOK_SOCKET` gives; without it
+//! nothing is sent.
 
 use std::env;
 use std::ffi::OsString;
-use std::fs::File;
 use std::io::{self, ErrorKind, Read, Write};
-use std::net::Shutdown;
-#[cfg(unix)]
-use std::os::unix::net::UnixStream as HookStream;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
@@ -162,16 +159,14 @@ fn forward(
     .then(random_request_id)
     .flatten();
     let body = envelope(provider, &session_id, fired, request_id.as_deref(), payload)?;
-    let mut stream = HookStream::connect(socket_path()).ok()?;
-    stream.set_write_timeout(Some(budget)).ok()?;
-    write_frame(&mut stream, &body).ok()?;
+    let stream = HookStream::connect(&socket_path()?, budget).ok()?;
+    write_frame(&stream, &body).ok()?;
     let Some(request_id) = request_id else {
-        return stream.shutdown(Shutdown::Write).ok();
+        return stream.finish().ok();
     };
     // The write side stays open: the app reads its closing as the hook going away.
     progress.send(Progress::Waiting).ok()?;
-    stream.set_read_timeout(Some(decision_wait())).ok()?;
-    let reply = match read_frame(&mut stream) {
+    let reply = match stream.read_reply(decision_wait()) {
         Ok(reply) => reply,
         // The read timed out: the app is there and did not answer.
         Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
@@ -180,7 +175,7 @@ fn forward(
                 "request_id": request_id,
                 "wait_over": true,
             });
-            return write_frame(&mut stream, farewell.to_string().as_bytes()).ok();
+            return write_frame(&stream, farewell.to_string().as_bytes()).ok();
         }
         Err(_) => return None,
     };
@@ -191,21 +186,22 @@ fn forward(
 /// Names this run's request: 128 random bits from the system, in hex; `None` when it gives none.
 fn random_request_id() -> Option<String> {
     let mut random = [0_u8; 16];
-    File::open("/dev/urandom")
-        .and_then(|mut source| source.read_exact(&mut random))
-        .ok()?;
+    getrandom::fill(&mut random).ok()?;
     Some(format!("{:032x}", u128::from_ne_bytes(random)))
 }
 
 /// Sends one frame: `u32` big-endian length, then the body.
-fn write_frame(stream: &mut HookStream, body: &[u8]) -> io::Result<()> {
+fn write_frame(stream: &HookStream, body: &[u8]) -> io::Result<()> {
     let length = u32::try_from(body.len()).map_err(|_| ErrorKind::InvalidInput)?;
-    stream.write_all(&length.to_be_bytes())?;
-    stream.write_all(body)
+    let mut frame = Vec::with_capacity(body.len() + 4);
+    frame.extend_from_slice(&length.to_be_bytes());
+    frame.extend_from_slice(body);
+    stream.write_all(&frame)?;
+    stream.flush()
 }
 
 /// One frame from the app.
-fn read_frame(stream: &mut HookStream) -> io::Result<Vec<u8>> {
+fn read_frame(stream: &mut impl Read) -> io::Result<Vec<u8>> {
     let mut length = [0_u8; 4];
     stream.read_exact(&mut length)?;
     let length = usize::try_from(u32::from_be_bytes(length)).unwrap_or(usize::MAX);
@@ -269,72 +265,126 @@ fn envelope(
     wrap(&payload).filter(|body| body.len() <= MAX_FRAME_BYTES)
 }
 
-fn socket_path() -> PathBuf {
-    non_empty_var("TACK_HOOK_SOCKET").map_or_else(
+#[cfg(unix)]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the same signature as on Windows, where the pipe has no default"
+)]
+fn socket_path() -> Option<PathBuf> {
+    Some(non_empty_var("TACK_HOOK_SOCKET").map_or_else(
         || default_socket_path(env::var_os("XDG_RUNTIME_DIR").as_deref()),
         PathBuf::from,
-    )
+    ))
 }
 
+/// The app's pipe, which has no default name (the app picks a new one each start).
+#[cfg(windows)]
+fn socket_path() -> Option<PathBuf> {
+    non_empty_var("TACK_HOOK_SOCKET").map(PathBuf::from)
+}
+
+#[cfg(unix)]
 fn default_socket_path(xdg_runtime_dir: Option<&std::ffi::OsStr>) -> PathBuf {
     match xdg_runtime_dir
         .map(Path::new)
         .filter(|dir| dir.is_absolute())
     {
         Some(runtime) => runtime.join("tack-ide").join("hooks.sock"),
-        None => fallback_socket_dir().join("hooks.sock"),
+        None => PathBuf::from("/tmp")
+            .join(format!("tack-ide-{}", nix::unistd::getuid()))
+            .join("hooks.sock"),
     }
 }
+
+/// The connection to the app: a Unix socket.
+#[cfg(unix)]
+struct HookStream(std::os::unix::net::UnixStream);
 
 #[cfg(unix)]
-fn fallback_socket_dir() -> PathBuf {
-    PathBuf::from("/tmp").join(format!("tack-ide-{}", nix::unistd::getuid()))
-}
-
-#[cfg(not(unix))]
-fn fallback_socket_dir() -> PathBuf {
-    env::temp_dir().join("tack-ide")
-}
-
-/// The connection to the app, which Windows does not have yet: it never connects, so a hook
-/// sends nothing and exits at once.
-#[cfg(not(unix))]
-struct HookStream(std::convert::Infallible);
-
-#[cfg(not(unix))]
 impl HookStream {
-    fn connect(_path: PathBuf) -> io::Result<Self> {
-        Err(ErrorKind::Unsupported.into())
+    /// Connects to `path`; writes give up after `budget`.
+    fn connect(path: &Path, budget: Duration) -> io::Result<Self> {
+        let stream = std::os::unix::net::UnixStream::connect(path)?;
+        stream.set_write_timeout(Some(budget))?;
+        Ok(Self(stream))
     }
 
-    fn set_write_timeout(&self, _timeout: Option<Duration>) -> io::Result<()> {
-        match self.0 {}
+    /// The app's reply, waited for up to `wait` (`WouldBlock` or `TimedOut` past it).
+    fn read_reply(&self, wait: Duration) -> io::Result<Vec<u8>> {
+        self.0.set_read_timeout(Some(wait))?;
+        read_frame(&mut &self.0)
     }
 
-    fn set_read_timeout(&self, _timeout: Option<Duration>) -> io::Result<()> {
-        match self.0 {}
+    /// Ends the connection after the frame: the app reads its end.
+    fn finish(self) -> io::Result<()> {
+        self.0.shutdown(std::net::Shutdown::Write)
     }
 
-    fn shutdown(&self, _how: Shutdown) -> io::Result<()> {
-        match self.0 {}
+    fn write_all(&self, bytes: &[u8]) -> io::Result<()> {
+        (&self.0).write_all(bytes)
+    }
+
+    fn flush(&self) -> io::Result<()> {
+        (&self.0).flush()
     }
 }
 
-#[cfg(not(unix))]
-impl Read for HookStream {
-    fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
-        match self.0 {}
-    }
-}
+/// The connection to the app: its named pipe. `main` bounds the whole run (`budget`), so a
+/// write needs no bound of its own; a read cannot have one, so the reply is read on a thread
+/// of its own and waited for.
+#[cfg(windows)]
+struct HookStream(
+    std::sync::Arc<
+        interprocess::os::windows::named_pipe::DuplexPipeStream<
+            interprocess::os::windows::named_pipe::pipe_mode::Bytes,
+        >,
+    >,
+);
 
-#[cfg(not(unix))]
-impl Write for HookStream {
-    fn write(&mut self, _buffer: &[u8]) -> io::Result<usize> {
-        match self.0 {}
+#[cfg(windows)]
+impl HookStream {
+    fn connect(path: &Path, budget: Duration) -> io::Result<Self> {
+        use interprocess::ConnectWaitMode;
+        use interprocess::os::windows::named_pipe::{DuplexPipeStream, pipe_mode};
+
+        DuplexPipeStream::<pipe_mode::Bytes>::connect_by_path_with_wait_mode(
+            path,
+            ConnectWaitMode::Timeout(budget),
+        )
+        .map(|pipe| Self(std::sync::Arc::new(pipe)))
     }
 
-    fn flush(&mut self) -> io::Result<()> {
-        match self.0 {}
+    fn read_reply(&self, wait: Duration) -> io::Result<Vec<u8>> {
+        let (reply, replied) = mpsc::sync_channel(1);
+        let pipe = self.0.clone();
+        thread::spawn(move || {
+            reply.send(read_frame(&mut &*pipe)).ok();
+        });
+        replied
+            .recv_timeout(wait)
+            .unwrap_or_else(|error| match error {
+                mpsc::RecvTimeoutError::Timeout => Err(ErrorKind::TimedOut.into()),
+                mpsc::RecvTimeoutError::Disconnected => Err(ErrorKind::BrokenPipe.into()),
+            })
+    }
+
+    /// Ends the connection after the frame (`write_frame` waited until the app read it).
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the same signature as on Unix, where ending the socket can fail"
+    )]
+    fn finish(self) -> io::Result<()> {
+        drop(self);
+        Ok(())
+    }
+
+    fn write_all(&self, bytes: &[u8]) -> io::Result<()> {
+        Write::write_all(&mut &*self.0, bytes)
+    }
+
+    /// Waits until the app read what was written (the pipe drops nothing when closed then).
+    fn flush(&self) -> io::Result<()> {
+        Write::flush(&mut &*self.0)
     }
 }
 
@@ -346,8 +396,7 @@ fn non_empty_var(name: &str) -> Option<OsString> {
 mod tests {
     use super::*;
 
-    // Unix only: the fallback names the uid (`nix`, a Unix dependency); Windows has no hook
-    // transport yet.
+    // Unix only: Windows has no default (the app's pipe has a name of its own each start).
     #[test]
     #[cfg(unix)]
     fn the_default_socket_is_under_the_runtime_dir_with_a_tmp_fallback() {
@@ -429,6 +478,7 @@ mod tests {
             DECISION_WAIT,
             providers::ClaudePermissionRequest::DECISION_WAIT
         );
+        #[cfg(unix)]
         for xdg_runtime_dir in [Some("/run/user/1000"), Some("relative"), None] {
             let xdg_runtime_dir = xdg_runtime_dir.map(std::ffi::OsStr::new);
             assert_eq!(
@@ -439,10 +489,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        not(unix),
-        ignore = "Windows port T3: no /dev/urandom on Windows; the hook transport there brings its own randomness"
-    )]
     fn a_request_id_is_random_and_one_the_app_takes() {
         let ids: Vec<String> = (0..2).filter_map(|_| random_request_id()).collect();
 

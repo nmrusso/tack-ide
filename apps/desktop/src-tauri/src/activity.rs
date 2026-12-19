@@ -26,8 +26,12 @@ pub struct Activity {
 }
 
 impl Activity {
-    /// The program Claude hooks run.
-    pub const HOOK_PROGRAM: &'static str = "tack-hook";
+    /// The program Claude hooks run (`tack-hook.exe` on Windows).
+    pub const HOOK_PROGRAM: &'static str = if cfg!(windows) {
+        "tack-hook.exe"
+    } else {
+        "tack-hook"
+    };
     /// Reports buffered per subscriber: parallel subagents fire bursts of hooks, and a
     /// subscriber that falls behind loses reports (sessions and subagents then resync).
     pub const CAPACITY: usize = 4096;

@@ -1,26 +1,24 @@
-use std::fs;
-use std::io::{ErrorKind, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, FileTypeExt, PermissionsExt};
-use std::os::unix::net::{UnixDatagram, UnixStream};
+//! The hook listener on either platform: frames in, activity out, who may connect, stopping.
+//! What only a socket file has (its mode, a stale one, its folder) is in `hook_socket_files`;
+//! what only a named pipe has, in `hook_pipe`.
+
+use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use providers::wiring::{HookListener, HookListenerRules, hook_socket_path};
+use providers::wiring::{HookListener, HookListenerRules};
 use providers::{ActivityReported, ClaudeHook, HookStamp, ProviderActivity};
 use serde_json::json;
 use shared::{BroadcastEventBus, EventBus, FixedClock, Timestamp};
+use test_support::HookStream;
 
 use crate::hook_support::{
     NOW, SESSION_ID, assert_no_more_events, envelope, fixture, frame, listening, listening_with,
-    next_event, send, send_bytes, socket_dir, socket_path,
+    next_event, send, send_bytes,
 };
 
-fn mode(path: &std::path::Path) -> u32 {
-    fs::metadata(path).expect("metadata").permissions().mode() & 0o777
-}
-
-fn start(socket: PathBuf) -> std::io::Result<HookListener> {
+pub fn start(socket: PathBuf) -> std::io::Result<HookListener> {
     let bus: Arc<dyn EventBus<ActivityReported>> =
         Arc::new(BroadcastEventBus::<ActivityReported>::default());
     HookListener::start(socket, Arc::new(FixedClock::new(NOW)), bus)
@@ -87,45 +85,33 @@ fn frames_arrive_in_the_order_they_were_sent() {
     assert_eq!(names, ["UserPromptSubmit", "PreToolUse", "Stop"]);
 }
 
-#[test]
-fn the_socket_is_private_to_the_user() {
-    let on = listening();
-    let socket = on.listener.socket_path();
-
-    assert!(
-        fs::metadata(socket)
-            .expect("socket")
-            .file_type()
-            .is_socket()
-    );
-    assert_eq!(mode(socket), 0o600);
-    assert_eq!(mode(socket.parent().expect("dir")), 0o700);
+/// A user who is not the one running the tests.
+fn someone_else() -> providers::wiring::HookUserId {
+    #[cfg(unix)]
+    return HookListenerRules::default().user + 1;
+    #[cfg(windows)]
+    return "S-1-5-21-1-2-3-1000".to_owned();
 }
 
 #[test]
-fn an_existing_directory_open_to_others_is_made_private() {
-    let dir = socket_dir();
-    let socket = socket_path(&dir);
-    fs::DirBuilder::new()
-        .mode(0o755)
-        .create(socket.parent().expect("dir"))
-        .expect("open dir");
-
-    let _listener = start(socket.clone()).expect("listener");
-
-    assert_eq!(mode(socket.parent().expect("dir")), 0o700);
+fn the_listener_reads_the_user_running_it() {
+    assert_ne!(HookListenerRules::default().user, someone_else());
+    #[cfg(windows)]
+    assert!(
+        HookListenerRules::default().user.starts_with("S-1-5-"),
+        "{}",
+        HookListenerRules::default().user
+    );
 }
 
 #[test]
 fn a_connection_of_another_user_is_dropped_unread() {
     // The test cannot connect as someone else: the listener is told it belongs to someone else.
     let mut on = listening_with(HookListenerRules {
-        user: HookListenerRules::default().user + 1,
+        user: someone_else(),
         ..HookListenerRules::default()
     });
-    let mut stream = UnixStream::connect(on.listener.socket_path()).expect("connect");
-    // macOS refuses the option once the app closed its end too: then a read never blocks.
-    stream.set_read_timeout(Some(Duration::from_secs(1))).ok();
+    let mut stream = HookStream::connect(on.listener.socket_path()).expect("connect");
 
     // It may be closed before the frame is written.
     stream
@@ -133,7 +119,7 @@ fn a_connection_of_another_user_is_dropped_unread() {
         .ok();
 
     assert!(
-        !matches!(stream.read(&mut [0_u8; 1]), Ok(read) if read > 0),
+        !matches!(stream.read_within(&mut [0_u8; 1], Duration::from_secs(1)), Ok(read) if read > 0),
         "nothing is answered"
     );
     assert_no_more_events(&mut on.events);
@@ -179,31 +165,11 @@ fn bad_frames_are_dropped_and_the_listener_keeps_serving() {
 fn a_client_that_never_writes_does_not_stop_the_others() {
     let mut on = listening();
     let socket = on.listener.socket_path().to_path_buf();
-    let _silent = UnixStream::connect(&socket).expect("silent client");
+    let _silent = HookStream::connect(&socket).expect("silent client");
 
     send(&socket, &envelope(fixture("stop")));
 
     next_event(&mut on.events);
-}
-
-#[test]
-fn a_stale_socket_left_by_a_dead_app_is_replaced() {
-    let dir = socket_dir();
-    let socket = socket_path(&dir);
-    fs::create_dir_all(socket.parent().expect("dir")).expect("dir");
-    // A socket file nobody can connect to, as a dead app leaves it. Bound as a datagram socket
-    // (never listening): a dropped stream listener could still accept for a moment while a
-    // process another test forks holds a copy of its descriptor.
-    drop(UnixDatagram::bind(&socket).expect("old socket"));
-    assert!(socket.exists(), "the old socket file stays behind");
-    assert!(
-        UnixStream::connect(&socket).is_err(),
-        "nobody answers on the old socket"
-    );
-
-    let listener = start(socket).expect("listener over a stale socket");
-
-    UnixStream::connect(listener.socket_path()).expect("the new listener answers");
 }
 
 #[test]
@@ -217,33 +183,9 @@ fn a_live_socket_of_another_app_is_not_taken_over() {
         second.err().map(|error| error.kind()),
         Some(ErrorKind::AddrInUse)
     );
+    #[cfg(unix)]
     assert!(socket.exists(), "the first app's socket is untouched");
-}
-
-#[test]
-fn a_file_that_is_not_a_socket_is_left_alone() {
-    let dir = socket_dir();
-    let socket = socket_path(&dir);
-    fs::create_dir_all(socket.parent().expect("dir")).expect("dir");
-    fs::write(&socket, "precious").expect("file");
-
-    assert!(start(socket.clone()).is_err());
-    assert_eq!(fs::read_to_string(&socket).expect("file"), "precious");
-}
-
-#[test]
-fn a_directory_owned_by_someone_else_is_refused() {
-    // `/` is owned by root: the listener must not put its socket in a directory it does not own.
-    if nix_is_root() {
-        return;
-    }
-    let result = start(PathBuf::from("/hooks.sock"));
-
-    assert!(result.is_err());
-}
-
-fn nix_is_root() -> bool {
-    nix::unistd::geteuid().is_root()
+    HookStream::connect(&socket).expect("the first app still answers");
 }
 
 #[test]
@@ -254,8 +196,9 @@ fn stop_removes_the_socket_and_ends_the_listener() {
     on.listener.stop();
     on.listener.stop();
 
+    #[cfg(unix)]
     assert!(!socket.exists());
-    assert!(UnixStream::connect(&socket).is_err());
+    assert!(HookStream::connect(&socket).is_err());
 }
 
 #[test]
@@ -265,7 +208,9 @@ fn dropping_the_listener_stops_it() {
 
     drop(on.listener);
 
+    #[cfg(unix)]
     assert!(!socket.exists());
+    assert!(HookStream::connect(&socket).is_err());
 }
 
 #[test]
@@ -274,7 +219,7 @@ fn a_large_frame_is_read_whole() {
     let mut post = fixture("post_tool_use_in_subagent");
     post["tool_response"]["stdout"] = json!("x".repeat(1024 * 1024));
 
-    let mut stream = UnixStream::connect(on.listener.socket_path()).expect("connect");
+    let mut stream = HookStream::connect(on.listener.socket_path()).expect("connect");
     stream
         .write_all(&frame(envelope(post).to_string().as_bytes()))
         .expect("write");
@@ -287,26 +232,13 @@ fn a_large_frame_is_read_whole() {
 }
 
 #[test]
-fn the_default_socket_is_under_the_runtime_dir_with_a_private_tmp_fallback() {
-    assert_eq!(
-        hook_socket_path(Some("/run/user/1000".as_ref())),
-        PathBuf::from("/run/user/1000/tack-ide/hooks.sock")
-    );
-    let uid = nix::unistd::getuid();
-    let fallback = PathBuf::from(format!("/tmp/tack-ide-{uid}/hooks.sock"));
-    assert_eq!(hook_socket_path(None), fallback);
-    assert_eq!(hook_socket_path(Some("".as_ref())), fallback);
-    assert_eq!(hook_socket_path(Some("relative".as_ref())), fallback);
-}
-
-#[test]
 fn the_listener_waits_for_slow_writers_up_to_a_limit() {
     let mut on = listening();
     let socket = on.listener.socket_path().to_path_buf();
     let body = envelope(fixture("stop")).to_string();
     let bytes = frame(body.as_bytes());
 
-    let mut stream = UnixStream::connect(&socket).expect("connect");
+    let mut stream = HookStream::connect(&socket).expect("connect");
     stream.write_all(&bytes[..10]).expect("first half");
     std::thread::sleep(Duration::from_millis(100));
     stream.write_all(&bytes[10..]).expect("second half");

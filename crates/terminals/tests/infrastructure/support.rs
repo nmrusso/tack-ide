@@ -95,14 +95,20 @@ impl Shell {
                 sink,
             )
             .expect("shell spawned");
-        Self {
+        let shell = Self {
             handlers,
             exits,
             output,
             id: view.id,
             cwd,
             _scratch: scratch,
+        };
+        // ConPTY asks the terminal where its cursor is (`ESC[6n`) and waits for the answer
+        // before the shell runs; the app's terminal (xterm.js) answers, here the test does.
+        if cfg!(windows) {
+            shell.write("\x1b[1;1R");
         }
+        shell
     }
 
     pub fn write(&self, data: &str) {
@@ -126,15 +132,15 @@ impl Shell {
             self.type_line(
                 "$p = Start-Process -FilePath ping.exe -ArgumentList '-n','300','127.0.0.1' -NoNewWindow -PassThru",
             );
-            self.type_line(r#"Write-Output ("PIDS:{0}:{1}:" -f $PID, $p.Id)"#);
+            self.type_line(r#"Write-Output ("PIDS {0} {1}" -f $PID, $p.Id)"#);
         } else {
             self.type_line("sleep 300 &");
-            self.type_line("echo PIDS:$$:$!:");
+            self.type_line("echo PIDS $$ $!");
         }
         self.output.wait_for(|text| {
             text.lines().find_map(|line| {
-                let (_, pids) = line.split_once("PIDS:")?;
-                let mut words = pids.split(':');
+                let (_, pids) = line.split_once("PIDS ")?;
+                let mut words = pids.split_whitespace();
                 let shell_pid = words.next()?.parse::<u32>().ok()?;
                 let job_pid = words.next()?.parse::<u32>().ok()?;
                 Some((shell_pid, job_pid))

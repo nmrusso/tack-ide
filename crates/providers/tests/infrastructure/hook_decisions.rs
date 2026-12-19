@@ -2,11 +2,12 @@
 //! with a `request_id` keeps its connection open; the app answers it through `HookDecisions`
 //! (one reply frame, then the connection closes), releases it without a decision, or reports it
 //! closed when the hook goes away first.
+//!
+//! On Windows the app's end of a waiting hook's pipe closes once the hook closes its own (a pipe
+//! read cannot be cut): `assert_closed` there only checks that nothing more comes, and the
+//! listener's stop answers a waiting hook with no decision rather than closing on it.
 
-use std::error::Error;
-use std::io::{self, ErrorKind, Read, Write};
-use std::net::Shutdown;
-use std::os::unix::net::UnixStream;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::time::Duration;
 
@@ -15,6 +16,7 @@ use providers::{
     ClaudeHook, HookDecisionError, HookRequestId, HookWaitEnd, PermissionDecision, ProviderActivity,
 };
 use serde_json::{Value, json};
+use test_support::HookStream;
 
 use crate::hook_support::{
     SESSION_ID, assert_no_more_events, envelope, fixture, frame, listening, listening_with,
@@ -22,8 +24,8 @@ use crate::hook_support::{
 };
 
 /// A hook that sent `envelope` and waits on its connection.
-fn waiting_hook(socket: &Path, envelope: &Value) -> UnixStream {
-    let mut stream = UnixStream::connect(socket).expect("connect");
+fn waiting_hook(socket: &Path, envelope: &Value) -> HookStream {
+    let mut stream = HookStream::connect(socket).expect("connect");
     stream
         .write_all(&frame(envelope.to_string().as_bytes()))
         .expect("write");
@@ -40,31 +42,34 @@ fn id(text: &str) -> HookRequestId {
     HookRequestId::parse(text).expect("valid id")
 }
 
-/// Reads block at most 3 s. macOS refuses the option (`EINVAL`) once the app closed its end
-/// too; then reads never block.
-fn bound_reads(stream: &UnixStream) {
-    match stream.set_read_timeout(Some(Duration::from_secs(3))) {
-        Err(error) if cfg!(target_vendor = "apple") && error.kind() == ErrorKind::InvalidInput => {}
-        result => result.expect("timeout"),
-    }
-}
+/// How long a read may block.
+const READ_WAIT: Duration = Duration::from_secs(3);
+/// How long nothing must come on Windows, where the app's end stays open (see the module doc).
+const SILENCE: Duration = Duration::from_millis(300);
 
 /// The reply frame the app wrote, then the end of the connection.
-fn read_reply(stream: &mut UnixStream) -> Value {
-    bound_reads(stream);
-    let mut length = [0_u8; 4];
-    stream.read_exact(&mut length).expect("reply length");
-    let mut body = vec![0_u8; u32::from_be_bytes(length) as usize];
-    stream.read_exact(&mut body).expect("reply body");
+fn read_reply(stream: &mut HookStream) -> Value {
+    let body = reply_body(stream);
     assert_closed(stream);
     serde_json::from_slice(&body).expect("JSON reply")
 }
 
-fn assert_closed(stream: &mut UnixStream) {
-    bound_reads(stream);
-    let mut rest = Vec::new();
-    match stream.read_to_end(&mut rest) {
-        Ok(_) => assert!(rest.is_empty(), "nothing after the reply: {rest:?}"),
+fn reply_body(stream: &mut HookStream) -> Vec<u8> {
+    let mut length = [0_u8; 4];
+    stream
+        .read_exact_within(&mut length, READ_WAIT)
+        .expect("reply length");
+    let mut body = vec![0_u8; u32::from_be_bytes(length) as usize];
+    stream
+        .read_exact_within(&mut body, READ_WAIT)
+        .expect("reply body");
+    body
+}
+
+fn assert_closed(stream: &mut HookStream) {
+    match stream.read_to_end_within(if cfg!(windows) { SILENCE } else { READ_WAIT }) {
+        Ok(rest) => assert!(rest.is_empty(), "nothing after the reply: {rest:?}"),
+        Err(error) if cfg!(windows) && error.kind() == ErrorKind::TimedOut => {}
         Err(error) => assert_eq!(error.kind(), ErrorKind::ConnectionReset),
     }
 }
@@ -241,17 +246,24 @@ fn only_a_hook_that_says_so_ended_because_its_wait_ran_out() {
     }
 }
 
-#[cfg_attr(
-    not(target_os = "linux"),
-    ignore = "a read shutdown fails the peer's writes on Linux only"
-)]
+// Linux only: a read shutdown fails the peer's writes on Linux only (and needs a socket).
+#[cfg(target_os = "linux")]
 #[test]
 fn a_reply_that_cannot_be_written_keeps_the_io_error_as_its_cause() {
+    use std::error::Error;
+    use std::io::{self, Write};
+
     let mut on = listening();
-    let hook = waiting_hook(on.listener.socket_path(), &request_envelope("r-1"));
+    let socket = on.listener.socket_path().to_path_buf();
+    let hook = std::os::unix::net::UnixStream::connect(&socket).expect("connect");
+    Write::write_all(
+        &mut &hook,
+        &frame(request_envelope("r-1").to_string().as_bytes()),
+    )
+    .expect("write");
     next_event(&mut on.events);
     // The hook still waits (its connection is open) but reads nothing any more.
-    hook.shutdown(Shutdown::Read).expect("shutdown");
+    hook.shutdown(std::net::Shutdown::Read).expect("shutdown");
 
     let sent = on.listener.decisions().send(&id("r-1"), None);
 
@@ -315,6 +327,12 @@ fn stopping_the_listener_releases_the_waiting_hooks() {
 
     on.listener.stop();
 
+    if cfg!(windows) {
+        assert_eq!(
+            serde_json::from_slice::<Value>(&reply_body(&mut hook)).expect("JSON reply"),
+            json!({ "v": 1, "request_id": "r-1", "decision": null })
+        );
+    }
     assert_closed(&mut hook);
 }
 

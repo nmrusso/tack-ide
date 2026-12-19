@@ -1,8 +1,9 @@
 //! Dev-only helpers shared by the crates' tests (`[dev-dependencies]` only, never a normal
 //! dependency): scratch directories, waiting without fixed sleeps, git isolated from the user's
 //! config, migrated temporary databases, event subscriptions, clocks, trusted folders, process
-//! liveness, inotify watches (Linux), captured logs and Unix file semantics that compile everywhere
-//! (`unix`).
+//! liveness, inotify watches (Linux), captured logs, Unix file semantics that compile everywhere
+//! (`unix`) and the app's hook transport (`HookStream`, `FakeHookApp`: a Unix socket, a named pipe on
+//! Windows).
 //!
 //! Not a layered module: `crates/arch-tests` classifies it as test support and does not scan it.
 //! Helpers fail loudly (panic) on broken setup, as test code does.
@@ -20,6 +21,7 @@ mod clock;
 mod database;
 mod events;
 mod git;
+mod hook_transport;
 mod inotify;
 mod logs;
 mod process;
@@ -32,6 +34,7 @@ pub use clock::fixed_clock;
 pub use database::{close_database, database_file, open_migrated_database, reopen_newer_than_app};
 pub use events::{drain, next_event, wait_for_event};
 pub use git::{git, isolated_git};
+pub use hook_transport::{FakeHookApp, HookStream, hook_socket_dir, hook_socket_in};
 pub use inotify::{inotify_watches_in, inotify_watches_on};
 pub use logs::logged;
 pub use process::{kill_process, process_exists, process_is_gone};

@@ -1,9 +1,8 @@
-//! Helpers for the hook listener tests: a private scratch dir for the socket, a client that
-//! speaks the hook wire protocol, and waiting on the activity bus without an async runtime.
+//! Helpers for the hook listener tests: a private scratch dir for the socket (a pipe of its own on
+//! Windows), a client that speaks the hook wire protocol, and waiting on the activity bus without
+//! an async runtime.
 
 use std::fs;
-use std::io::Write;
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,19 +11,20 @@ use providers::ActivityReported;
 use providers::wiring::{HookListener, HookListenerRules};
 use serde_json::{Value, json};
 use shared::{BroadcastEventBus, EventBus, EventSubscription, FixedClock, Timestamp};
-use test_support::{ScratchDir, TIMEOUT, scratch_dir_in};
+use test_support::{HookStream, ScratchDir, TIMEOUT, hook_socket_dir, hook_socket_in};
 
 pub const SESSION_ID: &str = "0190aaaa-0000-7000-8000-000000000001";
 pub const NOW: Timestamp = Timestamp::from_millis(1_765_000_000_000);
 
 /// A scratch directory with a short path (socket paths are limited to ~108 bytes).
 pub fn socket_dir() -> ScratchDir {
-    scratch_dir_in(Path::new("/tmp"))
+    hook_socket_dir()
 }
 
-/// Where the listener's socket goes in `dir`: inside a directory the listener creates.
+/// Where the listener's socket goes in `dir`: inside a directory the listener creates (on
+/// Windows, a pipe of its own).
 pub fn socket_path(dir: &ScratchDir) -> PathBuf {
-    dir.path().join("tack-ide").join("hooks.sock")
+    hook_socket_in(dir.path())
 }
 
 /// A listener on a scratch socket with its bus subscribed.
@@ -77,7 +77,7 @@ pub fn frame(body: &[u8]) -> Vec<u8> {
 
 /// Connects, writes `bytes` and closes, as `tack-hook` does.
 pub fn send_bytes(socket: &Path, bytes: &[u8]) {
-    let mut stream = UnixStream::connect(socket).expect("connect");
+    let mut stream = HookStream::connect(socket).expect("connect");
     stream.write_all(bytes).expect("write");
 }
 

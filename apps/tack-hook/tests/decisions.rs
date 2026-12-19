@@ -4,9 +4,6 @@
 //! gone, a reply for another request, no decision) ends it silently so the CLI's own prompt —
 //! already on screen, or shown then — answers.
 
-// The hook speaks over a Unix socket, which does not compile on Windows: Unix only until
-// Windows has a hook transport of its own.
-#![cfg(unix)]
 #![expect(
     clippy::expect_used,
     reason = "test helpers outside `#[test]` fns fail loudly on broken setup"
@@ -19,13 +16,11 @@
 mod support;
 
 use std::fs;
-use std::io::{Read, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use providers::wiring::HookListener;
 use providers::{
@@ -33,40 +28,11 @@ use providers::{
 };
 use serde_json::{Value, json};
 use shared::{BroadcastEventBus, EventBus, EventSubscription, FixedClock, Timestamp};
-use test_support::{TIMEOUT, next_event};
+use test_support::{FakeHookApp, HookStream, ScratchDir, TIMEOUT, next_event};
 
-use crate::support::accept_hook;
+use crate::support::{accept_hook, fake_app, read_frame, scratch, socket_in};
 
 const SESSION_ID: &str = "0190aaaa-0000-7000-8000-000000000001";
-
-struct ScratchDir(PathBuf);
-
-impl ScratchDir {
-    fn new() -> Self {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock")
-            .subsec_nanos();
-        let path = PathBuf::from("/tmp").join(format!(
-            "tack-hd-{}-{nanos}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&path).expect("scratch");
-        Self(path)
-    }
-
-    fn socket(&self) -> PathBuf {
-        self.0.join("hooks.sock")
-    }
-}
-
-impl Drop for ScratchDir {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
-    }
-}
 
 fn permission_request() -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -116,34 +82,28 @@ fn assert_silent_success(output: &Output) {
 }
 
 /// Accepts the hook and reads its frame; the connection stays open.
-fn accept_request(listener: &UnixListener) -> (UnixStream, Value) {
-    let mut stream = accept_hook(listener);
-    // macOS refuses the option once the hook closed its end: then a read never blocks.
-    stream.set_read_timeout(Some(TIMEOUT)).ok();
+fn accept_request(app: &FakeHookApp) -> (HookStream, Value) {
+    let mut stream = accept_hook(app);
     let envelope = read_frame(&mut stream);
     (stream, envelope)
 }
 
-fn read_frame(stream: &mut UnixStream) -> Value {
-    let mut length = [0_u8; 4];
-    stream.read_exact(&mut length).expect("length");
-    let mut body = vec![0_u8; u32::from_be_bytes(length) as usize];
-    stream.read_exact(&mut body).expect("body");
-    serde_json::from_slice(&body).expect("JSON frame")
-}
-
-fn write_reply(stream: &mut UnixStream, reply: &Value) {
+fn write_reply(stream: &mut HookStream, reply: &Value) {
     let body = reply.to_string().into_bytes();
-    let length = u32::try_from(body.len()).expect("small");
-    stream.write_all(&length.to_be_bytes()).expect("length");
-    stream.write_all(&body).expect("body");
+    let mut frame = u32::try_from(body.len())
+        .expect("small")
+        .to_be_bytes()
+        .to_vec();
+    frame.extend_from_slice(&body);
+    stream.write_all(&frame).expect("reply");
 }
 
 #[test]
 fn a_permission_request_waits_for_the_apps_decision_and_hands_it_to_claude() {
-    let dir = ScratchDir::new();
-    let listener = UnixListener::bind(dir.socket()).expect("fake app");
-    let hook = spawn_hook(&permission_request(), &dir.socket(), None);
+    let dir = scratch();
+    let socket = socket_in(&dir);
+    let listener = fake_app(&socket);
+    let hook = spawn_hook(&permission_request(), &socket, None);
 
     let (mut stream, envelope) = accept_request(&listener);
     let request_id = envelope["request_id"]
@@ -172,9 +132,10 @@ fn a_permission_request_waits_for_the_apps_decision_and_hands_it_to_claude() {
 
 #[test]
 fn no_decision_from_the_app_leaves_the_prompt_to_the_terminal() {
-    let dir = ScratchDir::new();
-    let listener = UnixListener::bind(dir.socket()).expect("fake app");
-    let hook = spawn_hook(&permission_request(), &dir.socket(), None);
+    let dir = scratch();
+    let socket = socket_in(&dir);
+    let listener = fake_app(&socket);
+    let hook = spawn_hook(&permission_request(), &socket, None);
 
     let (mut stream, envelope) = accept_request(&listener);
     write_reply(
@@ -189,9 +150,10 @@ fn no_decision_from_the_app_leaves_the_prompt_to_the_terminal() {
 
 #[test]
 fn a_reply_for_another_request_is_not_taken() {
-    let dir = ScratchDir::new();
-    let listener = UnixListener::bind(dir.socket()).expect("fake app");
-    let hook = spawn_hook(&permission_request(), &dir.socket(), None);
+    let dir = scratch();
+    let socket = socket_in(&dir);
+    let listener = fake_app(&socket);
+    let hook = spawn_hook(&permission_request(), &socket, None);
 
     let (mut stream, _) = accept_request(&listener);
     write_reply(
@@ -205,9 +167,10 @@ fn a_reply_for_another_request_is_not_taken() {
 
 #[test]
 fn an_app_that_never_answers_is_waited_for_only_so_long() {
-    let dir = ScratchDir::new();
-    let listener = UnixListener::bind(dir.socket()).expect("fake app");
-    let hook = spawn_hook(&permission_request(), &dir.socket(), Some(300));
+    let dir = scratch();
+    let socket = socket_in(&dir);
+    let listener = fake_app(&socket);
+    let hook = spawn_hook(&permission_request(), &socket, Some(300));
 
     let (mut stream, envelope) = accept_request(&listener);
     let (output, elapsed) = finish(hook);
@@ -223,9 +186,10 @@ fn an_app_that_never_answers_is_waited_for_only_so_long() {
 
 #[test]
 fn an_app_that_goes_away_releases_the_hook_at_once() {
-    let dir = ScratchDir::new();
-    let listener = UnixListener::bind(dir.socket()).expect("fake app");
-    let hook = spawn_hook(&permission_request(), &dir.socket(), None);
+    let dir = scratch();
+    let socket = socket_in(&dir);
+    let listener = fake_app(&socket);
+    let hook = spawn_hook(&permission_request(), &socket, None);
 
     let (stream, _) = accept_request(&listener);
     drop(stream);
@@ -237,13 +201,9 @@ fn an_app_that_goes_away_releases_the_hook_at_once() {
 
 #[test]
 fn without_the_app_a_permission_request_ends_at_once() {
-    let dir = ScratchDir::new();
+    let dir = scratch();
 
-    let (output, elapsed) = finish(spawn_hook(
-        &permission_request(),
-        &dir.0.join("nobody.sock"),
-        None,
-    ));
+    let (output, elapsed) = finish(spawn_hook(&permission_request(), &socket_in(&dir), None));
 
     assert_silent_success(&output);
     assert!(elapsed < Duration::from_secs(1), "took {elapsed:?}");
@@ -251,11 +211,12 @@ fn without_the_app_a_permission_request_ends_at_once() {
 
 #[test]
 fn other_hooks_name_no_request_and_do_not_wait() {
-    let dir = ScratchDir::new();
-    let listener = UnixListener::bind(dir.socket()).expect("fake app");
+    let dir = scratch();
+    let socket = socket_in(&dir);
+    let listener = fake_app(&socket);
     let mut stop = permission_request();
     stop["hook_event_name"] = json!("Stop");
-    let hook = spawn_hook(&stop, &dir.socket(), None);
+    let hook = spawn_hook(&stop, &socket, None);
 
     let (_stream, envelope) = accept_request(&listener);
     let (output, elapsed) = finish(hook);
@@ -275,8 +236,8 @@ struct App {
 }
 
 fn app() -> App {
-    let dir = ScratchDir::new();
-    let socket = dir.0.join("tack-ide").join("hooks.sock");
+    let dir = scratch();
+    let socket = socket_in(&dir);
     let bus: Arc<dyn EventBus<ActivityReported>> =
         Arc::new(BroadcastEventBus::<ActivityReported>::default());
     let events = bus.subscribe();
