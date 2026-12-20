@@ -4,14 +4,14 @@
 
 **Run every agent. Lose track of none.**
 
-Tack IDE is a Linux desktop app to run and supervise many [Claude Code](https://www.anthropic.com/claude-code)
+Tack IDE is a desktop app for Linux, macOS and Windows to run and supervise many [Claude Code](https://www.anthropic.com/claude-code)
 and [Codex](https://github.com/openai/codex) sessions at once. Every session gets a name, a real
 terminal and a live status, so you know which agent is working, which one is waiting for you, and what
 each one changed.
 
 ![Several agents working side by side](site/media/flow-multi-agent.gif)
 
-> **Status:** early. Linux (x86_64) only.
+> **Status:** early. Linux (x86_64), macOS (Apple Silicon and Intel) and Windows 10/11 (x64).
 
 ## Install
 
@@ -21,6 +21,13 @@ Download the latest version from [Releases](https://github.com/nmrusso/tack-ide/
   confirm each one.
 - **.deb** (Debian, Ubuntu and derivatives): `sudo apt install ./tack-ide_*_amd64.deb`. Updates come
   with the package.
+- **.dmg** (macOS, Apple Silicon and Intel): open it and drag Tack IDE to Applications. It is not
+  signed by Apple yet: on first launch choose Done, then System Settings → Privacy & Security → Open
+  Anyway, or run `xattr -dr com.apple.quarantine "/Applications/Tack IDE.app"`. Updates arrive in
+  the app.
+- **-setup.exe** (Windows 10/11, x64): run `tack-ide_*_x64-setup.exe`. It installs for your user
+  only, with no admin rights. Until the installer is signed, SmartScreen asks first: choose More
+  info, then Run anyway. Updates arrive in the app.
 
 Tack IDE runs the real `claude` and `codex` CLIs: install at least one and log in first.
 

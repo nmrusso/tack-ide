@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Tack IDE: run every agent, lose track of none</title>
-    <meta name="description" content="Run every agent. Lose track of none. A Linux desktop app to run and supervise many Claude Code and Codex sessions side by side, each in a real terminal." />
+    <meta name="description" content="Run every agent. Lose track of none. A desktop app for Linux, macOS and Windows to run and supervise many Claude Code and Codex sessions side by side, each in a real terminal." />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Tack IDE: run every agent, lose track of none" />
-    <meta property="og:description" content="A Linux desktop app to run and supervise many Claude Code and Codex sessions side by side, each in a real terminal." />
+    <meta property="og:description" content="A desktop app for Linux, macOS and Windows to run and supervise many Claude Code and Codex sessions side by side, each in a real terminal." />
     <meta property="og:site_name" content="Tack IDE" />
     <meta property="og:url" content="https://nmrusso.github.io/tack-ide/" />
     <meta property="og:image" content="https://nmrusso.github.io/tack-ide/media/hero.png" />
@@ -17,7 +17,7 @@
     <link rel="stylesheet" href="style.css" />
     <link rel="preload" as="image" href="media/hero-loop.webp" />
     <script>
-      // Where "Download for Linux" points. While it starts with "#", the buttons show "Coming soon".
+      // Where the "Download" buttons point. While it starts with "#", the buttons show "Coming soon".
       // Set it to the releases page (https://github.com/nmrusso/tack-ide/releases/latest) to go live.
       const RELEASES_URL = "https://github.com/nmrusso/tack-ide/releases/latest";
       document.documentElement.classList.add("js");
@@ -38,14 +38,14 @@
     </nav>
 
     <header class="hero" id="top">
-      <p class="eyebrow">For Claude Code and Codex · Linux desktop app</p>
+      <p class="eyebrow">For Claude Code and Codex · Linux · macOS · Windows</p>
       <h1>Run every agent.<br /><span class="accent">Lose track of none.</span></h1>
       <p class="lede">
         Every session gets a name, a real terminal and a live status. You always know which agent is
         working, which one is waiting for you, and what each one changed.
       </p>
       <p class="actions">
-        <a class="download" data-download href="#download">Download for Linux</a>
+        <a class="download" data-download href="#download">Download</a>
         <a class="secondary" href="#tour">Take the tour</a>
       </p>
       <p class="meta">Free and open source (Apache-2.0) · No account, no telemetry</p>
@@ -298,11 +298,12 @@
       <section class="get reveal" id="download">
         <div class="get-text">
           <h2>Get it</h2>
-          <p data-download-note>The first release is on its way. It will be available here as an AppImage and a .deb.</p>
-          <p class="actions left"><a class="download" data-download href="#download">Download for Linux</a></p>
+          <p data-download-note>The first release is on its way.</p>
+          <p>Pick the file for your system on the releases page: an AppImage or a .deb for Linux, a .dmg for macOS, a -setup.exe for Windows.</p>
+          <p class="actions left"><a class="download" data-download href="#download">Download</a></p>
           <h3>Requirements</h3>
           <ul class="reqs">
-            <li><strong>Linux.</strong> Windows is planned for later, with no date yet.</li>
+            <li><strong>Linux</strong> (x86_64), <strong>macOS</strong> (Apple Silicon or Intel) or <strong>Windows 10/11</strong> (x64).</li>
             <li><strong>An agent CLI</strong>, installed and signed in: Claude Code (<code>claude</code>), Codex (<code>codex</code>) or both. The app detects them and their versions.</li>
             <li><strong>git</strong> for changes, diffs and worktrees.</li>
             <li><strong>Optional:</strong> the GitHub CLI (<code>gh</code>) for pull request status, and language servers for go to definition and diagnostics. Nothing is installed for you.</li>
@@ -315,7 +316,15 @@
 <span class="p">$</span> ./tack-ide_*_amd64.AppImage
 
 <span class="c"># or the .deb (Debian, Ubuntu and derivatives)</span>
-<span class="p">$</span> sudo apt install ./tack-ide_*_amd64.deb</code></pre>
+<span class="p">$</span> sudo apt install ./tack-ide_*_amd64.deb
+
+<span class="c"># macOS: open the .dmg and drag Tack IDE to Applications.</span>
+<span class="c"># It is not signed by Apple yet; allow it once in System Settings,</span>
+<span class="c"># Privacy &amp; Security, Open Anyway, or in Terminal with:</span>
+<span class="c">#   xattr -dr com.apple.quarantine "/Applications/Tack IDE.app"</span>
+
+<span class="c"># Windows: run tack-ide_*_x64-setup.exe (no admin rights).</span>
+<span class="c"># SmartScreen asks first: More info, then Run anyway.</span></code></pre>
           <button class="copy" type="button" hidden>Copy</button>
         </figure>
       </section>
@@ -327,7 +336,7 @@
           <p>
             The app has no account, no server and no telemetry. Your agents talk to their providers exactly as
             they do in your own terminal. Pull request status is read with your own <code>gh</code> login, and the
-            AppImage checks for app updates (you confirm before one is installed).
+            app checks for updates (the AppImage, macOS and Windows versions) (you confirm before one is installed).
           </p>
         </details>
         <details>
@@ -352,7 +361,7 @@
         </details>
         <details>
           <summary>Mac or Windows?</summary>
-          <p>Linux only for now. Windows is planned for later; there is no date yet.</p>
+          <p>Both. Tack IDE runs on Linux, macOS (Apple Silicon and Intel) and Windows 10/11. The macOS app and the Windows installer are not signed yet, so the system asks you to allow them the first time.</p>
         </details>
       </section>
     </main>
@@ -363,7 +372,7 @@
     </footer>
 
     <script>
-      // Every "Download for Linux" button points at RELEASES_URL, or says "coming soon".
+      // Every "Download" button points at RELEASES_URL, or says "coming soon".
       const live = !RELEASES_URL.startsWith("#");
       for (const link of document.querySelectorAll("[data-download]")) {
         if (live) {
@@ -371,7 +380,7 @@
         } else {
           link.classList.add("soon");
           link.setAttribute("aria-disabled", "true");
-          link.textContent = link.classList.contains("small") ? "Coming soon" : "Download for Linux · coming soon";
+          link.textContent = link.classList.contains("small") ? "Coming soon" : "Download · coming soon";
           if (link.closest("#download")) link.removeAttribute("href");
         }
       }
