@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use projects::OpenProjectCommand;
 use projects::wiring::ProjectHandlers;
+use providers::ActivityHook;
 use providers::wiring::{ProviderHandlers, ProviderPorts, binary_locator, codex_session_locator};
 use sessions::wiring::{SessionHandlers, SessionOutputTracking, SessionPorts};
 use sessions::{ActivityTimings, InterruptSessionsCommand, SessionEvent, SessionOutput};
@@ -62,6 +63,8 @@ pub struct App {
     /// Holds the database file.
     data: Arc<ScratchDir>,
     timings: ActivityTimings,
+    /// What sessions report their activity through (`None`: no hooks).
+    hook: Option<ActivityHook>,
 }
 
 impl App {
@@ -79,7 +82,24 @@ impl App {
         test_support::fake_program(bin.path(), "codex", "codex-session");
         let root = scratch_dir();
         let data = scratch_dir();
-        Self::build(Arc::new(bin), Arc::new(root), Arc::new(data), None, timings)
+        Self::build(
+            Arc::new(bin),
+            Arc::new(root),
+            Arc::new(data),
+            None,
+            (timings, None),
+        )
+    }
+
+    /// The CLIs are what `bin` holds; sessions are planned with `hook`.
+    pub fn start_in(bin: ScratchDir, hook: ActivityHook) -> Self {
+        Self::build(
+            Arc::new(bin),
+            Arc::new(scratch_dir()),
+            Arc::new(scratch_dir()),
+            None,
+            (ActivityTimings::default(), Some(hook)),
+        )
     }
 
     /// Quits this app (its live sessions interrupted, its terminals killed) and starts it again
@@ -96,7 +116,7 @@ impl App {
             self.root.clone(),
             self.data.clone(),
             Some(self.project_id.clone()),
-            self.timings,
+            (self.timings, self.hook.clone()),
         )
     }
 
@@ -105,7 +125,7 @@ impl App {
         root: Arc<ScratchDir>,
         data: Arc<ScratchDir>,
         project_id: Option<String>,
-        timings: ActivityTimings,
+        (timings, hook): (ActivityTimings, Option<ActivityHook>),
     ) -> Self {
         let database = open_migrated_database(data.path());
 
@@ -114,6 +134,7 @@ impl App {
         let projects = ProjectHandlers::new(database.pool().clone(), clock.clone());
         let providers = ProviderHandlers::build(ProviderPorts {
             sessions: codex_session_locator(bin.path().join("codex-sessions"), TIMEOUT),
+            hook: hook.clone(),
             ..ProviderPorts::with_defaults(binary_locator(
                 Arc::new(FixedProcessEnvironment::new(vec![(
                     "PATH".to_owned(),
@@ -163,6 +184,7 @@ impl App {
             output_tracking: None,
             data,
             timings,
+            hook,
         }
     }
 

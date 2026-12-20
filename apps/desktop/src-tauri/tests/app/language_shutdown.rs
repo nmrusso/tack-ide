@@ -178,10 +178,6 @@ fn is_gone_soon(pid: u32) -> bool {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn closing_the_app_stops_every_language_server_and_its_helpers() {
     let scratch = scratch_dir();
     let root = scratch.path().to_path_buf();

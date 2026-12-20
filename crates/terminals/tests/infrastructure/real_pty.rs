@@ -184,10 +184,6 @@ fn a_program_that_cannot_start_fails_with_the_cause_from_the_pty_library() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: it waits for a PTY process to end, which hung on the Windows runner"
-)]
 fn a_program_runs_with_its_args_and_env_in_the_cwd_and_its_exit_is_published() {
     let handlers = TerminalHandlers::with_shell("/bin/sh");
     let mut exits = handlers.exits().subscribe();
@@ -238,11 +234,57 @@ fn a_program_runs_with_its_args_and_env_in_the_cwd_and_its_exit_is_published() {
     assert_eq!(exit.exit_code, 4);
 }
 
+/// Nobody answers anything here: on Windows the PTY answers the pseudo console's cursor query
+/// itself, and the page never sees it. What the program printed is all there when its exit is
+/// published (on Windows once the pseudo console is closed, which ends its output).
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: it waits for a PTY process to end, which hung on the Windows runner"
-)]
+fn a_program_that_prints_and_exits_at_once_has_all_its_output_before_its_exit() {
+    let handlers = TerminalHandlers::with_shell("/bin/sh");
+    let mut exits = handlers.exits().subscribe();
+    let output = Arc::new(CollectedOutput::default());
+    let scratch = scratch_dir();
+
+    handlers
+        .start_terminal
+        .handle(
+            StartTerminalCommand {
+                session_id: SessionId::parse(SESSION_ID).expect("uuid"),
+                cwd: scratch.path().display().to_string(),
+                cols: 80,
+                rows: 24,
+                launch: TerminalLaunch::Program {
+                    program: steps_program(),
+                    args: vec![
+                        "line:first".to_owned(),
+                        "line:last".to_owned(),
+                        "exit:5".to_owned(),
+                    ],
+                    env: Vec::new(),
+                },
+            },
+            output.clone(),
+        )
+        .expect("program spawned");
+
+    let exit = next_event(&mut exits, TIMEOUT).expect("no exit within the timeout");
+    assert_eq!(exit.exit_code, 5);
+    let text = output.text();
+    let lines: Vec<&str> = text
+        .lines()
+        .map(|line| line.trim_end_matches('\r'))
+        .collect();
+    assert!(
+        lines.contains(&"first") && lines.contains(&"last"),
+        "{text:?}"
+    );
+    let raw = output.raw();
+    assert!(
+        !raw.windows(4).any(|window| window == b"\x1b[6n"),
+        "the cursor query reached the page: {raw:?}"
+    );
+}
+
+#[test]
 fn the_given_environment_replaces_the_apps_own() {
     // As the app builds them (its login-shell environment, Settings' shell).
     let handlers = TerminalHandlers::new(
@@ -372,10 +414,6 @@ fn its_process_is_named_by_pid_while_it_runs() {
 /// its exit code is published.
 #[test]
 #[cfg_attr(not(windows), ignore = "Windows only: its default shell")]
-#[cfg_attr(
-    windows,
-    ignore = "Windows port T2: it waits for a PTY process to end, which hung on the Windows runner"
-)]
 fn on_windows_the_default_shell_starts_in_the_pty_and_exits_with_its_code() {
     let handlers = TerminalHandlers::new(
         Arc::new(FixedProcessEnvironment::new(std::env::vars().collect())),
@@ -449,10 +487,6 @@ fn start_program(
 /// npm's `claude.cmd` runs in a PTY with plain arguments, a space in one included.
 #[test]
 #[cfg_attr(not(windows), ignore = "Windows only: batch files run through cmd.exe")]
-#[cfg_attr(
-    windows,
-    ignore = "Windows port T2: it waits for a PTY process to end, which hung on the Windows runner"
-)]
 fn on_windows_a_batch_file_runs_in_the_pty_with_plain_arguments() {
     let handlers = TerminalHandlers::new(
         Arc::new(FixedProcessEnvironment::new(std::env::vars().collect())),

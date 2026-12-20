@@ -181,7 +181,7 @@ fn a_process_works_in_the_folder_it_moved_to() {
 #[test]
 #[cfg_attr(
     not(unix),
-    ignore = "Windows port T4: the user's shell (Windows accounts name none; T4 picks the default)"
+    ignore = "Unix only: an account names its shell on Unix (Windows' default shell has a test of its own)"
 )]
 fn the_accounts_shell_is_a_program_that_exists() {
     let shell = account_shell().expect("the account names a shell");

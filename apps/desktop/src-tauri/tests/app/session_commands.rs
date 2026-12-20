@@ -7,9 +7,8 @@
     reason = "test helpers outside `#[test]` fns fail loudly on broken setup"
 )]
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use test_support::unix::symlink;
 
 use agents::wiring::AgentHandlers;
 use projects::wiring::ProjectHandlers;
@@ -39,11 +38,7 @@ impl Scratch {
         let dir = scratch_dir();
         let bin = dir.folder("bin");
         let project = dir.folder("project");
-        symlink(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_claude.sh"),
-            bin.join("claude"),
-        )
-        .expect("fake claude");
+        test_support::fake_program(&bin, "claude", "claude-args");
         Self { dir, bin, project }
     }
 }
@@ -152,10 +147,6 @@ fn invoke(window: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Re
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: the fake Claude is a shell script"
-)]
 fn creates_renames_lists_and_closes_a_session() {
     let scratch = Scratch::new();
     let window = app_window(&scratch);
@@ -249,10 +240,6 @@ fn a_session_in_a_project_that_is_not_open_is_rejected() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: the fake Claude is a shell script"
-)]
 fn after_a_restart_the_open_project_is_back_and_its_session_is_offered_and_restored() {
     let scratch = Scratch::new();
     let window = app_window(&scratch);
@@ -382,10 +369,6 @@ fn discarding_a_session_left_open_closes_it_for_good() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: the fake Claude is a shell script"
-)]
 fn the_terminal_id_reaches_the_ui_in_the_reply_and_in_the_events_and_changes_on_restart() {
     let scratch = Scratch::new();
     let window = app_window(&scratch);

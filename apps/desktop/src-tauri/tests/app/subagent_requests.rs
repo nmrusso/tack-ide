@@ -7,9 +7,7 @@
     reason = "test helpers outside `#[test]` fns fail loudly on broken setup"
 )]
 
-use std::path::Path;
 use std::sync::{Arc, Mutex};
-use test_support::unix::symlink;
 
 use agents::wiring::AgentHandlers;
 use agents::{AgentStatusView, FindSessionAgentsQuery};
@@ -105,11 +103,7 @@ struct Modules {
 fn modules() -> Modules {
     let scratch = scratch_dir();
     let bin = scratch.folder("bin");
-    symlink(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_claude.sh"),
-        bin.join("claude"),
-    )
-    .expect("fake claude");
+    test_support::fake_program(&bin, "claude", "claude-args");
     let database = open_migrated_database(scratch.path());
     let settings = SettingsHandlers::in_memory();
     let clock = Arc::new(SystemClock);

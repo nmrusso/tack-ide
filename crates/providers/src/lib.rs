@@ -82,6 +82,7 @@ pub use domain::model::provider_model::ProviderModel;
 pub use domain::services::activity_source::ActivitySource;
 pub use domain::services::binary_locator::BinaryLocator;
 pub use domain::services::hook_decisions::HookDecisions;
+pub use domain::services::hook_settings_file::HookSettingsFile;
 pub use domain::services::model_catalog::ModelCatalog;
 pub use domain::services::provider_session_locator::ProviderSessionLocator;
 pub use domain::types::claude_hook::ClaudeHook;

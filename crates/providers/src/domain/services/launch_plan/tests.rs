@@ -32,6 +32,64 @@ fn absolute(unix: &str, windows: &str) -> PathBuf {
     PathBuf::from(if cfg!(windows) { windows } else { unix })
 }
 
+/// With a settings file, `--settings` names it: no JSON, no `"`, on the command line.
+#[test]
+fn a_hook_with_a_settings_file_names_it_after_settings() {
+    let file = absolute(
+        "/home/someone/.local/share/tack-ide/hooks/claude-7.json",
+        r"C:\Users\ann\AppData\Roaming\tack-ide\hooks\claude-7.json",
+    );
+    let hook = ActivityHook::new(
+        absolute("/opt/tack-hook", r"C:\Tack IDE\tack-hook.exe"),
+        absolute("/run/h.sock", r"\\.\pipe\tack-ide-hooks"),
+    )
+    .expect("valid hook")
+    .with_settings_file(file.clone())
+    .expect("valid file");
+    let cwd = absolute("/home/someone/project", r"C:\work\project");
+
+    let new = new_session(
+        ProviderKind::Claude,
+        PathBuf::from("claude"),
+        cwd.clone(),
+        Some(SESSION_ID),
+        None,
+        Some(&hook),
+    )
+    .expect("planned");
+    let resumed = resume_session(
+        ProviderKind::Claude,
+        PathBuf::from("claude"),
+        cwd,
+        SESSION_ID,
+        None,
+        Some(&hook),
+    )
+    .expect("planned");
+
+    let file = file.display().to_string();
+    assert_eq!(new.args, ["--session-id", SESSION_ID, "--settings", &file]);
+    assert_eq!(resumed.args, ["--resume", SESSION_ID, "--settings", &file]);
+    assert!(
+        claude_hook_settings(&hook).contains("PermissionRequest"),
+        "what goes in the file"
+    );
+}
+
+#[test]
+fn a_settings_file_must_be_an_absolute_path() {
+    let hook = ActivityHook::new(
+        absolute("/opt/tack-hook", r"C:\Tack IDE\tack-hook.exe"),
+        absolute("/run/h.sock", r"\\.\pipe\tack-ide-hooks"),
+    )
+    .expect("valid hook");
+
+    assert_eq!(
+        hook.with_settings_file(PathBuf::from("hooks.json")),
+        Err(ProviderError::InvalidHookPath("hooks.json".to_owned()))
+    );
+}
+
 fn claude_with_hooks(name: Option<&str>) -> PlannedLaunch {
     new_session(
         ProviderKind::Claude,
@@ -400,15 +458,10 @@ fn claude_with_hooks_gets_the_hook_socket_in_its_environment() {
     );
 }
 
-/// Codex's `notify` setting for the hook at `/opt/tack ide/tack-hook`, or at `windows` (the same
-/// path on drive `C:`, its backslashes escaped for TOML) on Windows.
-fn notify_of(windows: &str) -> String {
-    let program = if cfg!(windows) {
-        windows
-    } else {
-        "/opt/tack ide/tack-hook"
-    };
-    format!(r#"notify=["{program}", "codex"]"#)
+/// Codex's `notify` setting for the hook at `/opt/tack ide/tack-hook` (on drive `C:` on
+/// Windows): a TOML literal string, the path's `\` as it is.
+fn notify_of_the_hook() -> String {
+    format!("notify=['{}','codex']", abs("/opt/tack ide/tack-hook"))
 }
 
 fn codex_with_hooks(program: &str) -> PlannedLaunch {
@@ -432,10 +485,7 @@ fn codex_with_hooks(program: &str) -> PlannedLaunch {
 fn codex_with_hooks_notifies_the_hook_program_with_its_provider() {
     let launch = codex_with_hooks("/opt/tack ide/tack-hook");
 
-    assert_eq!(
-        launch.args,
-        ["-c", &notify_of(r"C:\\opt\\tack ide\\tack-hook")]
-    );
+    assert_eq!(launch.args, ["-c", &notify_of_the_hook()]);
     assert_eq!(
         launch.env,
         [(
@@ -447,16 +497,39 @@ fn codex_with_hooks_notifies_the_hook_program_with_its_provider() {
 
 #[test]
 fn the_notify_program_is_a_valid_toml_string_whatever_its_path() {
-    let launch = codex_with_hooks(r#"/home/o"neil/a\b/tack-hook"#);
+    let with_double_quote = r#"/home/o"neil/a\b/tack-hook"#;
+    let with_single_quote = r"/home/o'neil/a\b/tack-hook";
+    let literal = codex_with_hooks(with_double_quote);
+    let basic = codex_with_hooks(with_single_quote);
+
+    // Literal when it can be (no `'`), basic with `\` escaped otherwise.
+    assert_eq!(
+        literal.args[1],
+        format!("notify=['{}','codex']", abs(with_double_quote))
+    );
+    assert_eq!(
+        basic.args[1],
+        format!(
+            r#"notify=["{}",'codex']"#,
+            abs(with_single_quote).replace('\\', r"\\")
+        )
+    );
+}
+
+/// npm's `codex.cmd` runs through `cmd.exe`: the override holds no `"` nor space for it.
+#[test]
+fn a_windows_hook_programs_notify_keeps_its_backslashes_without_a_double_quote() {
+    let program = absolute(
+        "/opt/tack/tack-hook",
+        r"C:\Users\ann\AppData\Local\Tack IDE\tack-hook.exe",
+    );
+    let launch = codex_with_hooks(program.to_str().expect("UTF-8"));
 
     assert_eq!(
         launch.args[1],
-        if cfg!(windows) {
-            r#"notify=["C:\\home\\o\"neil\\a\\b\\tack-hook", "codex"]"#
-        } else {
-            r#"notify=["/home/o\"neil/a\\b/tack-hook", "codex"]"#
-        }
+        format!("notify=['{}','codex']", program.display())
     );
+    assert!(!launch.args[1].contains('"'));
 }
 
 #[test]
@@ -466,9 +539,9 @@ fn control_characters_in_the_notify_program_are_escaped() {
     assert_eq!(
         launch.args[1],
         if cfg!(windows) {
-            r#"notify=["C:\\opt\\a\u0009b\\tack-hook", "codex"]"#
+            r#"notify=["C:\\opt\\a\u0009b\\tack-hook",'codex']"#
         } else {
-            r#"notify=["/opt/a\u0009b/tack-hook", "codex"]"#
+            r#"notify=["/opt/a\u0009b/tack-hook",'codex']"#
         }
     );
 }
@@ -497,7 +570,7 @@ fn a_resumed_session_reports_its_activity_too() {
         codex.args,
         [
             "-c",
-            &notify_of(r"C:\\opt\\tack ide\\tack-hook"),
+            &notify_of_the_hook(),
             "resume",
             "0199a213-81c0-7800-8aa1-bbab2a035a53"
         ]

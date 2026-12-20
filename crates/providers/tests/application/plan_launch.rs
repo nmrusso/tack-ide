@@ -226,14 +226,11 @@ fn with_an_activity_hook_codex_notifies_the_app_after_each_turn() {
         .handle(query(ProviderKind::Codex, None, None))
         .expect("planned");
 
-    let program = if cfg!(windows) {
-        r"C:\\opt\\tack-ide\\tack-hook"
-    } else {
-        "/opt/tack-ide/tack-hook"
-    };
+    // A TOML literal string: a Windows path's `\` as it is.
+    let program = abs("/opt/tack-ide/tack-hook");
     assert_eq!(
         launch.args,
-        ["-c", &format!(r#"notify=["{program}", "codex"]"#)]
+        ["-c", &format!("notify=['{program}','codex']")]
     );
     assert_eq!(
         launch.env,
@@ -346,5 +343,119 @@ fn launch_options_of_another_provider_are_refused() {
             provider: ProviderKind::Claude,
             options: ProviderKind::Codex,
         })
+    );
+}
+
+/// Records what Claude's hook settings file is made to hold; fails when told to.
+#[derive(Default)]
+struct FakeSettingsFile {
+    written: std::sync::Mutex<Vec<(PathBuf, String)>>,
+    fails: bool,
+}
+
+impl providers::HookSettingsFile for FakeSettingsFile {
+    fn write(&self, file: &std::path::Path, settings: &str) -> Result<(), ProviderError> {
+        if self.fails {
+            return Err(ProviderError::HookSettings(file.display().to_string()));
+        }
+        self.written
+            .lock()
+            .expect("lock")
+            .push((file.to_path_buf(), settings.to_owned()));
+        Ok(())
+    }
+}
+
+/// `unix` or `windows`, whichever is an absolute path here.
+fn absolute(unix: &str, windows: &str) -> PathBuf {
+    PathBuf::from(if cfg!(windows) { windows } else { unix })
+}
+
+fn with_settings_file(
+    fixture: &Fixture,
+    settings: std::sync::Arc<FakeSettingsFile>,
+) -> (ProviderHandlers, PathBuf) {
+    let file = absolute(
+        "/home/someone/.local/share/tack-ide/hooks/claude-7.json",
+        r"C:\Users\ann\AppData\Roaming\tack-ide\hooks\claude-7.json",
+    );
+    let hook = ActivityHook::new(
+        absolute("/opt/tack-ide/tack-hook", r"C:\Tack IDE\tack-hook.exe"),
+        absolute("/run/h.sock", r"\\.\pipe\tack-ide-hooks"),
+    )
+    .expect("valid hook")
+    .with_settings_file(file.clone())
+    .expect("valid file");
+    let handlers = ProviderHandlers::build(ProviderPorts {
+        hook: Some(hook),
+        hook_settings: settings,
+        ..ProviderPorts::with_defaults(fixture.locator.clone())
+    });
+    (handlers, file)
+}
+
+fn query_in(kind: ProviderKind, session_id: Option<&str>) -> PlanLaunchQuery {
+    PlanLaunchQuery {
+        cwd: absolute("/home/someone/project", r"C:\work\project"),
+        ..query(kind, session_id, None)
+    }
+}
+
+#[test]
+fn a_claude_launch_writes_the_hook_settings_to_their_file_and_names_it() {
+    let fixture = fixture();
+    fixture.locator.install("claude", Ok("2.1.346"));
+    let settings = std::sync::Arc::new(FakeSettingsFile::default());
+    let (handlers, file) = with_settings_file(&fixture, settings.clone());
+
+    let launch = handlers
+        .plan_launch
+        .handle(query_in(ProviderKind::Claude, Some(SESSION_ID)))
+        .expect("planned");
+
+    let file_text = file.display().to_string();
+    assert_eq!(
+        launch.args,
+        ["--session-id", SESSION_ID, "--settings", &file_text]
+    );
+    let written = settings.written.lock().expect("lock").clone();
+    assert_eq!(written.len(), 1);
+    assert_eq!(written[0].0, file);
+    let json: serde_json::Value = serde_json::from_str(&written[0].1).expect("JSON settings");
+    assert!(json["hooks"]["PermissionRequest"].is_array(), "{json}");
+}
+
+#[test]
+fn a_codex_launch_writes_no_settings_file() {
+    let fixture = fixture();
+    fixture.locator.install("codex", Ok("codex-cli 0.169.0"));
+    let settings = std::sync::Arc::new(FakeSettingsFile::default());
+    let (handlers, _) = with_settings_file(&fixture, settings.clone());
+
+    handlers
+        .plan_launch
+        .handle(query_in(ProviderKind::Codex, None))
+        .expect("planned");
+
+    assert!(settings.written.lock().expect("lock").is_empty());
+}
+
+#[test]
+fn a_settings_file_that_cannot_be_written_fails_the_launch() {
+    let fixture = fixture();
+    fixture.locator.install("claude", Ok("2.1.346"));
+    let settings = std::sync::Arc::new(FakeSettingsFile {
+        fails: true,
+        ..FakeSettingsFile::default()
+    });
+    let (handlers, file) = with_settings_file(&fixture, settings);
+
+    let failed = handlers
+        .plan_launch
+        .handle(query_in(ProviderKind::Claude, Some(SESSION_ID)));
+
+    assert_eq!(
+        failed,
+        Err(ProviderError::HookSettings(file.display().to_string()))
     );
 }

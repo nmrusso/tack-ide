@@ -136,7 +136,7 @@ impl Scan<'_> {
         }
         // An unreadable or half-written first line may be complete on the next poll.
         let meta = RolloutSessionMeta::parse(&first_line(path)?)?;
-        let matches = shared::is_same_path(&meta.cwd, self.cwd)
+        let matches = same_folder(&meta.cwd, self.cwd)
             && meta.started_at >= self.not_before
             && !self.exclude.contains(&meta.id);
         if matches {
@@ -176,4 +176,13 @@ fn first_line(path: &Path) -> Option<String> {
 
 fn now_millis() -> i64 {
     Timestamp::from_system_time(SystemTime::now()).as_millis()
+}
+
+/// Whether Codex's `cwd` is the session's folder (`shared::is_same_path`: case-free on Windows).
+/// On Windows also when one is the other's plain form (`process::start_path`): a Codex started
+/// through npm's `codex.cmd` runs in the plain form of a `\\?\` folder, which `cmd.exe` cannot use.
+fn same_folder(reported: &Path, folder: &Path) -> bool {
+    shared::is_same_path(reported, folder)
+        || (cfg!(windows)
+            && shared::is_same_path(&process::start_path(reported), &process::start_path(folder)))
 }

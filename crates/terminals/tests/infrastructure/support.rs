@@ -39,6 +39,11 @@ impl CollectedOutput {
         ))
     }
 
+    /// What was printed, as the page gets it.
+    pub fn raw(&self) -> Vec<u8> {
+        self.bytes.lock().expect("lock").clone()
+    }
+
     /// Waits until the output satisfies `found`, returning what it extracted.
     pub fn wait_for<T>(&self, mut found: impl FnMut(&str) -> Option<T>) -> T {
         eventually_some(TIMEOUT, || found(&self.text()))
@@ -99,20 +104,14 @@ impl Shell {
                 sink,
             )
             .expect("shell spawned");
-        let shell = Self {
+        Self {
             handlers,
             exits,
             output,
             id: view.id,
             cwd,
             _scratch: scratch,
-        };
-        // ConPTY asks the terminal where its cursor is (`ESC[6n`) and waits for the answer
-        // before the shell runs; the app's terminal (xterm.js) answers, here the test does.
-        if cfg!(windows) {
-            shell.write("\x1b[1;1R");
         }
-        shell
     }
 
     pub fn write(&self, data: &str) {

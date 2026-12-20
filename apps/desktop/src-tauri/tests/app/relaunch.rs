@@ -14,7 +14,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
-use test_support::unix::symlink;
 
 use tack_ide_lib::relaunch::{
     Relaunch, relaunch_args, relaunch_program, relaunched_from, wait_for_exit,
@@ -32,17 +31,10 @@ impl Scratch {
         Self(scratch_dir())
     }
 
-    /// A stand-in app: records the arguments it was started with in `args.txt`. A link to a
-    /// fixture, not a script written here: an executable written by this process can be "busy"
-    /// (`ETXTBSY`) when a child forked meanwhile by another test still holds its write handle.
+    /// A stand-in app (`test_support`'s fake program): records the arguments it was started with
+    /// in `args.txt`, beside it.
     fn fake_app(&self) -> PathBuf {
-        let program = self.0.path().join("tack-ide");
-        symlink(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/recording_app.sh"),
-            &program,
-        )
-        .expect("fake app");
-        program
+        test_support::fake_program(self.0.path(), "tack-ide", "records-args")
     }
 
     fn recorded(&self) -> PathBuf {
@@ -195,10 +187,6 @@ fn close_with(relaunch: Relaunch, request: bool) {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T4: the stand-in app is a shell script (a fake program on Windows)"
-)]
 fn a_requested_relaunch_starts_the_new_process_marked_with_this_pid_on_exit() {
     let scratch = Scratch::new();
     let program = scratch.fake_app();

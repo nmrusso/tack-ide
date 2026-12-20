@@ -12,10 +12,13 @@ use shared::{MutexExt, ProcessEnvironment};
 use crate::application::ports::pty_exit_listener::PtyExitListener;
 use crate::application::ports::pty_host::PtyHost;
 use crate::application::ports::terminal_output::TerminalOutput;
+use crate::domain::model::startup_cursor_query::StartupCursorQuery;
 use crate::domain::model::terminal::{Terminal, TerminalId};
 use crate::domain::model::terminal_size::TerminalSize;
 use crate::domain::types::terminal_error::TerminalError;
 use crate::domain::types::terminal_launch::TerminalLaunch;
+#[cfg(windows)]
+use crate::infrastructure::services::batch_file_arguments;
 use crate::infrastructure::services::process_session::ProcessSession;
 use crate::infrastructure::services::pty_error::PtyError;
 
@@ -32,14 +35,17 @@ type SessionSlot = Arc<Mutex<Option<ProcessSession>>>;
 /// - **reader**: reads the PTY into a fixed buffer and hands each chunk to the `TerminalOutput`
 ///   synchronously, so at most one buffer is in flight here; while the output waits for its
 ///   reader the PTY is not read and the child blocks on its writes (kernel PTY buffer = the
-///   bound);
+///   bound). On Windows it answers the pseudo console's first cursor query itself
+///   (`StartupCursorQuery`): the program runs only once it is answered;
 /// - **writer**: drains the input queue into the PTY, in order (a child that does not read
 ///   cannot block the caller);
 /// - **waiter**: waits for the shell to exit (without reaping it), ends whatever is left of its
 ///   session (background jobs), reaps it, tells the output (a reader that waits goes on), lets
 ///   the reader drain, drops the PTY and reports the exit. On macOS a shell's exit waits until
 ///   its output is read (its terminal is drained, then revoked): seen exiting, the reader goes
-///   on as when it has exited.
+///   on as when it has exited. On Windows the output reaches its end only once the pseudo
+///   console is closed (its host keeps the pipe open meanwhile), so the waiter closes it first,
+///   then lets the reader drain to that end, so the exit still comes after the last output.
 pub(crate) struct PortablePtyHost {
     default_shell: String,
     /// The environment every process starts from, instead of the app's own (`None`: the app's).
@@ -58,7 +64,12 @@ impl PortablePtyHost {
     /// Hang-up to forced kill.
     const GRACE: Duration = Duration::from_millis(500);
     /// How long the waiter lets the reader drain the last output after the session ended.
+    #[cfg(unix)]
     const DRAIN: Duration = Duration::from_millis(250);
+    /// On Windows the reader drains to the end the closed pseudo console gives, which comes once
+    /// its host painted the last frame and exited.
+    #[cfg(windows)]
+    const DRAIN: Duration = Duration::from_secs(2);
     const READ_BUFFER: usize = 16 * 1024;
     #[cfg(unix)]
     const FALLBACK_SHELL: &'static str = "/bin/sh";
@@ -96,7 +107,19 @@ impl PortablePtyHost {
             TerminalLaunch::DefaultShell => (&self.default_shell, &[]),
             TerminalLaunch::Program { program, args, .. } => (program, args),
         };
-        let mut command = CommandBuilder::new(self.startable(program, args)?);
+        let startable = self.startable(program, args)?;
+        // A batch file's folder without `\\?\` where it reads the same: `cmd.exe` cannot use
+        // one. Other programs keep the folder as given (it is the session's, compared with what
+        // they report).
+        #[cfg(windows)]
+        let cwd = if batch_file_arguments::is_batch_file(&startable) {
+            process::start_path(terminal.cwd().as_path())
+        } else {
+            terminal.cwd().as_path().to_path_buf()
+        };
+        #[cfg(not(windows))]
+        let cwd = terminal.cwd().as_path();
+        let mut command = CommandBuilder::new(startable);
         command.args(args);
         if let Some(base_env) = &self.base_env {
             command.env_clear();
@@ -109,7 +132,7 @@ impl PortablePtyHost {
                 command.env(key, value);
             }
         }
-        command.cwd(terminal.cwd().as_path());
+        command.cwd(cwd);
         command.env("TACK_SESSION_ID", terminal.session_id().to_string());
         command.env("TERM", "xterm-256color");
         Ok(command)
@@ -130,14 +153,13 @@ impl PortablePtyHost {
     /// On Windows, looked up here (`process::resolve_on_path`: `PATHEXT`, `Path` whatever its
     /// case) on the processes' environment: the PTY library would take an extensionless file
     /// first, such as the shell script npm puts beside `claude.cmd`. A batch file is refused
-    /// when an argument holds what `cmd.exe` would run (`batch_file_arguments`).
+    /// when an argument holds what `cmd.exe` would run (`batch_file_arguments`); its path loses
+    /// `\\?\` where it reads the same (`process::start_path`).
     #[cfg(windows)]
     fn startable(&self, program: &str, args: &[String]) -> Result<String, PtyError> {
         use std::path::Path;
 
         use shared::FixedProcessEnvironment;
-
-        use crate::infrastructure::services::batch_file_arguments;
 
         let resolved = match &self.base_env {
             Some(environment) => process::resolve_on_path(Path::new(program), environment.as_ref()),
@@ -148,17 +170,22 @@ impl PortablePtyHost {
         }
         .map_err(|error| PtyError::Spawn(error.into()))?;
         let resolved = resolved.to_string_lossy().into_owned();
-        if batch_file_arguments::is_batch_file(&resolved)
-            && let Some(position) = args
-                .iter()
-                .position(|argument| !batch_file_arguments::is_plain(argument))
+        if !batch_file_arguments::is_batch_file(&resolved) {
+            return Ok(resolved);
+        }
+        if let Some(position) = args
+            .iter()
+            .position(|argument| !batch_file_arguments::is_plain(argument))
         {
             return Err(PtyError::UnsafeBatchArgument {
                 program: resolved,
                 position: position + 1,
             });
         }
-        Ok(resolved)
+        // Its own folder (`%~dp0`) must be one `cmd.exe` can use.
+        Ok(process::start_path(Path::new(&resolved))
+            .to_string_lossy()
+            .into_owned())
     }
 
     fn with_pty<T>(
@@ -258,12 +285,19 @@ impl PtyHost for PortablePtyHost {
                 }
                 // A reader waiting for the page goes on: only what the PTY still holds is left.
                 ending.process_ended();
-                drained_rx.recv_timeout(Self::DRAIN).ok();
                 // Dropping the master hangs the PTY up; dropping the input queue ends the writer.
                 // Taken out in its own statement: the map's lock (which every terminal's calls
-                // take) is released before the PTY is closed.
-                let ended = ptys.lock_unpoisoned().remove(&id);
-                drop(ended);
+                // take) is released before the PTY is closed. On Windows the output ends only
+                // once the pseudo console is closed: closed before the drain, after it elsewhere.
+                if cfg!(windows) {
+                    let ended = ptys.lock_unpoisoned().remove(&id);
+                    drop(ended);
+                    drained_rx.recv_timeout(Self::DRAIN).ok();
+                } else {
+                    drained_rx.recv_timeout(Self::DRAIN).ok();
+                    let ended = ptys.lock_unpoisoned().remove(&id);
+                    drop(ended);
+                }
                 exits.exited(id, exit_code);
             }
         };
@@ -277,7 +311,7 @@ impl PtyHost for PortablePtyHost {
             id,
             RunningPty {
                 master: pair.master,
-                input,
+                input: input.clone(),
                 session,
             },
         );
@@ -290,8 +324,9 @@ impl PtyHost for PortablePtyHost {
             }
             return Err(error);
         }
+        let answers = cfg!(windows).then(|| input.clone());
         spawn_thread(format!("pty-reader-{id}"), move || {
-            read_output(reader, output.as_ref());
+            read_output(reader, output.as_ref(), answers);
             drop(drained_tx);
         })
         .map_err(|error| self.abort_started(id, error))?;
@@ -407,16 +442,42 @@ fn abandon(slot: &SessionSlot, mut child: PtyChild) {
     child.wait().ok();
 }
 
-fn read_output(mut reader: Box<dyn Read + Send>, output: &dyn TerminalOutput) {
+/// Reads the PTY to its end into `output`. With `answers` (Windows), the pseudo console's first
+/// cursor query is answered there and left out of the output (`StartupCursorQuery`); the
+/// sender is let go once it answered, so it does not keep the writer alive.
+fn read_output(
+    mut reader: Box<dyn Read + Send>,
+    output: &dyn TerminalOutput,
+    mut answers: Option<mpsc::Sender<Vec<u8>>>,
+) {
+    let mut query = StartupCursorQuery::default();
     let mut buffer = vec![0_u8; PortablePtyHost::READ_BUFFER];
     loop {
         match reader.read(&mut buffer) {
             Ok(0) => break,
-            Ok(read) => output.send(buffer[..read].to_vec()),
+            Ok(read) => {
+                let chunk = &buffer[..read];
+                if answers.is_none() {
+                    output.send(chunk.to_vec());
+                    continue;
+                }
+                let (shown, asked) = query.take(chunk);
+                if asked && let Some(input) = answers.take() {
+                    input.send(StartupCursorQuery::ANSWER.to_vec()).ok();
+                }
+                if !shown.is_empty() {
+                    output.send(shown);
+                }
+            }
             Err(error) if error.kind() == ErrorKind::Interrupted => {}
-            // Linux reports EIO once every slave fd is closed.
+            // Linux reports EIO once every slave fd is closed; Windows a broken pipe once the
+            // pseudo console is closed.
             Err(_) => break,
         }
+    }
+    let held_back = query.finish();
+    if !held_back.is_empty() {
+        output.send(held_back);
     }
 }
 

@@ -344,10 +344,6 @@ fn a_login_environment_without_a_path_falls_back_to_the_apps_own() {
 }
 
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn cancelling_kills_the_whole_process_group_and_ends_cancelled() {
     let fake = FakeRun::new();
     let run = fake.run("x", MINUTE);
@@ -373,10 +369,6 @@ fn cancelling_kills_the_whole_process_group_and_ends_cancelled() {
 /// even started its child; the run is then tried again with twice the timeout, until it fires
 /// while the child is running (what this test is about).
 #[test]
-#[cfg_attr(
-    not(unix),
-    ignore = "Windows port T2: process groups and signals (job objects on Windows)"
-)]
 fn past_its_timeout_it_is_killed_and_ends_timed_out() {
     let mut timeout = Duration::from_millis(600);
     loop {
