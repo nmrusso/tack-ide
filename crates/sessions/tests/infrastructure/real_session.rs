@@ -44,7 +44,8 @@ fn a_claude_session_runs_its_cli_in_the_project_root_with_the_planned_args_and_e
     let provider_session_id = view.provider_session_id.clone().expect("claude id");
     assert_eq!(
         std::fs::canonicalize(output.wait_for_line_starting("cwd=")).ok(),
-        Some(app.root.path().to_path_buf())
+        // Both canonicalized alike: on Windows the scratch folder is the plain form (`dunce`).
+        std::fs::canonicalize(app.root.path()).ok()
     );
     assert_eq!(
         output.wait_for_line_starting("args="),
@@ -256,7 +257,8 @@ fn after_a_restart_a_claude_session_resumes_its_conversation_with_its_name() {
     assert_eq!(restored.provider_session_id, view.provider_session_id);
     assert_eq!(
         std::fs::canonicalize(output.wait_for_line_starting("cwd=")).ok(),
-        Some(app.root.path().to_path_buf())
+        // Both canonicalized alike: on Windows the scratch folder is the plain form (`dunce`).
+        std::fs::canonicalize(app.root.path()).ok()
     );
     assert_eq!(
         output.wait_for_line_starting("args="),

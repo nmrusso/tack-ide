@@ -225,8 +225,9 @@ fn a_program_runs_with_its_args_and_env_in_the_cwd_and_its_exit_is_published() {
             .map(str::to_owned)
     });
     assert_eq!(
-        std::fs::canonicalize(&folder).ok().as_deref(),
-        Some(cwd),
+        std::fs::canonicalize(&folder).ok(),
+        // Both canonicalized alike: on Windows the scratch folder is the plain form (`dunce`).
+        std::fs::canonicalize(cwd).ok(),
         "{folder}"
     );
     output.wait_for_line("EXTRA=extra-value");
