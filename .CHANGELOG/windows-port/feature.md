@@ -256,3 +256,10 @@ Same lines as PLAN.md (S1–S8).
 - T5: the 11 language tests that "crashed the test program" on Windows were a test bug: a fake's gate
   asserted while holding its mutex, so a failure (the opens failed on `/work/repo`) poisoned it, and its
   `Drop` panicked while unwinding: an abort (`0xc0000409`). The gate now survives a poisoned lock.
+- T5: what stays off on Windows, each with its reason in its label: FIFOs and endless devices
+  (Unix only); a repository that commits a link (Git for Windows checks it out as a plain file:
+  nothing to refuse); the user's own `gpg` stand-in (Git for Windows runs its bundled one first); the
+  catalog's watch settling (a second watch of a folder it already watches hears no marker: to diagnose
+  on Windows); the sessions whose fake reads its input raw (T4). One is a possible trust leak to
+  check on a Windows machine first: a partial clone's worktree opened as an untrusted project of its
+  own is read on the runner, its missing object obtained (Linux and macOS refuse it).
