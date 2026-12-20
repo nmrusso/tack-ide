@@ -260,6 +260,7 @@ Same lines as PLAN.md (S1–S8).
   (Unix only); a repository that commits a link (Git for Windows checks it out as a plain file:
   nothing to refuse); the user's own `gpg` stand-in (Git for Windows runs its bundled one first); the
   catalog's watch settling (a second watch of a folder it already watches hears no marker: to diagnose
-  on Windows); the sessions whose fake reads its input raw (T4). One is a possible trust leak to
+  on Windows); the sessions whose fake reads its input raw (T4); the app's pull request tests, whose sessions
+  end through a PTY that hung on the runner (T2). One is a possible trust leak to
   check on a Windows machine first: a partial clone's worktree opened as an untrusted project of its
   own is read on the runner, its missing object obtained (Linux and macOS refuse it).
