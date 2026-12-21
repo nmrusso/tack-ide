@@ -51,10 +51,11 @@ describe("Markdown", () => {
     expect(onOpenLink).toHaveBeenCalledTimes(3);
   });
 
-  it("shows images as a labelled placeholder at the resolved place", async () => {
-    await renderMarkdown("![logo](img/logo.png)");
+  it("opens local images in the file viewer", async () => {
+    const { user, onOpenLink } = await renderMarkdown("![logo](img/logo.png)");
     const image = screen.getByRole("img", { name: "Picture logo" });
-    expect(image).toHaveAttribute("title", "Hidden /docs/img/logo.png");
+    await user.click(image);
+    expect(onOpenLink).toHaveBeenCalledWith({ kind: "file", path: "/docs/img/logo.png" });
     expect(image).toHaveAttribute("data-src", "/docs/img/logo.png");
   });
 

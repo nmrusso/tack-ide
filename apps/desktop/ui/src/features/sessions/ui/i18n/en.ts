@@ -1,5 +1,8 @@
 /** English strings of the `sessions` feature (sessions, restore dialog), mounted under `sessions`. */
 export const sessionsEn = {
+  checkPrompt: "Check whether Codex needs your response",
+  previousPrompt: "View previous request",
+  localOnly: "Only files inside the project can be opened.",
   status: {
     starting: "Starting",
     running: "Running",

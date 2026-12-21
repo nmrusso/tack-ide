@@ -3,6 +3,9 @@ import type { sessionsEn } from "./en";
 
 /** Spanish strings of the `sessions` feature (sessions, restore dialog), mounted under `sessions`. */
 export const sessionsEs: Translated<typeof sessionsEn> = {
+  checkPrompt: "Revisá si Codex necesita una respuesta",
+  previousPrompt: "Ver solicitud anterior",
+  localOnly: "Solo se pueden abrir archivos dentro del proyecto.",
   status: {
     starting: "Iniciando",
     running: "En ejecución",

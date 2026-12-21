@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64 = "0.22.1"
 # Canonical paths without `\\?\` on Windows.
 dunce.workspace = true
 shared.workspace = true

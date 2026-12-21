@@ -37,6 +37,8 @@ export const filesEs: Translated<typeof filesEn> = {
     cancel: "Cancelar",
   },
   editor: {
+    recent: "Archivos recientes de la sesión",
+    csvLimit: "Vista previa de hasta 200 filas y 50 columnas. Abrí el código fuente para ver todo.",
     label: "Editor",
     tabs: "Archivos abiertos",
     close: "Cerrar {{name}}",

@@ -1187,6 +1187,7 @@ dependencies = [
 name = "files"
 version = "0.2.0"
 dependencies = [
+ "base64 0.22.1",
  "dunce",
  "files",
  "ignore",

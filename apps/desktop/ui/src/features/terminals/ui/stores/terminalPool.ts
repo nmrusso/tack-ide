@@ -469,3 +469,16 @@ export function resetTerminalPool(): void {
   parking?.remove();
   parking = null;
 }
+
+export function terminalScreen(key: string): string {
+  return entries.get(key)?.xterm.screenText?.() ?? "";
+}
+
+/** Shift+Left in a VT-compatible terminal. Never send Enter or an approval. */
+export function previousTerminalItem(key: string): void {
+  const entry = entries.get(key);
+  if (entry?.input !== "send" || !entry.terminalId) return;
+  focusTerminal(key);
+  entry.outbox += "\x1b[1;2D";
+  flushInput(entry);
+}

@@ -36,6 +36,7 @@ export interface Xterm {
    * gone, trailing spaces trimmed): all of it, or from the start `markStart` marked (all of it when
    * nothing was marked or that row is gone from the scrollback).
    */
+  screenText?: () => string;
   bufferLines: (from: "all" | "mark") => string[];
   /** Marks the row where output written from now on starts (once what was written so far is parsed). */
   markStart: () => void;
@@ -63,11 +64,6 @@ function loadWebgl(term: Terminal, onLost: () => void): WebglAddon | null {
   }
 }
 
-/** Links open in the browser (http/https only); xterm's defaults would `window.open` in the app. */
-function openLink(_event: MouseEvent, uri: string): void {
-  void openExternal(uri);
-}
-
 /**
  * Cleans what the user pastes before xterm sends it: xterm only wraps it in the paste markers. It takes
  * the event before xterm's own listeners do, and keeps the webview from typing the raw text as well.
@@ -82,10 +78,16 @@ function filterPastes(term: Terminal): void {
 }
 
 export function createXterm(appearance: TerminalAppearance = DEFAULT_APPEARANCE): Xterm {
+  function openLink(event: MouseEvent, uri: string) {
+    event.preventDefault();
+    if (/^https?:/i.test(uri)) void openExternal(uri);
+    else term.element?.dispatchEvent(new CustomEvent("terminal-file", { bubbles: true, detail: uri }));
+  }
+
   const term = new Terminal({
     allowProposedApi: true, // the unicode11 addon uses the proposed `unicode` API
     lineHeight: 1.2,
-    linkHandler: { activate: openLink }, // hyperlinks a program writes (OSC 8)
+    linkHandler: { activate: openLink, allowNonHttpProtocols: true }, // hyperlinks a program writes (OSC 8)
     ...xtermOptions(appearance),
   });
   const fitAddon = new FitAddon();
@@ -93,6 +95,20 @@ export function createXterm(appearance: TerminalAppearance = DEFAULT_APPEARANCE)
   term.loadAddon(new Unicode11Addon());
   term.unicode.activeVersion = "11";
   term.loadAddon(new WebLinksAddon(openLink)); // addresses found in the output
+
+  // Also link paths printed as plain text (without OSC 8).
+  term.registerLinkProvider({
+    provideLinks(y, callback) {
+      const line = term.buffer.active.getLine(y - 1)?.translateToString(true) ?? "";
+      const paths = /(?<![\w:/])(?:file:\/\/\/|[a-z]:[\\/]|\.{0,2}\/)?[\w.@-]+(?:[\\/][\w.@-]+)*\.[\w]{1,10}(?::\d+(?::\d+)?)?(?=$|[\s),;\]])/giu;
+      const links = Array.from(line.matchAll(paths), match => {
+        const text = match[0];
+        const x = match.index + 1;
+        return { text, activate: openLink, range: { start: { x, y }, end: { x: x + text.length - 1, y } } };
+      });
+      callback(links);
+    },
+  });
 
   let start: IMarker | undefined;
   const bufferLines = (from: "all" | "mark"): string[] => {
@@ -129,6 +145,11 @@ export function createXterm(appearance: TerminalAppearance = DEFAULT_APPEARANCE)
     }
   };
   return {
+    screenText: () => {
+      const buffer = term.buffer.active;
+      return Array.from({ length: term.rows }, (_, i) =>
+        buffer.getLine(buffer.baseY + i)?.translateToString(true) ?? "").join("\n");
+    },
     get cols() {
       return term.cols;
     },

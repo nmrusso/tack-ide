@@ -2,7 +2,7 @@ import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { isDirty, isMarkdown, type OpenFile, type TextContent } from "../../../domain/openFile";
+import { isDirty, hasPreview, type OpenFile, type TextContent } from "../../../domain/openFile";
 import { useEditorStore } from "@/features/files/ui/stores/editorStore";
 import { registerEditorView, unregisterEditorView } from "@/features/files/ui/stores/editorViews";
 import { cn } from "@/shared/lib/utils";
@@ -120,7 +120,7 @@ export function CodeEditor({ root, path, extraExtensions, onEscape, className }:
     if (shortcut === "editor.save") {
       claim();
       void store().save(path);
-    } else if (shortcut === "markdown.toggleSource" && isMarkdown(path)) {
+    } else if (shortcut === "markdown.toggleSource" && hasPreview(path)) {
       claim();
       store().toggleMarkdownSource(path);
       store().activate(path);

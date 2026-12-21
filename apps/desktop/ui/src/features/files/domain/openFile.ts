@@ -25,6 +25,7 @@ export interface TextContent {
 export type OpenFileContent =
   | { kind: "loading" }
   | TextContent
+  | { kind: "image"; data: string }
   | { kind: "binary"; size: number }
   | { kind: "tooLarge"; size: number; limit: number }
   | { kind: "error"; error: FilesError };
@@ -50,8 +51,8 @@ export function isDirty(file: OpenFile): boolean {
   return file.content.kind === "text" && file.content.buffer !== file.content.saved;
 }
 
-export function isMarkdown(path: string): boolean {
-  return /\.(md|markdown|mdx)$/i.test(path);
+export function hasPreview(path: string): boolean {
+  return /\.(md|markdown|mdx|csv)$/i.test(path);
 }
 
 /** An open file's content as the disk has it (a text file starts clean, without conflict). */

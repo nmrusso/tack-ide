@@ -11,6 +11,9 @@ pub enum FileContentView {
         content: String,
         version: FileVersionView,
     },
+    Image {
+        data: String,
+    },
     Binary {
         /// Bytes.
         #[specta(type = specta_typescript::Number)]

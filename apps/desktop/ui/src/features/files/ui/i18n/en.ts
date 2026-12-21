@@ -34,6 +34,8 @@ export const filesEn = {
     cancel: "Cancel",
   },
   editor: {
+    recent: "Recent session files",
+    csvLimit: "Preview limited to 200 rows and 50 columns. Open source to see all data.",
     label: "Editor",
     tabs: "Open files",
     close: "Close {{name}}",

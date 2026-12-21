@@ -24,6 +24,8 @@ export {
   setTerminalInput,
   terminalGrid,
   terminalLines,
+  terminalScreen,
+  previousTerminalItem,
   terminalSelection,
   type TerminalInput,
 } from "./ui/stores/terminalPool";

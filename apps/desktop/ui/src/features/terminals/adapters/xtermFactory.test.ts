@@ -28,6 +28,8 @@ const mocks = vi.hoisted(() => {
     dispose = vi.fn();
     onData = vi.fn();
     attachCustomKeyEventHandler = vi.fn();
+    registerLinkProvider = vi.fn();
+    element = document.createElement("div");
     /** Rows of the active buffer as xterm keeps them (a wrapped row continues the one above). */
     rows_: { text: string; isWrapped: boolean }[] = [];
     buffer = {
@@ -140,7 +142,7 @@ describe("createXterm", () => {
     expect(open).not.toHaveBeenCalled();
   });
 
-  it("opens hyperlinks (OSC 8) the same way, web addresses only, with no prompt of xterm's own", () => {
+  it("routes OSC 8 file links to the pane and only web addresses to the browser", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const xterm = createXterm();
@@ -150,7 +152,12 @@ describe("createXterm", () => {
     handler.activate(new MouseEvent("mouseup"), "https://example.com/pr/1", { start: { x: 1, y: 1 }, end: { x: 4, y: 1 } });
 
     expect(openExternal).toHaveBeenCalledExactlyOnceWith("https://example.com/pr/1");
-    expect(handler.allowNonHttpProtocols ?? false).toBe(false);
+    const local = vi.fn();
+    lastTerminal().element.addEventListener("terminal-file", local);
+    handler.activate(new MouseEvent("mouseup"), "file:///app/plot.png", { start: { x: 1, y: 1 }, end: { x: 4, y: 1 } });
+    expect(handler.allowNonHttpProtocols).toBe(true);
+    expect(local).toHaveBeenCalledWith(expect.objectContaining({ detail: "file:///app/plot.png" }));
+    expect(openExternal).toHaveBeenCalledTimes(1);
     expect(open).not.toHaveBeenCalled();
     expect(confirm).not.toHaveBeenCalled();
   });

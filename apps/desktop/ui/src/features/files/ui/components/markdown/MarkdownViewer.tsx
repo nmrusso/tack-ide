@@ -1,3 +1,4 @@
+import { CsvTable } from "../CsvTable";
 import { Code, Eye } from "lucide-react";
 import { useCallback, useEffect, useRef, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -95,12 +96,12 @@ export function MarkdownViewer({ root, path, extraExtensions, onEscape, classNam
           onKeyDown={onKeyDown}
           className="min-h-0 flex-1 overflow-auto px-6 py-4 outline-none"
         >
-          <MarkdownContent
+          {/\.csv$/i.test(path) ? <CsvTable source={file.content.buffer} /> : <MarkdownContent
             source={file.content.buffer}
             documentPath={path}
             root={root}
             onOpenFile={onOpenFile}
-          />
+          />}
         </div>
       )}
     </div>

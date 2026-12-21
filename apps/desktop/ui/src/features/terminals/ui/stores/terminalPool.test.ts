@@ -12,6 +12,7 @@ import {
   markTerminalStart,
   PENDING_OUTPUT_LIMIT,
   prepareTerminal,
+  previousTerminalItem,
   printTerminalNotice,
   receivesOutput,
   resetTerminalPool,
@@ -549,4 +550,12 @@ describe("output taken from the backend", () => {
 
     expect(["s-1", "s-2", "s-3", "s-4"].map(receivesOutput)).toEqual([false, true, true, false]);
   });
+});
+
+it("navigates a request in the intended terminal without submitting a response", async () => {
+  runningTerminal("codex", "pty");
+  runningTerminal("other", "other-pty");
+  previousTerminalItem("codex");
+  await flushPromises();
+  expect(api.writeTerminal).toHaveBeenCalledExactlyOnceWith("pty", "\x1b[1;2D");
 });

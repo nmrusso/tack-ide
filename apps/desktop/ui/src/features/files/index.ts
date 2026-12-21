@@ -50,3 +50,5 @@ export {
   type EditorContribution,
   type EditorSlots,
 } from "./ui/components/editor/editorSlots";
+export { SessionFiles } from "./ui/components/SessionFiles";
+export { useSessionFiles, rememberFile } from "./ui/hooks/useSessionFiles";

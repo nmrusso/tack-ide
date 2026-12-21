@@ -1,3 +1,4 @@
+import { RevealFile } from "./RevealFile";
 import { useEditorStore } from "@/features/files/ui/stores/editorStore";
 import { whenEditorView } from "@/features/files/ui/stores/editorViews";
 import { MissingLanguageServerNotice, UntrustedFolderNotice, useLanguageExtensions } from "@/features/language";
@@ -26,6 +27,10 @@ function OpenFilePane({ root, path, onEscape }: FilePaneProps) {
   const extensions = useLanguageExtensions(root, path);
   return (
     <div data-file-pane={path} className="flex h-full min-h-0 w-full flex-col bg-background">
+      <div className="flex items-center gap-1 border-b px-2 text-xs text-muted-foreground">
+        <RevealFile root={root} path={path} />
+        <span className="truncate select-text" title={path}>{path}</span>
+      </div>
       <MissingLanguageServerNotice root={root} path={path} className="m-2" />
       <UntrustedFolderNotice
         root={root}

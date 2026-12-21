@@ -8,6 +8,11 @@ export function FileNotice({ file }: { file: OpenFile }) {
   const { t, i18n } = useTranslation();
   const size = (bytes: number) => formatBytes(bytes, i18n.language);
   const { content } = file;
+  if (content.kind === "image") return (
+    <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-3">
+      <img className="max-h-full max-w-full object-contain" src={content.data} alt={file.name} />
+    </div>
+  );
   if (content.kind === "error") return <FilesErrorAlert error={content.error} className="m-3" />;
   const text =
     content.kind === "loading"

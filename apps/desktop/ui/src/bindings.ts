@@ -1846,7 +1846,7 @@ export type FileChangeView_Serialize = {
 };
 
 /**  A file opened for the editor, by `kind`: its text, or why it is not shown (binary, too large). */
-export type FileContentView = { kind: "text"; content: string; version: FileVersionView } | { kind: "binary"; 
+export type FileContentView = { kind: "text"; content: string; version: FileVersionView } | { kind: "image"; data: string } | { kind: "binary";
 /**  Bytes. */
 size: number } | { kind: "tooLarge"; 
 /**  Bytes. */

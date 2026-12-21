@@ -91,6 +91,20 @@ export const Markdown = memo(function Markdown({
       img: ({ src, alt }) => {
         const where = typeof src === "string" ? src : "";
         const resolved = resolveLink(where);
+        if (where && resolved.kind === "file") {
+          return (
+            <button type="button" title={resolved.path} className="markdown-image hover:underline"
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                onOpenLink(resolved);
+              }}>
+              <span role="img" aria-label={labels.image(alt ?? "")} data-src={resolved.path}>
+                <ImageIcon aria-hidden className="inline size-3.5" /> {alt === "" ? where : alt ?? where}
+              </span>
+            </button>
+          );
+        }
         const shown = resolved.kind === "file" ? resolved.path : where;
         return (
           <span
