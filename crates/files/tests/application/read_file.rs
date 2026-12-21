@@ -79,3 +79,29 @@ fn a_folder_or_a_missing_file_cannot_be_read() {
         Err(FilesError::NotFound(_))
     ));
 }
+
+#[test]
+fn raster_previews_use_the_file_signature() {
+    for (bytes, mime) in [
+        (&b"\x89PNG\r\n\x1a\n"[..], "png"),
+        (b"\xff\xd8\xff", "jpeg"),
+        (b"GIF89a", "gif"),
+        (b"RIFF0000WEBP", "webp"),
+    ] {
+        let fixture = fixture();
+        fixture.fs.bytes(&at("preview"), bytes.to_vec());
+        let view = fixture
+            .handlers
+            .read_file
+            .handle(read("preview"))
+            .expect("read");
+        let result = serde_json::to_value(view).expect("json");
+        assert_eq!(result["kind"], "image");
+        assert!(
+            result["data"]
+                .as_str()
+                .expect("data")
+                .starts_with(&format!("data:image/{mime};base64,"))
+        );
+    }
+}

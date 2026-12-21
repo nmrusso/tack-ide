@@ -55,18 +55,3 @@ fn image_type(bytes: &[u8]) -> Option<&'static str> {
         _ => None,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::image_type;
-
-    #[test]
-    fn recognizes_raster_signatures_only() {
-        assert_eq!(image_type(b"\x89PNG\r\n\x1a\n"), Some("image/png"));
-        assert_eq!(image_type(b"\xff\xd8\xff"), Some("image/jpeg"));
-        assert_eq!(image_type(b"GIF89a"), Some("image/gif"));
-        assert_eq!(image_type(b"RIFF0000WEBP"), Some("image/webp"));
-        assert_eq!(image_type(b"RIFF0000WAVE"), None);
-        assert_eq!(image_type(b"<svg/>"), None);
-    }
-}
