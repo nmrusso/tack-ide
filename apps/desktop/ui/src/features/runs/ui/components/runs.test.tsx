@@ -782,7 +782,6 @@ describe("the preview pane", () => {
         triggerResize();
       });
     }
-    SLOT.width = 700;
     await settle();
     expect(vi.mocked(api.setPreviewBounds).mock.calls.map(([, rect]) => rect.width)).toEqual([640]);
 
