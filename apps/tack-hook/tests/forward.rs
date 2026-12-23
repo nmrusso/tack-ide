@@ -290,7 +290,7 @@ fn reaches_the_apps_listener_as_typed_activity() {
     let ProviderActivity::Claude(claude) = event.activity else {
         panic!("not a Claude activity");
     };
-    assert_eq!(claude.hook, ClaudeHook::Stop);
+    assert!(matches!(claude.hook, ClaudeHook::Stop { .. }));
     listener.stop();
 }
 

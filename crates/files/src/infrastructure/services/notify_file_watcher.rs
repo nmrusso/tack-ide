@@ -51,6 +51,7 @@ impl Extent {
                 for path in changed {
                     if !path.is_symlink() && rules.is_watchable_new_directory(path) {
                         watch_tree(rules, watcher, path);
+                        report_what_is_in(rules, path, found);
                     }
                 }
             }
@@ -73,11 +74,23 @@ fn watch_tree(rules: &IgnoreRules, watcher: &SharedWatcher, directory: &Path) ->
     failed
 }
 
+/// Tells `found` what the new folder `directory` and the ones under it already hold: it was
+/// created before they were watched, so nothing reported it.
+fn report_what_is_in(rules: &IgnoreRules, directory: &Path, found: &mut dyn FnMut(&Path)) {
+    for folder in rules.watchable_directories(directory) {
+        let entries = std::fs::read_dir(&folder).into_iter().flatten().flatten();
+        for entry in entries {
+            found(&entry.path());
+        }
+    }
+}
+
 /// `FileWatcher` over `notify` (`FolderWatcher`: inotify on Linux, FSEvents on macOS).
 ///
 /// A whole root (`watch`): every folder of it that the ignore rules do not match is watched
 /// without recursion (`node_modules`, `target` and `.git` are never watched); folders that
-/// appear later are added as they are reported, before the burst is published. Links are not
+/// appear later are added as they are reported, before the burst is published, with what they
+/// already hold. Links are not
 /// followed. Some entries of a root (`watch_entries`): the root without recursion and the folders
 /// at and under each entry, links followed, within `WatchLimits` (`EntryWatches`), the ones
 /// created later included; watching other entries of a root already watched that way changes

@@ -7,6 +7,9 @@
 //! - [`resolve_on_path`]: a program name looked up on the `PATH` of a
 //!   [`ProcessEnvironment`](shared::ProcessEnvironment) (the user's login shell's; on Windows,
 //!   with the extensions of `PATHEXT` the app can start: [`windows_program_extensions`]).
+//! - [`leave_app_image_out`] / [`without_app_image`]: the environment of what the app starts
+//!   without what an AppImage's launcher added for the app itself.
+//! - [`open_with_desktop`]: a link or a folder in the desktop's program for it (Linux).
 //! - [`BoundedCommand`]: a short command run to its end within a deadline, in its own process
 //!   group, its output drained on threads; past the deadline the whole group is killed. In a
 //!   session of its own when it must not touch the terminal the app was started from (through
@@ -30,9 +33,12 @@
 //! - [`raise_open_files_limit`]: the app's own limit of open files, raised on macOS (an app
 //!   opened from Finder gets 256), which its file watchers and the sessions' tools need.
 
+mod app_image;
 mod bounded_command;
 mod bounded_command_error;
 mod bounded_output;
+#[cfg(not(any(target_os = "macos", windows)))]
+mod desktop_opener;
 mod git_config_pins;
 mod git_restrictions;
 mod open_files_limit;
@@ -54,9 +60,12 @@ mod submodule_ignores;
 mod user_shell;
 mod usual_bin_folders;
 
+pub use app_image::{leave_app_image_out, without_app_image, without_mounted_app_images};
 pub use bounded_command::BoundedCommand;
 pub use bounded_command_error::BoundedCommandError;
 pub use bounded_output::BoundedOutput;
+#[cfg(not(any(target_os = "macos", windows)))]
+pub use desktop_opener::open_with_desktop;
 pub use git_config_pins::{GIT_CONFIG_PINS, git_config_pin_variables};
 pub use git_restrictions::{
     GIT_CONFIG_LISTING, GitConfigListingError, repository_commands_undone,

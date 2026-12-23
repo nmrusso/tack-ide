@@ -972,6 +972,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2db04e74f0a9a93103b50e90b96024c9b2bdca8bce6a632ec71b88736d3d359"
 
 [[package]]
+name = "documents"
+version = "0.2.1"
+dependencies = [
+ "agents",
+ "documents",
+ "files",
+ "process",
+ "projects",
+ "providers",
+ "serde",
+ "serde_json",
+ "sessions",
+ "settings",
+ "shared",
+ "specta",
+ "sqlx",
+ "storage",
+ "tauri",
+ "tauri-plugin-opener",
+ "tauri-specta",
+ "terminals",
+ "test-support",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "dom_query"
 version = "0.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1192,6 +1220,7 @@ dependencies = [
  "files",
  "ignore",
  "notify",
+ "process",
  "rustix",
  "serde",
  "serde_json",
@@ -4587,6 +4616,7 @@ dependencies = [
  "catalog",
  "changes",
  "dirs",
+ "documents",
  "dunce",
  "files",
  "gdk",

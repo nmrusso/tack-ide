@@ -45,7 +45,7 @@ export function ReviewIcon({ decision, className }: { decision: ReviewDecision; 
 const STATE_ICONS: Record<PullRequestShownState, { icon: LucideIcon; className: string }> = {
   open: { icon: GitPullRequest, className: "text-success" },
   draft: { icon: GitPullRequestDraft, className: "text-muted-foreground" },
-  merged: { icon: GitMerge, className: "text-violet-500" },
+  merged: { icon: GitMerge, className: "text-merged" },
   closed: { icon: GitPullRequestClosed, className: "text-destructive" },
 };
 

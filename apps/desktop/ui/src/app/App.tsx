@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { useAgents } from "@/features/agents";
 import { registerDiffPaneKind } from "@/features/changes";
+import { OpenWithSystemDialog, registerDocumentPaneKind, useDocuments } from "@/features/documents";
 import {
   DiscardChangesDialog,
   FileFinderDialog,
@@ -43,6 +44,7 @@ import {
   RightPanel,
   StatusBar,
   Toaster,
+  useInterfaceSizeShortcuts,
 } from "@/features/layout";
 import { pingBackend } from "@/shared/adapters/backend";
 import { useShortcutDispatcher } from "@/shared/shortcuts";
@@ -77,14 +79,16 @@ import { StartOverButton } from "./StartOverButton";
 /**
  * The kinds of pane other features show in the center grid (TECHNICAL.md §5, Layout), registered
  * once before the workbench mounts, with what the workbench puts in their slots (the editor's
- * assistant, gutter and conflict diff; the diff's reviews). `Esc` in a file with nothing pending
- * restores a maximized pane, else gives the keyboard back to the terminal.
+ * assistant, gutter and conflict diff; the diff's reviews). `Esc` in a file with nothing pending (or in
+ * a document) restores a maximized pane, else gives the keyboard back to the terminal.
  */
-registerFilePaneKind({
+const backToTerminal = {
   onEscape: () => {
     if (!restoreMaximizedPane()) focusActiveSession();
   },
-});
+};
+registerFilePaneKind(backToTerminal);
+registerDocumentPaneKind(backToTerminal);
 setEditorSlots(EDITOR_SLOTS);
 registerDiffPaneKind(CHANGES_SLOTS);
 registerRunPaneKinds();
@@ -155,10 +159,13 @@ export function App() {
   useSessionSets();
   useSessionActivity(activeSessionPort);
   useAgents();
+  useDocuments();
   usePullRequests();
   useRuns();
   // Ctrl+Shift+C copies the selection of the terminal that has the keyboard.
   useTerminalCopyShortcut();
+  // Zoom in, Zoom out and Reset zoom: the interface size.
+  useInterfaceSizeShortcuts();
   useInbox();
   useWorkflowProgress();
   useLanguageFileOpener();
@@ -243,6 +250,9 @@ export function App() {
       </PartBoundary>
       <PartBoundary part="floating">
         <DiscardChangesDialog />
+      </PartBoundary>
+      <PartBoundary part="floating">
+        <OpenWithSystemDialog />
       </PartBoundary>
       {/* Inbox (Ctrl+Shift+A): every request waiting for the user. */}
       <PartBoundary part="floating">

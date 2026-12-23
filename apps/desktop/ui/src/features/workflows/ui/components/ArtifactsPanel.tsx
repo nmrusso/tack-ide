@@ -1,4 +1,3 @@
-import { SessionFiles } from "@/features/files";
 import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import { PartBoundary } from "@/features/layout";
@@ -33,7 +32,6 @@ export function ArtifactsPanel({ context, contextSelector }: { context: WorkCont
   return (
     <section aria-label={t("workflows.panel.label")} className="flex min-h-0 flex-col gap-3 text-sm">
       <div className="flex justify-end empty:hidden">{contextSelector}</div>
-      {context?.sessionId && <SessionFiles id={context.sessionId} root={context.cwd} />}
       {context === null ? (
         <PanelStatus state="empty">{t("workflows.panel.noProject")}</PanelStatus>
       ) : (

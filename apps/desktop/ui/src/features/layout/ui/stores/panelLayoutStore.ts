@@ -16,6 +16,8 @@ interface PanelLayoutState extends PanelLayout {
   /** The width the user chose for `side` (the shell clamps it to the window when it shows it). */
   setWidth: (side: PanelSide, width: number) => void;
   resetWidth: (side: PanelSide) => void;
+  /** What a drag of its border makes of `side`: its width, or hidden. */
+  setSide: (side: PanelSide, layout: SidePanelLayout) => void;
   setCollapsed: (side: PanelSide, collapsed: boolean) => void;
   toggle: (side: PanelSide) => void;
   setSidebarSplit: (ratio: number) => void;
@@ -45,6 +47,9 @@ export const usePanelLayoutStore = create<PanelLayoutState>()((set) => ({
   },
   resetWidth: (side) => {
     set((state) => patchSide(state, side, { width: DEFAULT_PANEL_WIDTH[side] }));
+  },
+  setSide: (side, layout) => {
+    set((state) => patchSide(state, side, layout));
   },
   setCollapsed: (side, collapsed) => {
     set((state) => patchSide(state, side, { collapsed }));

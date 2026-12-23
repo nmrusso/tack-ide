@@ -1,9 +1,13 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { PAGE_BACKGROUND } from "@/shared/lib/colorScheme";
+import { contrast, srgbOf, tint } from "@/shared/testing/contrast";
 
 // The app's stylesheet as written (the tests run without CSS processing).
 const css = readFileSync(resolve(import.meta.dirname, "../index.css"), "utf8");
+const tokensCss = readFileSync(resolve(import.meta.dirname, "../shared/lib/codemirror/tokens.css"), "utf8");
+const markdownCss = readFileSync(resolve(import.meta.dirname, "../shared/ui/organisms/markdown.css"), "utf8");
 const sourceRoot = resolve(import.meta.dirname, "..");
 
 /** The declarations of the first rule whose selector list is exactly `selector`. */
@@ -15,45 +19,14 @@ function rule(selector: string): string {
 }
 
 /** A custom property's value in a block of declarations. */
-const token = (block: string, name: string) => new RegExp(`--${name}:\\s*[^;]+;`).exec(block)?.[0];
+const token = (block: string, name: string) => new RegExp(`--${name}:\\s*([^;]+);`).exec(block)?.[1];
 
-/** An opaque `oklch(L C H)` custom property of a block, as numbers. */
-function oklch(block: string, name: string): [number, number, number] {
-  const match = new RegExp(`--${name}:\\s*oklch\\(([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)\\)`).exec(block);
-  if (!match) throw new Error(`--${name} is not an opaque oklch() color`);
-  return [Number(match[1]), Number(match[2]), Number(match[3])];
+/** An opaque color token of a block, as sRGB. */
+function color(block: string, name: string): number[] {
+  const value = token(block, name);
+  if (value === undefined) throw new Error(`no --${name}`);
+  return srgbOf(value);
 }
-
-/** Gamma-encoded sRGB (0..1, clipped to the gamut) of an oklch color. */
-function srgb([lightness, chroma, hue]: [number, number, number]): number[] {
-  const a = chroma * Math.cos((hue * Math.PI) / 180);
-  const b = chroma * Math.sin((hue * Math.PI) / 180);
-  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  return [
-    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-  ].map((v) => {
-    const c = Math.min(1, Math.max(0, v));
-    return c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
-  });
-}
-
-/** WCAG 2 contrast ratio of two sRGB colors. */
-function contrast(x: number[], y: number[]): number {
-  const luminance = (rgb: number[]) => {
-    const [r = 0, g = 0, b = 0] = rgb.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  const [high, low] = [luminance(x), luminance(y)].sort((p, q) => q - p);
-  return ((high ?? 0) + 0.05) / ((low ?? 0) + 0.05);
-}
-
-/** `color` at `alpha` over `surface` (a tinted chip such as `bg-warning/15`). */
-const tint = (color: number[], alpha: number, surface: number[]) =>
-  color.map((c, i) => c * alpha + (surface[i] ?? 0) * (1 - alpha));
 
 /** Every source file under `dir` (tests excluded), relative to the UI source root. */
 function sources(dir: string): string[] {
@@ -64,8 +37,9 @@ function sources(dir: string): string[] {
   });
 }
 
-/** Tailwind palette steps of the status hues; status colours come from the theme tokens instead. */
-const RAW_STATUS_COLOUR = /\b(?:red|amber|yellow|lime|green|emerald)-(?:50|[1-9]00|950)\b/;
+/** Tailwind palette steps of any hue; colours come from the theme tokens instead, which each theme sets. */
+const RAW_COLOUR =
+  /\b(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-(?:50|[1-9]00|950)\b/;
 
 describe("app styles", () => {
   it("never scrolls the document: only the panes inside do", () => {
@@ -102,19 +76,121 @@ describe("app styles", () => {
     expect(css).toMatch(/--color-success:\s*var\(--success\);/);
     for (const block of [rule(":root"), rule(".dark")]) {
       for (const status of ["warning", "success"]) {
-        const color = srgb(oklch(block, status));
+        const text = color(block, status);
         for (const surface of ["background", "card", "popover", "sidebar"]) {
-          const ground = srgb(oklch(block, surface));
+          const ground = color(block, surface);
           // Text on the surface, and on a chip tinted with the color itself (up to a hover's 25 %).
-          expect(contrast(color, ground), `${status} on ${surface}`).toBeGreaterThanOrEqual(4.5);
-          expect(contrast(color, tint(color, 0.25, ground)), `${status} on its tint over ${surface}`).toBeGreaterThanOrEqual(4.5);
+          expect(contrast(text, ground), `${status} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+          expect(contrast(text, tint(text, 0.25, ground)), `${status} on its tint over ${surface}`).toBeGreaterThanOrEqual(4.5);
         }
       }
     }
   });
 
-  it("takes status colors from the theme tokens, never from the raw palette", () => {
-    const raw = sources(sourceRoot).filter((file) => RAW_STATUS_COLOUR.test(readFileSync(join(sourceRoot, file), "utf8")));
+  it("takes colors from the theme tokens, never from the raw palette", () => {
+    const raw = sources(sourceRoot).filter((file) => RAW_COLOUR.test(readFileSync(join(sourceRoot, file), "utf8")));
     expect(raw).toEqual([]);
+  });
+
+  it("gives the window and the terminals the page's background", () => {
+    for (const [scheme, block] of [["light", rule(":root")], ["dark", rule(".dark")]] as const) {
+      const page = color(block, "background");
+      srgbOf(PAGE_BACKGROUND[scheme]).forEach((channel, index) => {
+        expect(Math.abs(channel - (page[index] ?? 0)), scheme).toBeLessThan(1 / 255);
+      });
+    }
+  });
+
+  it("tells the webview each theme's scheme, for scroll bars and native controls (S19)", () => {
+    expect(rule(":root")).toMatch(/color-scheme:\s*light;/);
+    expect(rule(".dark")).toMatch(/color-scheme:\s*dark;/);
+    expect(rule(".dockview-theme-app")).not.toMatch(/color-scheme/);
+  });
+});
+
+describe("the light theme (S21)", () => {
+  const light = rule(":root");
+  const get = (name: string) => color(light, name);
+  /** Everything text sits on: the surfaces, a hovered or chosen row, a tab in front, a striped row. */
+  const surfaces: Record<string, number[]> = {
+    ...Object.fromEntries(["background", "card", "popover", "sidebar", "muted", "secondary", "accent"].map((name) => [name, get(name)])),
+    "tab-active": tint([0, 0, 0], 0.07, get("sidebar")),
+    "row-alt": tint([0, 0, 0], 0.035, get("sidebar")),
+  };
+
+  it("takes the tab and row tints the surfaces above assume", () => {
+    expect(token(light, "tab-active")).toBe("oklch(0 0 0 / 7%)");
+    expect(token(light, "row-alt")).toBe("oklch(0 0 0 / 3.5%)");
+  });
+
+  it.each([
+    "foreground",
+    "muted-foreground",
+    "destructive",
+    "warning",
+    "success",
+    "info",
+    "merged",
+    "git-added",
+    "git-modified",
+    "git-conflicted",
+    "git-deleted",
+    "usage-high",
+    "usage-critical",
+    "section-blue",
+  ])("%s reads on every surface (4.5:1)", (name) => {
+    for (const [surface, ground] of Object.entries(surfaces)) {
+      expect(contrast(get(name), ground), `${name} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it.each(["destructive", "info", "git-added", "git-deleted"])("%s reads on a chip tinted with it (15 %%)", (name) => {
+    for (const surface of ["background", "card", "popover", "sidebar", "muted"]) {
+      expect(contrast(get(name), tint(get(name), 0.15, get(surface))), `${name} over ${surface}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it.each([
+    ["primary-foreground", "primary"],
+    ["secondary-foreground", "secondary"],
+    ["accent-foreground", "accent"],
+    ["card-foreground", "card"],
+    ["popover-foreground", "popover"],
+    ["sidebar-foreground", "sidebar"],
+    ["background", "destructive"],
+  ])("%s reads on %s (4.5:1)", (text, ground) => {
+    expect(contrast(get(text), get(ground))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("keeps icons and marks visible (3:1)", () => {
+    const marks = ["ring", "tab-indicator", "provider-claude", "provider-codex"];
+    for (const name of [...marks, ...["amber", "blue", "violet", "green", "teal", "rose", "slate"].map((tone) => `section-${tone}`)]) {
+      for (const surface of ["background", "sidebar"]) {
+        expect(contrast(get(name), get(surface)), `${name} on ${surface}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("gives code its own colors, readable where code shows (4.5:1)", () => {
+    const names = [...tokensCss.matchAll(/var\(--(code-[a-z]+)\)/g)].map((match) => match[1] ?? "");
+    expect(new Set(names).size).toBeGreaterThan(8);
+    const line = tint(get("accent"), 0.45, get("background"));
+    const marked = Object.fromEntries(
+      ["code-selection", "code-match"].flatMap((name) => [
+        [name, get(name)],
+        [`${name} on the active line`, tint(get("accent"), 0.45, get(name))],
+      ]),
+    );
+    for (const name of new Set(names)) {
+      expect(token(rule(".dark"), name), name).toBeDefined();
+      for (const [where, ground] of Object.entries({ ...surfaces, ...marked, "active line": line })) {
+        if (["accent", "secondary", "tab-active"].includes(where)) continue;
+        expect(contrast(get(name), ground), `${name} on ${where}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("fixes no color in the syntax and Markdown styles", () => {
+    for (const sheet of [tokensCss, markdownCss]) expect(sheet).not.toMatch(/#[0-9a-f]{3,8}\b/i);
   });
 });

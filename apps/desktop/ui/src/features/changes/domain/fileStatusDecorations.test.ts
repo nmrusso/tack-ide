@@ -61,7 +61,13 @@ describe("file status decorations", () => {
     expect(decorations.files.get(`${ROOT}/a.ts`)?.decoration).toBe("added");
   });
 
+  it("says it was read, and whether the list was cut", () => {
+    expect(decorationsOf(view([]))).toMatchObject({ state: "read", truncated: false });
+    expect(decorationsOf(view([["a.ts", "added"]], true))).toMatchObject({ state: "read", truncated: true });
+  });
+
   it("knows nothing without a status", () => {
+    expect(NO_DECORATIONS.state).toBe("unavailable");
     expect(NO_DECORATIONS.files.size).toBe(0);
     expect(NO_DECORATIONS.folders.size).toBe(0);
   });

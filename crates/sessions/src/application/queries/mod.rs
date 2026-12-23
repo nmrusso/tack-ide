@@ -1,5 +1,6 @@
 pub(crate) mod find_session_project_query;
 pub(crate) mod find_session_provider_query;
+pub(crate) mod is_session_gone_query;
 pub(crate) mod list_open_sessions_query;
 pub(crate) mod list_restorable_sessions_query;
 pub(crate) mod list_session_folders_query;

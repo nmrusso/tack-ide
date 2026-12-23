@@ -2,6 +2,8 @@ pub(crate) mod create_directory_command;
 pub(crate) mod create_file_command;
 pub(crate) mod delete_entry_command;
 pub(crate) mod duplicate_entry_command;
+pub(crate) mod hold_root_command;
+pub(crate) mod let_go_root_command;
 pub(crate) mod move_entry_command;
 pub(crate) mod rename_entry_command;
 pub(crate) mod reveal_in_system_command;

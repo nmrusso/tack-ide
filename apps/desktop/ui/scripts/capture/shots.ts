@@ -176,11 +176,10 @@ export const STILLS: Still[] = [
   {
     name: "new-session-dialog",
     title: "New session",
-    shows: "The new-session dialog: provider (with detected CLI versions), name, project, opt-in worktree and launch options.",
+    shows: "The new-session dialog: provider (with detected CLI versions), project, opt-in worktree and launch options.",
     run: async (d) => {
       await restoreAll(d);
       await d.press("Control+Shift+T", 800);
-      await d.type("product page polish");
     },
   },
   {
@@ -190,7 +189,6 @@ export const STILLS: Still[] = [
     query: "?restore=0",
     run: async (d) => {
       await d.press("Control+Shift+T", 800);
-      await d.type("product page polish");
       await d.press("Enter", 1600);
       await d.type("Add a breadcrumb and a stock badge to the product page");
       await d.press("Enter", 5500);
@@ -457,7 +455,7 @@ export const FLOWS: Flow[] = [
   {
     name: "flow-new-session",
     title: "Create a session",
-    shows: "Ctrl+Shift+T → pick the agent and a name → the session starts in a pane with its terminal focused; the first prompt is typed straight in.",
+    shows: "Ctrl+Shift+T → pick the agent → the session starts in a pane with its terminal focused; the first prompt is typed straight in.",
     query: "?restore=0",
     gif: GIF,
     setup: async (d) => {
@@ -467,9 +465,6 @@ export const FLOWS: Flow[] = [
       await d.wait(600);
       await d.click(sidebar(d).getByRole("button", { name: /New session/ }).first());
       await d.wait(900);
-      await d.click(d.page.getByPlaceholder(/Optional/));
-      await d.type("product page polish", 60);
-      await d.wait(400);
       await d.click(d.page.getByRole("button", { name: "Create" }));
       await d.wait(1800);
       await d.type("Add a breadcrumb and a stock badge to the product page", 40);
@@ -660,9 +655,6 @@ export const FLOWS: Flow[] = [
       await d.wait(600);
       await d.click(sidebar(d).getByRole("button", { name: /New session/ }).first());
       await d.wait(800);
-      await d.click(d.page.getByPlaceholder(/Optional/));
-      await d.type("product badges", 70);
-      await d.wait(300);
       await d.click(d.page.getByRole("dialog").getByRole("checkbox").first());
       await d.wait(900);
       await d.click(d.page.getByRole("button", { name: "Create" }));

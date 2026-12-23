@@ -169,7 +169,7 @@ fn hook_frames_reach_the_activity_source() {
     let ProviderActivity::Claude(claude) = event.activity else {
         panic!("not a Claude activity");
     };
-    assert_eq!(claude.hook, ClaudeHook::Stop);
+    assert!(matches!(claude.hook, ClaudeHook::Stop { .. }));
 }
 
 #[test]

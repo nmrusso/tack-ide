@@ -3,7 +3,9 @@ import {
   DEFAULT_PANEL_LAYOUT,
   MIN_CENTER_WIDTH,
   MIN_PANEL_WIDTH,
-  RAIL_WIDTH,
+  EDGE_HANDLE_WIDTH,
+  draggedPanel,
+  edgeHandleRoom,
   effectivePanelWidths,
   maxPanelWidth,
   parsePanelLayout,
@@ -35,15 +37,37 @@ describe("panel widths", () => {
     expect(left).toBeGreaterThanOrEqual(MIN_PANEL_WIDTH);
   });
 
-  it("gives a collapsed panel the rail's width", () => {
+  it("gives a hidden panel no width at all (S10)", () => {
     const collapsed = layout({ right: { width: 400, collapsed: true } });
-    expect(effectivePanelWidths(collapsed, 1700).right).toBe(RAIL_WIDTH);
+    expect(effectivePanelWidths(collapsed, 1700).right).toBe(0);
   });
 
   it("lets a panel grow up to half the window, minus what the center and the other panel need", () => {
     expect(maxPanelWidth("left", layout(), 1700)).toBe(850);
     expect(maxPanelWidth("left", layout(), 1000)).toBe(1000 - MIN_CENTER_WIDTH - 392);
     expect(maxPanelWidth("right", layout({ left: { width: 256, collapsed: true } }), 1000)).toBe(500);
+  });
+});
+
+describe("a dragged panel (S10, S11)", () => {
+  it("follows the pointer between the minimum and the maximum", () => {
+    expect(draggedPanel(300.4, 256, 850)).toEqual({ width: 300, collapsed: false });
+    expect(draggedPanel(2000, 256, 850)).toEqual({ width: 850, collapsed: false });
+    expect(draggedPanel(MIN_PANEL_WIDTH / 2, 256, 850)).toEqual({ width: MIN_PANEL_WIDTH, collapsed: false });
+  });
+
+  it("hides below half the minimum, keeping the width it had before the drag", () => {
+    expect(draggedPanel(MIN_PANEL_WIDTH / 2 - 1, 256, 850)).toEqual({ width: 256, collapsed: true });
+    expect(draggedPanel(-40, 256, 850)).toEqual({ width: 256, collapsed: true });
+  });
+});
+
+describe("the strips the edge handles take", () => {
+  it("are only at the edges whose panel is hidden, and nowhere while a pane is maximized", () => {
+    const right = layout({ right: { width: 392, collapsed: true } });
+    expect(edgeHandleRoom(layout(), false)).toEqual({ left: 0, right: 0 });
+    expect(edgeHandleRoom(right, false)).toEqual({ left: 0, right: EDGE_HANDLE_WIDTH });
+    expect(edgeHandleRoom(right, true)).toEqual({ left: 0, right: 0 });
   });
 });
 

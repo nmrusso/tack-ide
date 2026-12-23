@@ -1,7 +1,9 @@
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TerminalTheme } from "@/features/settings/domain/types";
-import { APP_THEME, paletteColor } from "@/features/terminals";
+import { APP_THEMES, paletteColor, terminalScheme } from "@/features/terminals";
+import { useColorScheme } from "@/shared/hooks/useColorScheme";
+import type { ColorScheme } from "@/shared/lib/colorScheme";
 import { Button } from "@/shared/ui/atoms/button";
 
 const NAMED_COLORS = [
@@ -14,10 +16,10 @@ const NAMED_COLORS = [
 ] as const;
 type NamedColor = (typeof NAMED_COLORS)[number];
 
-/** What a named color shows when the theme has none: the app's own. */
-function appColor(name: NamedColor): string {
-  if (name === "selectionForeground") return APP_THEME.foreground;
-  return APP_THEME[name];
+/** What a named color shows when the theme has none: the app's own in `scheme`. */
+function appColor(name: NamedColor, scheme: ColorScheme): string {
+  const app = APP_THEMES[scheme];
+  return name === "selectionForeground" ? app.foreground : app[name];
 }
 
 /** `#rrggbb` for a color input (it takes no alpha). */
@@ -32,6 +34,7 @@ interface ThemeColorsProps {
 /** The terminal's own colors and its 16-color palette, editable; a color left out is the app's. */
 export function ThemeColors({ theme, onChange }: ThemeColorsProps) {
   const { t } = useTranslation();
+  const scheme = terminalScheme(theme, useColorScheme());
   return (
     <div className="grid gap-3">
       <p className="text-xs text-muted-foreground">{t("settings.terminal.themeName", { name: theme.name })}</p>
@@ -44,7 +47,7 @@ export function ThemeColors({ theme, onChange }: ThemeColorsProps) {
               <input
                 type="color"
                 aria-label={label}
-                value={opaque(own ?? appColor(name))}
+                value={opaque(own ?? appColor(name, scheme))}
                 onChange={(event) => {
                   onChange({ ...theme, [name]: event.target.value });
                 }}
@@ -78,7 +81,7 @@ export function ThemeColors({ theme, onChange }: ThemeColorsProps) {
               type="color"
               aria-label={t("settings.terminal.paletteColor", { index })}
               title={t("settings.terminal.paletteColor", { index })}
-              value={opaque(paletteColor(theme, index))}
+              value={opaque(paletteColor(theme, index, scheme))}
               onChange={(event) => {
                 onChange({ ...theme, palette: { ...theme.palette, [index]: event.target.value } });
               }}

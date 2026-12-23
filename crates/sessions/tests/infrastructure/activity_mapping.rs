@@ -231,7 +231,7 @@ fn stop_is_idle() {
 }
 
 #[test]
-fn a_started_resumed_or_cleared_session_starts_a_conversation() {
+fn a_started_or_cleared_session_starts_a_conversation_and_a_resumed_one_has_it() {
     let mut mapping = mapping();
 
     assert_eq!(
@@ -242,14 +242,10 @@ fn a_started_resumed_or_cleared_session_starts_a_conversation() {
         mapping.claude(&claude("session_start_interactive")),
         SessionActivity::Started
     );
-    for source in ["resume", "clear"] {
-        let payload = with(claude("session_start"), "source", json!(source));
-        assert_eq!(
-            mapping.claude(&payload),
-            SessionActivity::Started,
-            "{source}"
-        );
-    }
+    let cleared = with(claude("session_start"), "source", json!("clear"));
+    assert_eq!(mapping.claude(&cleared), SessionActivity::Started);
+    let resumed = with(claude("session_start"), "source", json!("resume"));
+    assert_eq!(mapping.claude(&resumed), SessionActivity::Resumed);
     let compacted = with(claude("session_start"), "source", json!("compact"));
     assert_eq!(mapping.claude(&compacted), SessionActivity::Noted);
 }

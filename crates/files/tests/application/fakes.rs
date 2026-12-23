@@ -34,6 +34,8 @@ pub struct FakeFileSystem {
     clock: AtomicU64,
     pub trashed: Mutex<Vec<PathBuf>>,
     pub writes: Mutex<Vec<PathBuf>>,
+    /// The files whose whole content was asked for.
+    pub read_whole: Mutex<Vec<PathBuf>>,
 }
 
 impl FakeFileSystem {
@@ -210,7 +212,18 @@ impl FakeFileSystem {
         if !file.starts_with(&root) {
             return Err(FilesError::OutsideRoot(path.display().to_string()));
         }
-        Ok(self.read(&file)?.bytes)
+        Ok(self.file_at(&file)?.bytes)
+    }
+
+    fn file_at(&self, path: &Path) -> Result<FileBytes, FilesError> {
+        match self.nodes.lock().expect("lock").get(path) {
+            Some(Node::File { bytes, modified_ms }) => Ok(FileBytes {
+                bytes: bytes.clone(),
+                modified_ms: *modified_ms,
+            }),
+            Some(_) => Err(FilesError::NotAFile(path.display().to_string())),
+            None => Err(Self::not_found(path)),
+        }
     }
 
     fn subtree(&self, path: &Path) -> Vec<(PathBuf, Node)> {
@@ -267,15 +280,14 @@ impl FileSystem for FakeFileSystem {
             .collect())
     }
 
-    fn read(&self, path: &Path) -> Result<FileBytes, FilesError> {
-        match self.nodes.lock().expect("lock").get(path) {
-            Some(Node::File { bytes, modified_ms }) => Ok(FileBytes {
-                bytes: bytes.clone(),
-                modified_ms: *modified_ms,
-            }),
-            Some(_) => Err(FilesError::NotAFile(path.display().to_string())),
-            None => Err(Self::not_found(path)),
-        }
+    fn read(&self, path: &Path, max: u64) -> Result<FileBytes, FilesError> {
+        self.read_whole
+            .lock()
+            .expect("lock")
+            .push(path.to_path_buf());
+        let mut file = self.file_at(path)?;
+        file.bytes.truncate(usize::try_from(max).expect("fits") + 1);
+        Ok(file)
     }
 
     fn read_text_capped(&self, root: &Path, path: &Path, max: u64) -> Result<Vec<u8>, FilesError> {

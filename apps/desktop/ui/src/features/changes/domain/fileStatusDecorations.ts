@@ -40,5 +40,5 @@ export function decorationsOf(view: WorktreeFileStatusView): GitDecorations {
       folders.set(folder, stronger(folders.get(folder), folderDecoration));
     }
   }
-  return { files, folders };
+  return { state: "read", truncated: view.truncated, files, folders };
 }

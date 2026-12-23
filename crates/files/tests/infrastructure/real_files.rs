@@ -123,6 +123,26 @@ fn binary_and_too_large_files_are_not_opened_as_text() {
 }
 
 #[test]
+fn an_image_over_the_limit_of_text_is_shown_up_to_its_own() {
+    const MIB: u64 = 1024 * 1024;
+    let scratch = Scratch::new();
+    let image = |name: &str, size: u64| {
+        let path = scratch.root().join(name);
+        fs::write(&path, b"\x89PNG\r\n\x1a\n").expect("png");
+        let file = OpenOptions::new().write(true).open(path).expect("open");
+        file.set_len(size).expect("sparse"); // sparse: no disk used
+    };
+    image("screen.png", 6 * MIB);
+    image("poster.png", 32 * MIB + 1);
+
+    assert_eq!(read(&scratch, "screen.png")["kind"], json!("image"));
+    assert_eq!(
+        read(&scratch, "poster.png"),
+        json!({ "kind": "tooLarge", "size": 32 * MIB + 1, "limit": 32 * MIB })
+    );
+}
+
+#[test]
 fn write_never_creates_a_file() {
     let scratch = Scratch::new();
 

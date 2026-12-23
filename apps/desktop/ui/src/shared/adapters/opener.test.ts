@@ -1,12 +1,14 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { commands } from "@/bindings";
 import { isWebUrl, openExternal } from "./opener";
 
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
+vi.mock("@/bindings", () => ({ commands: { openWebPage: vi.fn() } }));
+
+const openWebPage = vi.mocked(commands.openWebPage);
 
 beforeEach(() => {
-  vi.mocked(openUrl).mockReset();
-  vi.mocked(openUrl).mockResolvedValue(undefined);
+  openWebPage.mockReset();
+  openWebPage.mockResolvedValue(true);
 });
 
 describe("openExternal", () => {
@@ -14,7 +16,7 @@ describe("openExternal", () => {
     await expect(openExternal("https://tracker.example.com/issue/1")).resolves.toBe(true);
     await expect(openExternal("http://localhost:5173/")).resolves.toBe(true);
 
-    expect(vi.mocked(openUrl).mock.calls).toEqual([["https://tracker.example.com/issue/1"], ["http://localhost:5173/"]]);
+    expect(openWebPage.mock.calls).toEqual([["https://tracker.example.com/issue/1"], ["http://localhost:5173/"]]);
   });
 
   it("refuses every other scheme, and text that is not a URL", async () => {
@@ -22,12 +24,15 @@ describe("openExternal", () => {
       expect(isWebUrl(url)).toBe(false);
       await expect(openExternal(url)).resolves.toBe(false);
     }
-    expect(openUrl).not.toHaveBeenCalled();
+    expect(openWebPage).not.toHaveBeenCalled();
   });
 
-  it("survives the plugin failing", async () => {
+  it("says when the browser could not be asked to", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    vi.mocked(openUrl).mockRejectedValue(new Error("denied"));
+    openWebPage.mockResolvedValueOnce(false);
+    await expect(openExternal("https://example.com")).resolves.toBe(false);
+
+    openWebPage.mockRejectedValue(new Error("denied"));
 
     await expect(openExternal("https://example.com")).resolves.toBe(false);
   });

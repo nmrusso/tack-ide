@@ -1,4 +1,5 @@
 pub(crate) mod bus_activity_source;
+pub(crate) mod claude_projects_conversation_locator;
 pub(crate) mod codex_model_cache;
 pub(crate) mod codex_rollout_locator;
 pub(crate) mod hook_connection;

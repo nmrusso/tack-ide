@@ -1,9 +1,10 @@
 import { act, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ProjectView } from "@/bindings";
+import type { ProjectView, ProviderView } from "@/bindings";
 import { installFakePaneGrid, FakePaneGrid } from "@/features/layout/testing";
 import { ProjectList, useProjects, useProjectsStore } from "@/features/projects";
 import { alpha, beta, resetProjectsApiFake, seedOpenProjects } from "@/features/projects/testing";
+import { useProvidersStore } from "@/features/providers";
 import * as api from "@/features/sessions/adapters/sessionsApi";
 import type { SessionView } from "@/features/sessions/domain/types";
 import {
@@ -18,13 +19,12 @@ import { i18n } from "@/shared/i18n";
 import { onSessionClosed } from "@/shared/lib/sessionClosed";
 import { resetShortcutHandlers, useShortcutDispatcher } from "@/shared/shortcuts";
 import { installFakeResizeObserver } from "@/shared/testing/fakeResizeObserver";
-import { paste } from "@/shared/testing/paste";
 import { renderApp } from "@/shared/testing/renderApp";
 import { resetStores } from "@/shared/testing/resetStores";
 import { keydown, press, settle } from "@/shared/testing/settle";
 import { fakeXterms, resetTerminalPool, resetTerminalsApiFake, type FakeXterm } from "@/features/terminals/testing";
 import { activateSession } from "../actions/workContextActions";
-import { createSession, focusAfterMenu, reorderSessions } from "../actions/sessionActions";
+import { createSession, focusAfterMenu, openNewSessionDialog, reorderSessions } from "../actions/sessionActions";
 import { useSessionLabel } from "../hooks/useSessionLabel";
 import { useSessions } from "../hooks/useSessions";
 import { useSessionsStore } from "../stores/sessionsStore";
@@ -73,6 +73,9 @@ function Panes() {
     />
   ));
 }
+
+/** Claude, not installed. */
+const CLAUDE_MISSING: ProviderView = { ...CODEX_MISSING, kind: "claude" };
 
 /** What a session's pane is named (the pane sets its title; the grid names the pane after it). */
 const titleOf = (sessionId: string) =>
@@ -172,7 +175,7 @@ describe("the open sessions", () => {
     await openApp();
     const created = session("s-new", { terminalId: "t-new" });
 
-    const creating = createSession({ projectId: alpha.id, provider: "claude", name: null });
+    const creating = createSession({ projectId: alpha.id, provider: "claude" });
     const print = vi.mocked(api.createSession).mock.calls[0]?.[1];
     print?.(new TextEncoder().encode("from the start"), () => undefined);
     await act(async () => {
@@ -222,22 +225,106 @@ describe("new-session dialog (S8)", () => {
     expect(codex).toBeDisabled();
     expect(codex).toHaveAccessibleDescription("Not installed");
     expect(within(dialog).getByRole("combobox", { name: "Project" })).toHaveTextContent(alpha.name);
-    expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveFocus();
+    expect(claude).toHaveFocus();
+    expect(within(dialog).queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
   });
 
-  it("opens with the default name selected, and follows the provider without taking the keyboard", async () => {
-    vi.mocked(providersApi.listProviders).mockResolvedValue([CLAUDE, CODEX]);
-    const user = await openApp();
-    await press("T", { ctrlKey: true, shiftKey: true });
+  it("opened from a project, names it in the title instead of asking, and creates the session there (S17)", async () => {
+    const user = await openApp({ projects: [alpha, beta] });
 
-    const name = screen.getByRole<HTMLInputElement>("textbox", { name: "Name" });
-    expect(name).toHaveValue("Claude 1");
-    expect([name.selectionStart, name.selectionEnd]).toEqual([0, "Claude 1".length]);
-
-    await user.click(screen.getByRole("radio", { name: "Codex" }));
+    await user.click(screen.getByRole("button", { name: "New session in beta" }));
     await settle();
-    expect(name).toHaveValue("Codex 1");
-    expect(name).not.toHaveFocus();
+
+    const dialog = screen.getByRole("dialog", { name: "New session in beta" });
+    expect(within(dialog).queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("radio", { name: "Claude" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await settle();
+
+    expect(api.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: beta.id, name: null }),
+      expect.any(Function),
+    );
+  });
+
+  it("asks for the project when the one it opened for is no longer open, and still says why it opened", async () => {
+    await openApp({ projects: [alpha, beta] });
+
+    act(() => {
+      openNewSessionDialog("p-gone", { kind: "projectNotOpen", message: "raw" });
+    });
+    await settle();
+
+    const dialog = screen.getByRole("dialog", { name: "New session" });
+    expect(within(dialog).getByRole("combobox", { name: "Project" })).toHaveTextContent(alpha.name);
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("That project is no longer open.");
+  });
+
+  describe("the keyboard as it opens", () => {
+    /** Opens the dialog with the providers still being detected; the answer comes with `detected`. */
+    async function openDetecting() {
+      const user = await openApp();
+      let detected: (providers: ProviderView[]) => void = () => undefined;
+      vi.mocked(providersApi.listProviders).mockReturnValueOnce(new Promise((resolve) => (detected = resolve)));
+      useProvidersStore.setState({ providers: null });
+      await press("T", { ctrlKey: true, shiftKey: true });
+      return {
+        user,
+        dialog: screen.getByRole("dialog", { name: "New session" }),
+        detected: async (providers: ProviderView[]) => {
+          detected(providers);
+          await settle();
+        },
+      };
+    }
+
+    it("waits in the dialog while the providers are detected, then goes to the chosen one: Enter creates", async () => {
+      const { user, dialog, detected } = await openDetecting();
+      expect(within(dialog).getByRole("status")).toHaveTextContent("Detecting installed CLIs…");
+      expect(dialog).toHaveFocus();
+      await user.keyboard("{Enter}");
+      expect(api.createSession).not.toHaveBeenCalled();
+
+      await detected([CODEX_MISSING, CLAUDE]);
+      expect(within(dialog).getByRole("radio", { name: "Claude" })).toHaveFocus();
+      await user.keyboard("{Enter}");
+      await settle();
+      expect(api.createSession).toHaveBeenCalledOnce();
+    });
+
+    it("stays where the user took it meanwhile", async () => {
+      const { user, dialog, detected } = await openDetecting();
+      await user.tab();
+      const project = within(dialog).getByRole("combobox", { name: "Project" });
+      expect(project).toHaveFocus();
+
+      await detected([CLAUDE]);
+      expect(project).toHaveFocus();
+    });
+
+    it("moves to the provider chosen instead when the focused one turns out to be unavailable", async () => {
+      const user = await openApp();
+      let detected: (providers: ProviderView[]) => void = () => undefined;
+      vi.mocked(providersApi.listProviders).mockReturnValueOnce(new Promise((resolve) => (detected = resolve)));
+      useProvidersStore.setState({ providers: [CLAUDE, CODEX] });
+      await press("T", { ctrlKey: true, shiftKey: true });
+      expect(screen.getByRole("radio", { name: "Claude" })).toHaveFocus();
+
+      detected([CLAUDE_MISSING, CODEX]);
+      await settle();
+      expect(screen.getByRole("radio", { name: "Codex" })).toHaveFocus();
+      await user.keyboard("{Enter}");
+      await settle();
+      expect(api.createSession).toHaveBeenCalledWith(expect.objectContaining({ provider: "codex" }), expect.any(Function));
+    });
+
+    it("stays in the dialog when no provider can start", async () => {
+      vi.mocked(providersApi.listProviders).mockResolvedValue([CLAUDE_MISSING, CODEX_MISSING]);
+      await openApp();
+      await press("T", { ctrlKey: true, shiftKey: true });
+
+      expect(screen.getByRole("dialog", { name: "New session" })).toHaveFocus();
+    });
   });
 
   it("says next to a provider that its CLI version is untested, and still lets it start", async () => {
@@ -265,15 +352,15 @@ describe("new-session dialog (S8)", () => {
     const user = await openApp();
     await press("T", { ctrlKey: true, shiftKey: true });
 
-    // Typed as it opens: the field has the keyboard and its default name selected.
-    await user.keyboard("fix login{Enter}");
+    // Right as it opens: the chosen provider has the keyboard.
+    await user.keyboard("{Enter}");
     await settle();
 
     expect(api.createSession).toHaveBeenCalledWith(
       {
         projectId: alpha.id,
         provider: "claude",
-        name: "fix login",
+        name: null,
         launchOptions: { provider: "claude", permissionMode: "default", model: null, effort: null, extraArgs: [] },
         cols: 80,
         rows: 24,
@@ -282,17 +369,18 @@ describe("new-session dialog (S8)", () => {
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(activeId()).toBe("s-new1");
-    expect(names()).toEqual(["fix login"]);
+    expect(names()).toEqual(["Claude 1"]);
     expect(xtermOf("s-new1").focus).toHaveBeenCalled();
     expect(document.getElementById("terminal-panel-s-new1")).toBeVisible();
   });
 
-  it("creates an unnamed session in the chosen project with the chosen provider", async () => {
+  it("from anywhere but a project, asks for it: the active one is chosen, another can be (S17)", async () => {
     vi.mocked(providersApi.listProviders).mockResolvedValue([CLAUDE, CODEX]);
     const user = await openApp({ projects: [alpha, beta] });
     await press("T", { ctrlKey: true, shiftKey: true });
 
     await user.click(screen.getByRole("radio", { name: "Codex" }));
+    expect(screen.getByRole("combobox", { name: "Project" })).toHaveTextContent(alpha.name);
     await user.click(screen.getByRole("combobox", { name: "Project" }));
     await user.click(await screen.findByRole("option", { name: beta.name }));
     await user.click(screen.getByRole("button", { name: "Create" }));
@@ -344,19 +432,6 @@ describe("new-session dialog (S8)", () => {
     xtermOf("s-race").type("x");
     await settle();
     expect(terminalsApi.writeTerminal).toHaveBeenCalledWith("t-s-race", "x");
-  });
-
-  it("rejects a name that is too long before calling the backend", async () => {
-    const user = await openApp();
-    await press("T", { ctrlKey: true, shiftKey: true });
-
-    await paste(user, screen.getByRole("textbox", { name: "Name" }), "x".repeat(61));
-    await user.keyboard("{Enter}");
-
-    expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent(
-      "The name can have at most 60 characters.",
-    );
-    expect(api.createSession).not.toHaveBeenCalled();
   });
 
   it("explains a refusal of the backend in the user's words and stays open", async () => {
@@ -412,12 +487,16 @@ describe("new-session dialog (S8)", () => {
 
   it("speaks Spanish", async () => {
     await i18n.changeLanguage("es");
-    await openApp();
+    const user = await openApp();
     await press("T", { ctrlKey: true, shiftKey: true });
 
     const dialog = screen.getByRole("dialog", { name: "Nueva sesión" });
     expect(within(dialog).getByRole("radio", { name: "Codex" })).toHaveAccessibleDescription("No instalado");
     expect(within(dialog).getByRole("button", { name: "Crear" })).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Nueva sesión en alpha" }));
+    expect(screen.getByRole("dialog", { name: "Nueva sesión en alpha" })).toBeInTheDocument();
   });
 });
 

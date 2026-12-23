@@ -214,8 +214,8 @@ export async function launchDefaults(projectId: string, provider: ProviderKindVi
 }
 
 /**
- * The default name a new session of `provider` would get in the project now, to show in the dialog;
- * `null` when the backend cannot say (the session is named when it is created, as always).
+ * The default name a new session of `provider` would get in the project now: the dialog's worktree
+ * name is made from it. `null` when the backend cannot say (it names both when the session is created).
  */
 export async function suggestedSessionName(projectId: string, provider: ProviderKindView): Promise<string | null> {
   try {
@@ -235,7 +235,7 @@ export function focusAfterMenu(): void {
 }
 
 /**
- * Opens the new-session dialog, for `projectId` (its "+" or menu) or else the active project; it says
+ * Opens the new-session dialog, for `projectId` (its "+" or menu) or else asking for the project; it says
  * why a session was just refused there (`refusal`).
  */
 export function openNewSessionDialog(projectId: string | null = null, refusal: SessionRefusal | null = null): void {
@@ -245,19 +245,17 @@ export function openNewSessionDialog(projectId: string | null = null, refusal: S
 }
 
 /**
- * Starts a new session and shows it, its terminal focused. Without `launchOptions` it launches with
+ * Starts a new session, with its default name, and shows it, its terminal focused. Without `launchOptions` it launches with
  * the project's last ones for that provider (the backend remembers them). Resolves to why the
  * backend refused, or `null` (a CLI that could not start still opens, as `failed`).
  */
 export async function createSession(request: {
   projectId: string;
   provider: ProviderKindView;
-  name: string | null;
   launchOptions?: LaunchOptions | null;
   /** Its own worktree (projects whose worktree mode is `ask` or `create`); absent: the backend decides. */
   worktree?: { create: boolean; name: string | null } | null;
 }): Promise<SessionRefusal | null> {
-  const name = request.name?.trim() ?? "";
   const pending = prepareTerminal();
   let session: SessionView;
   try {
@@ -265,7 +263,7 @@ export async function createSession(request: {
       {
         projectId: request.projectId,
         provider: request.provider,
-        name: name || null,
+        name: null,
         launchOptions: request.launchOptions ?? null,
         ...(request.worktree ? { worktree: request.worktree } : {}),
         cols: pending.cols,

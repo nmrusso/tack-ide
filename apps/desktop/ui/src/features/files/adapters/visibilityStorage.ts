@@ -1,16 +1,18 @@
 /**
- * Whether each project's file tree shows dot-files and git-ignored entries, kept between runs as an
- * app-level UI preference (`localPreferences`), keyed by project id. Both are shown unless the user
- * hid them (TECHNICAL.md Files, Rules).
+ * Whether each project's file tree shows dot-files, git-ignored entries and only what changed, kept between runs as an
+ * app-level UI preference (`localPreferences`), keyed by project id. Everything is shown
+ * unless the user hid it (TECHNICAL.md Files, Rules).
  */
 import { loadPreference, savePreference } from "@/shared/adapters/localPreferences";
 
 export interface TreeVisibility {
   showHidden: boolean;
   showIgnored: boolean;
+  /** Only the files with changes are shown (the other two do not apply meanwhile). */
+  onlyChanges: boolean;
 }
 
-export const DEFAULT_VISIBILITY: TreeVisibility = { showHidden: true, showIgnored: true };
+export const DEFAULT_VISIBILITY: TreeVisibility = { showHidden: true, showIgnored: true, onlyChanges: false };
 
 /** Bumped when the stored shape changes; older entries are ignored. */
 const VERSION = 1;
@@ -27,6 +29,7 @@ export function loadVisibility(key: string): TreeVisibility {
   return {
     showHidden: typeof saved.showHidden === "boolean" ? saved.showHidden : DEFAULT_VISIBILITY.showHidden,
     showIgnored: typeof saved.showIgnored === "boolean" ? saved.showIgnored : DEFAULT_VISIBILITY.showIgnored,
+    onlyChanges: typeof saved.onlyChanges === "boolean" ? saved.onlyChanges : DEFAULT_VISIBILITY.onlyChanges,
   };
 }
 

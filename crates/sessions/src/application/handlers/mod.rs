@@ -8,6 +8,7 @@ pub(crate) mod discard_restorable_sessions_handler;
 pub(crate) mod find_session_project_handler;
 pub(crate) mod find_session_provider_handler;
 pub(crate) mod interrupt_sessions_handler;
+pub(crate) mod is_session_gone_handler;
 pub(crate) mod list_open_sessions_handler;
 pub(crate) mod list_restorable_sessions_handler;
 pub(crate) mod list_session_folders_handler;

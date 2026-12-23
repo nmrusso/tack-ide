@@ -10,6 +10,7 @@ import * as api from "@/features/runs/adapters/runsApi";
 import type { RunView } from "@/features/runs/domain/types";
 import { fakePreviewHost, fakeRunsEvents, resetFakeRuns } from "@/features/runs/adapters/runsApi.fake";
 import { runConfiguration, runView } from "@/features/runs/domain/runs.fixtures";
+import { DEFAULT_PANEL_LAYOUT, setMaximizedPane, useInterfaceSizeStore, usePanelLayoutStore } from "@/features/layout";
 import { FakePaneGrid, installFakePaneGrid, paneContents, paneMinimumSize } from "@/features/layout/testing";
 import { PREVIEW_PANEL_ID } from "@/features/runs/domain/runIds";
 import { SessionPane, useSessionsStore, type SessionView } from "@/features/sessions";
@@ -184,6 +185,8 @@ beforeEach(() => {
   unregisterPanes = registerRunPaneKinds();
   provideWorkContext({ current: () => contextOf(activeSession(), selectedRunOf(useAgentsStore.getState(), useSessionsStore.getState().activeId)), use: useContextNow });
   resetShortcutHandlers();
+  usePanelLayoutStore.setState(DEFAULT_PANEL_LAYOUT);
+  setMaximizedPane(null);
   resetPreviewHost();
   resetRunTerminals();
   resetFakeRuns();
@@ -684,6 +687,109 @@ describe("the preview pane", () => {
     await settle();
     expect(fakePreviewHost().suspended).toBe(false);
     expect(fakePreviewHost().shows(id)).toBe(true);
+  });
+
+  it("is placed in the window's pixels at any interface size, again when it changes; a device width stays exact (S3)", async () => {
+    const { user } = await withPreview();
+    const id = fakePreviewHost().previewOf("r1") ?? "";
+    const showAt = async (shown: 80 | 150 | 200) => {
+      act(() => {
+        useInterfaceSizeStore.setState({ shown });
+      });
+      await settle();
+    };
+
+    await showAt(150);
+    expect(api.setPreviewBounds).toHaveBeenLastCalledWith(id, { x: 900, y: 90, width: 1050, height: 750 });
+    await showAt(80);
+    expect(api.setPreviewBounds).toHaveBeenLastCalledWith(id, { x: 480, y: 48, width: 560, height: 400 });
+
+    // The page is not zoomed: 375 pixels of the window are half as many of a page at 200 %.
+    await showAt(200);
+    await chooseWidth(user, "Mobile (375)");
+    expect(main().querySelector<HTMLElement>("[data-preview-slot]")?.style.width).toBe("min(187.5px, 100%)");
+    expect(paneMinimumSize(alpha.id, PREVIEW_PANEL_ID)?.width).toBe(188 + 2);
+    // 700 pixels of a page at 200 % are 1400 of the window: room for a desktop's width.
+    await chooseWidth(user, "Desktop (1280)");
+    const pane = present(main().querySelector<HTMLElement>("[data-preview-pane]"));
+    expect(within(pane).queryByText(/Shown \d+ px wide/)).toBeNull();
+    await showAt(80);
+    expect(within(pane).getByText(/Shown 560 px wide, not 1280/)).toBeInTheDocument();
+  });
+
+  it("leaves the strip of a hidden side panel's edge handle free, only where the page reaches that edge (S11)", async () => {
+    const { user } = await withPreview();
+    const id = fakePreviewHost().previewOf("r1") ?? "";
+    const show = vi.mocked(api.setPreviewVisible);
+    show.mockClear();
+    // The page reaches the window's right edge, not the left one.
+    vi.stubGlobal("innerWidth", SLOT.left + SLOT.width);
+    const hide = async (sides: { left: boolean; right: boolean }) => {
+      act(() => {
+        const { left, right } = DEFAULT_PANEL_LAYOUT;
+        usePanelLayoutStore.setState({ left: { ...left, collapsed: sides.left }, right: { ...right, collapsed: sides.right } });
+      });
+      await settle();
+    };
+
+    await hide({ left: true, right: false });
+    expect(api.setPreviewBounds).not.toHaveBeenCalled();
+    await hide({ left: true, right: true });
+    expect(api.setPreviewBounds).toHaveBeenLastCalledWith(id, { x: 600, y: 60, width: 694, height: 500 });
+
+    // CSS pixels: at 150 % the strip is 9 of the window's.
+    act(() => {
+      useInterfaceSizeStore.setState({ shown: 150 });
+    });
+    await settle();
+    expect(api.setPreviewBounds).toHaveBeenLastCalledWith(id, { x: 900, y: 90, width: 1041, height: 750 });
+    act(() => {
+      useInterfaceSizeStore.setState({ shown: 100 });
+    });
+    await settle();
+
+    // No handle while a pane is maximized: the page has it all.
+    show.mockClear();
+    act(() => {
+      setMaximizedPane(PREVIEW_PANEL_ID);
+    });
+    await settle();
+    expect(api.setPreviewBounds).toHaveBeenLastCalledWith(id, { x: 600, y: 60, width: 700, height: 500 });
+    act(() => {
+      setMaximizedPane(null);
+    });
+    await hide({ left: false, right: false });
+    expect(api.setPreviewBounds).toHaveBeenLastCalledWith(id, { x: 600, y: 60, width: 700, height: 500 });
+    // It moved; it never blinked.
+    expect(show).not.toHaveBeenCalled();
+
+    // A device width stays exact beside the strips: the pane asks for their room too.
+    await chooseWidth(user, "Mobile (375)");
+    expect(paneMinimumSize(alpha.id, PREVIEW_PANEL_ID)?.width).toBe(377);
+    await hide({ left: false, right: true });
+    expect(paneMinimumSize(alpha.id, PREVIEW_PANEL_ID)?.width).toBe(377 + 6);
+  });
+
+  it("is moved one call at a time, to where it should be by then: an older move never lands last", async () => {
+    await withPreview();
+    const id = fakePreviewHost().previewOf("r1") ?? "";
+    let landed: () => void = () => undefined;
+    vi.mocked(api.setPreviewBounds).mockImplementationOnce(() => new Promise((resolve) => { landed = resolve; }));
+    vi.mocked(api.setPreviewBounds).mockClear();
+    for (const width of [640, 630, 620]) {
+      SLOT.width = width;
+      act(() => {
+        triggerResize();
+      });
+    }
+    SLOT.width = 700;
+    await settle();
+    expect(vi.mocked(api.setPreviewBounds).mock.calls.map(([, rect]) => rect.width)).toEqual([640]);
+
+    landed();
+    await settle();
+    expect(vi.mocked(api.setPreviewBounds).mock.calls.map(([, rect]) => rect.width)).toEqual([640, 620]);
+    expect(api.setPreviewBounds).toHaveBeenLastCalledWith(id, { x: 600, y: 60, width: 620, height: 500 });
   });
 
   it("follows the context: a subagent with no run there offers to start it, the other preview hides", async () => {

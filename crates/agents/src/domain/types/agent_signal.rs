@@ -16,8 +16,14 @@ pub enum AgentSignal {
         agent_type: Option<String>,
         by: Option<AgentId>,
     },
-    /// The `Agent` tool call `tool_use_id` returned.
-    LaunchEnded { tool_use_id: String },
+    /// The `Agent` tool call `tool_use_id` returned. `completed`: its answer says that the
+    /// subagent it launched ended (`agent_id`, when it names it); otherwise that one goes on in
+    /// the background, or nothing is known of it.
+    LaunchEnded {
+        tool_use_id: String,
+        agent_id: Option<AgentId>,
+        completed: bool,
+    },
     /// The `Agent` tool call `tool_use_id` failed (`error`), or the user interrupted it: the
     /// subagent it launched is gone.
     LaunchFailed {
@@ -118,7 +124,9 @@ mod tests {
         assert!(AgentSignal::TurnEnded.agent().is_none());
         assert!(
             AgentSignal::LaunchEnded {
-                tool_use_id: "toolu_1".to_owned()
+                tool_use_id: "toolu_1".to_owned(),
+                agent_id: None,
+                completed: false,
             }
             .agent()
             .is_none()

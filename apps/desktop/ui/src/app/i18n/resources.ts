@@ -8,6 +8,7 @@ import { agentsTranslations } from "@/features/agents/i18n";
 import { assistTranslations } from "@/features/assist/i18n";
 import { catalogTranslations } from "@/features/catalog/i18n";
 import { changesTranslations } from "@/features/changes/i18n";
+import { documentsTranslations } from "@/features/documents/i18n";
 import { filesTranslations } from "@/features/files/i18n";
 import { inboxTranslations } from "@/features/inbox/i18n";
 import { languageTranslations } from "@/features/language/i18n";
@@ -64,6 +65,7 @@ export const catalogs = {
   agents: agentsTranslations,
   inbox: inboxTranslations,
   resources: resourcesTranslations,
+  documents: documentsTranslations,
   files: filesTranslations,
   changes: changesTranslations,
   reviews: reviewsTranslations,

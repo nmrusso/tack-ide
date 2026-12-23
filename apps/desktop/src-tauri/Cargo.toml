@@ -40,6 +40,7 @@ pulls.workspace = true
 assist.workspace = true
 resources.workspace = true
 runs.workspace = true
+documents.workspace = true
 tauri = { workspace = true, features = [] }
 tauri-plugin-dialog.workspace = true
 # Registered first: a second launch focuses this app's window and exits before touching the

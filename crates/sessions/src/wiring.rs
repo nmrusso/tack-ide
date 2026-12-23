@@ -40,6 +40,7 @@ use crate::application::handlers::discard_restorable_sessions_handler::DiscardRe
 use crate::application::handlers::find_session_project_handler::FindSessionProjectHandler;
 use crate::application::handlers::find_session_provider_handler::FindSessionProviderHandler;
 use crate::application::handlers::interrupt_sessions_handler::InterruptSessionsHandler;
+use crate::application::handlers::is_session_gone_handler::IsSessionGoneHandler;
 use crate::application::handlers::list_open_sessions_handler::ListOpenSessionsHandler;
 use crate::application::handlers::list_restorable_sessions_handler::ListRestorableSessionsHandler;
 use crate::application::handlers::list_session_folders_handler::ListSessionFoldersHandler;
@@ -173,6 +174,7 @@ pub struct SessionHandlers {
     pub poll_session_locations: PollSessionLocationsHandler,
     /// The project of a session, by id (other modules).
     pub find_session_project: FindSessionProjectHandler,
+    pub is_session_gone: IsSessionGoneHandler,
     /// The provider a session runs (the Inbox module asks it when a session waits).
     pub find_session_provider: FindSessionProviderHandler,
     /// Writes a message to a session's CLI (other modules: a review; the UI's `type_into_session`).
@@ -333,6 +335,7 @@ impl SessionHandlers {
             update_session_set: UpdateSessionSetHandler::new(saving.clone()),
             rename_session_set: RenameSessionSetHandler::new(changes.clone(), sets.clone()),
             delete_session_set: DeleteSessionSetHandler::new(changes.clone(), sets.clone()),
+            is_session_gone: IsSessionGoneHandler::new(changes.clone(), sets.clone()),
             list_session_sets: ListSessionSetsHandler::new(sets),
             restore_session_set: RestoreSessionSetHandler::new(saving, ports.projects.clone()),
             restore_session: RestoreSessionHandler::new(

@@ -299,6 +299,7 @@ pub fn ran(
         ClaudeHook::PostToolUse {
             tool: tool(tool_name, tool_input, agent),
             duration_ms: Some(58),
+            agent: None,
         },
     )
 }

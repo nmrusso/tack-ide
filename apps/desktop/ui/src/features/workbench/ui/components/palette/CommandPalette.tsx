@@ -52,8 +52,8 @@ export function CommandPalette() {
     setOpen((current) => !current);
   });
 
-  const choose: ChoosePaletteEntry = (run) => {
-    returnFocus.forget();
+  const choose: ChoosePaletteEntry = (run, { leavesFocus = false } = {}) => {
+    if (!leavesFocus) returnFocus.forget();
     setOpen(false);
     run();
   };

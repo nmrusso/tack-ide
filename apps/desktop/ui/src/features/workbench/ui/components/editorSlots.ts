@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useCodeAssist } from "@/features/assist";
 import { useLineChangesGutter } from "@/features/changes";
+import { OpenUnshownFile } from "@/features/documents";
 import type { EditedFile, EditorContribution, EditorSlots } from "@/features/files";
 import { ConflictDiff } from "./ConflictDiff";
 
@@ -17,6 +18,7 @@ function useEditorContribution(file: EditedFile): EditorContribution {
 
 /**
  * What the features above files bring to the code editor (slots; TECHNICAL.md §5): the code
- * assistant and the changes' gutter in every text file's editor, and the diff of a conflict.
+ * assistant and the changes' gutter in every text file's editor, the diff of a conflict, and opening with
+ * the system a session's document it does not show.
  */
-export const EDITOR_SLOTS: EditorSlots = { contribute: useEditorContribution, Compare: ConflictDiff };
+export const EDITOR_SLOTS: EditorSlots = { contribute: useEditorContribution, Compare: ConflictDiff, UnshownAction: OpenUnshownFile };

@@ -35,6 +35,7 @@
 //! - `webview_authority`: the app's commands answer its own webviews only, by label.
 //! - `navigation_guards`: where each webview may navigate (the app's own: the app's origin).
 //! - `window_identity`: the app id of the windows, which a dock matches to the desktop entry.
+//! - `window_theme`: the color a window opens in, the chosen theme's (kept from the last run).
 //! - `app_menu`: the menu bar of macOS (app, Edit and Window menus; no `Cmd+W`), none on Linux.
 //! - `activity`: the hook pipeline — listener on the app's socket, the activity bus and the
 //!   `tack-hook` program Claude sessions report through, and the decisions the inbox sends to
@@ -77,6 +78,7 @@ pub mod updater;
 pub mod webview_authority;
 pub mod webview_reload;
 pub mod window_identity;
+pub mod window_theme;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -86,6 +88,7 @@ use agents::wiring::AgentHandlers;
 use assist::wiring::AssistHandlers;
 use catalog::wiring::{CatalogHandlers, CatalogHomes};
 use changes::wiring::ChangesHandlers;
+use documents::wiring::DocumentHandlers;
 use files::wiring::FileHandlers;
 use inbox::wiring::InboxHandlers;
 use language::wiring::{LanguageConfig, LanguageHandlers};
@@ -198,6 +201,8 @@ fn run_app(exit: &AppExit, legacy: Option<LegacyDataError>) -> Result<i32, tauri
     // key and endpoint.
     let update_settings = UpdaterSettings::of_this_run();
     let mut context = tauri::generate_context!();
+    // The window opens in the chosen theme's color, before its page paints.
+    window_theme::color_windows(context.config_mut());
     if legacy.is_some() {
         for window in &mut context.config_mut().app.windows {
             window.create = false;
@@ -212,8 +217,13 @@ fn run_app(exit: &AppExit, legacy: Option<LegacyDataError>) -> Result<i32, tauri
         }))
         // The UI's "Open folder…" picker (`@tauri-apps/plugin-dialog`).
         .plugin(tauri_plugin_dialog::init())
-        // External links (http/https only: `capabilities/default.json`) open in the browser.
-        .plugin(tauri_plugin_opener::init())
+        // Links in the browser, for `open_web_page` only (http/https): the page never calls the
+        // plugin, whose script would send it the clicks on links.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         // The one command a preview's page may call (`capabilities/preview.json`): its picks.
         .plugin(runs::wiring::preview_plugin());
     // macOS: the app and Edit menus (`Cmd+Q`, `Cmd+C`/`V`/`Z` in the webview); Linux has no menu bar.
@@ -412,7 +422,8 @@ fn build_modules(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     manage_review_module(app, &kernel, &sessions, &agents);
     let preview_files = preview_host::preview_files_dir()?;
     manage_run_module(app, &kernel, &terminals, &sessions, &agents, preview_files);
-    manage_file_modules(app, &kernel, &projects, &known_roots, &trusted_roots);
+    let files = manage_file_modules(app, &kernel, &projects, &known_roots, &trusted_roots);
+    manage_document_module(app, &kernel, &sessions, &agents, &files);
     manage_resource_module(app, &kernel, &sessions, &terminals);
     app.manage(projects);
     app.manage(providers);
@@ -424,7 +435,8 @@ fn build_modules(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Providers are found on the login-shell PATH. Codex chooses its own session ids: they are
+/// Providers are found on the login-shell PATH, and Claude's conversations in the folder that
+/// environment names (`$CLAUDE_CONFIG_DIR`, `~/.claude`). Codex chooses its own session ids: they are
 /// read from its rollout files, and its models from its own cache (both under `$CODEX_HOME`,
 /// `~/.codex`; the environment known at startup). Sessions report through the activity hook when it is up.
 fn provider_module(kernel: &Kernel, activity: &Activity) -> ProviderHandlers {
@@ -587,10 +599,10 @@ fn manage_file_modules(
     projects: &ProjectHandlers,
     known_roots: &Arc<dyn KnownRoots>,
     trusted_roots: &Arc<dyn TrustedRoots>,
-) {
+) -> FileHandlers {
     let files = FileHandlers::new();
     files.restrict_roots_to(known_roots.clone());
-    app.manage(files);
+    app.manage(files.clone());
     let changes = ChangesHandlers::new(trusted_roots.clone());
     changes.restrict_roots_to(known_roots.clone());
     app.manage(changes);
@@ -606,6 +618,26 @@ fn manage_file_modules(
     let catalog = CatalogHandlers::new(entry_watcher, CatalogHomes::from_env());
     catalog.restrict_roots_to(known_roots.clone());
     app.manage(catalog);
+    files
+}
+
+/// The documents of each session, saved in the database: read, followed and shown in their folder
+/// through the Files module, a subagent's paths from where the Agents module says it works.
+fn manage_document_module(
+    app: &tauri::App,
+    kernel: &Kernel,
+    sessions: &SessionHandlers,
+    agents: &AgentHandlers,
+    files: &FileHandlers,
+) {
+    app.manage(DocumentHandlers::new(
+        kernel.pool.clone(),
+        sessions,
+        agents,
+        files,
+        dirs::home_dir(),
+        kernel.clock.clone(),
+    ));
 }
 
 /// The CPU and memory of each session's and terminal's process tree and of the app itself

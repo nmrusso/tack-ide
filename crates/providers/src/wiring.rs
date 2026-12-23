@@ -1,7 +1,7 @@
 //! Builds the Provider module: the binary locator on the user's `PATH`, the Codex rollout
-//! locator and every handler. The composition root manages `ProviderHandlers` as Tauri state;
-//! other modules (Sessions) receive it, or its handlers, to plan launches and discover session
-//! ids.
+//! locator, the lookup of Claude's conversations and every handler. The composition root manages
+//! `ProviderHandlers` as Tauri state; other modules (Sessions) receive it, or its handlers, to
+//! plan launches and discover session ids.
 //!
 //! Activity (TECHNICAL.md §3.5 Provider, Status): the composition root starts a `HookListener`
 //! on `default_hook_socket_path()`, publishing on its `EventBus<ActivityReported>`; consumers
@@ -29,12 +29,14 @@ use crate::domain::events::activity_reported::ActivityReported;
 use crate::domain::model::activity_hook::ActivityHook;
 use crate::domain::services::activity_source::ActivitySource;
 use crate::domain::services::binary_locator::BinaryLocator;
+use crate::domain::services::claude_conversation_locator::ClaudeConversationLocator;
 use crate::domain::services::hook_decisions::HookDecisions;
 use crate::domain::services::hook_settings_file::HookSettingsFile;
 use crate::domain::services::model_catalog::ModelCatalog;
 use crate::domain::services::provider_session_locator::ProviderSessionLocator;
 use crate::infrastructure::mappers::{hook_envelope_mapper, hook_reply_mapper};
 use crate::infrastructure::services::bus_activity_source::BusActivitySource;
+use crate::infrastructure::services::claude_projects_conversation_locator::ClaudeProjectsConversationLocator;
 use crate::infrastructure::services::codex_model_cache::CodexModelCache;
 use crate::infrastructure::services::codex_rollout_locator::CodexRolloutLocator;
 use crate::infrastructure::services::hook_frame_reader;
@@ -64,11 +66,13 @@ pub struct ProviderHandlers {
 }
 
 /// Every port and setting of the module: where the provider binaries are found, where provider
-/// session ids are discovered, the models the CLIs recorded and the hook new sessions report their activity through
+/// session ids are discovered, which conversations Claude has, the models the CLIs recorded and the
+/// hook new sessions report their activity through
 /// (`ProviderHandlers::new` passes the real ones; the tests pass fakes).
 pub struct ProviderPorts {
     pub binaries: Arc<dyn BinaryLocator>,
     pub sessions: Arc<dyn ProviderSessionLocator>,
+    pub conversations: Arc<dyn ClaudeConversationLocator>,
     pub models: Arc<dyn ModelCatalog>,
     /// `None`: sessions are planned without hooks.
     pub hook: Option<ActivityHook>,
@@ -78,12 +82,15 @@ pub struct ProviderPorts {
 
 #[cfg(any(test, feature = "test-support"))]
 impl ProviderPorts {
-    /// Test defaults around `binaries`: no session id is discovered, no model
-    /// recorded, no hook.
+    /// Test defaults around `binaries`: no session id is discovered, no
+    /// conversation can be looked up (each is resumed), no model recorded, no hook.
     pub fn with_defaults(binaries: Arc<dyn BinaryLocator>) -> Self {
         Self {
             binaries,
             sessions: no_session_locator(),
+            conversations: claude_conversation_locator(Arc::new(
+                shared::FixedProcessEnvironment::new(Vec::new()),
+            )),
             models: no_model_catalog(),
             hook: None,
             hook_settings: private_hook_settings_file(),
@@ -94,16 +101,18 @@ impl ProviderPorts {
 impl ProviderHandlers {
     /// Production: binaries on the `PATH` of `environment` as it is at each lookup (the user's
     /// login-shell environment, resolved after startup), `--version` bounded by
-    /// `VERSION_TIMEOUT`; Codex's session ids discovered under `codex_home` (see `codex_home`;
-    /// `None`: none is), each waited for up to `SESSION_DISCOVERY_TIMEOUT`, and its models read
-    /// from the cache it keeps there; sessions planned with `hook` when there is one.
+    /// `VERSION_TIMEOUT`; Claude's conversations looked up in the folder that environment gives
+    /// it (`claude_conversation_locator`); Codex's session ids discovered under `codex_home` (see
+    /// `codex_home`; `None`: none is), each waited for up to `SESSION_DISCOVERY_TIMEOUT`, and its
+    /// models read from the cache it keeps there; sessions planned with `hook` when there is one.
     pub fn new(
         environment: Arc<dyn ProcessEnvironment>,
         codex_home: Option<PathBuf>,
         hook: Option<ActivityHook>,
     ) -> Self {
         Self::build(ProviderPorts {
-            binaries: binary_locator(environment, VERSION_TIMEOUT),
+            binaries: binary_locator(environment.clone(), VERSION_TIMEOUT),
+            conversations: claude_conversation_locator(environment),
             sessions: codex_home
                 .as_deref()
                 .map_or_else(no_session_locator, |home| {
@@ -122,6 +131,7 @@ impl ProviderHandlers {
         let ProviderPorts {
             binaries,
             sessions,
+            conversations,
             models,
             hook,
             hook_settings,
@@ -129,7 +139,7 @@ impl ProviderHandlers {
         Self {
             list_providers: ListProvidersHandler::new(binaries.clone()),
             list_provider_models: ListProviderModelsHandler::new(models),
-            plan_launch: PlanLaunchHandler::new(binaries, hook, hook_settings),
+            plan_launch: PlanLaunchHandler::new(binaries, conversations, hook, hook_settings),
             locate_provider_session: LocateProviderSessionHandler::new(sessions),
         }
     }
@@ -162,6 +172,15 @@ pub fn codex_session_locator(
     timeout: Duration,
 ) -> Arc<dyn ProviderSessionLocator> {
     Arc::new(CodexRolloutLocator::new(codex_sessions_dir, timeout))
+}
+
+/// The `ClaudeConversationLocator` on the files Claude keeps under `$CLAUDE_CONFIG_DIR/projects`
+/// (`~/.claude/projects` by default), the variables being those of `environment` at each lookup:
+/// the ones the session it is asked for is about to start with.
+pub fn claude_conversation_locator(
+    environment: Arc<dyn ProcessEnvironment>,
+) -> Arc<dyn ClaudeConversationLocator> {
+    Arc::new(ClaudeProjectsConversationLocator::new(environment))
 }
 
 /// The `ModelCatalog` of an app that does not know where Codex keeps its files: no model is.

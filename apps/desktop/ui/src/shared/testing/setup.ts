@@ -23,6 +23,8 @@ beforeEach(() => {
   setKeyPlatform("pc");
   // And with POSIX paths: a test of Windows' sets them.
   setPathStyle("posix");
+  // And on a dark page, as index.html starts: a test of the light theme changes it.
+  document.documentElement.className = "dark";
 });
 
 afterEach(() => {

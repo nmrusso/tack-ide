@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use crate::domain::types::claude_agent_answer::ClaudeAgentAnswer;
 use crate::domain::types::claude_permission_request::ClaudePermissionRequest;
 use crate::domain::types::claude_subagent::ClaudeSubagent;
 use crate::domain::types::claude_tool_use::ClaudeToolUse;
@@ -18,10 +19,12 @@ pub enum ClaudeHook {
     UserPromptSubmit,
     /// A tool is about to run.
     PreToolUse(ClaudeToolUse),
-    /// A tool finished; `duration_ms` as Claude measured it.
+    /// A tool finished; `duration_ms` as Claude measured it. `agent`: what an `Agent` call
+    /// answered (`None` for any other tool, or when its answer is not readable).
     PostToolUse {
         tool: ClaudeToolUse,
         duration_ms: Option<u64>,
+        agent: Option<ClaudeAgentAnswer>,
     },
     /// A tool failed (an error, or the user interrupted it: `is_interrupt`).
     PostToolUseFailure {
@@ -37,8 +40,10 @@ pub enum ClaudeHook {
         message: Option<String>,
         notification_type: Option<String>,
     },
-    /// The main agent finished its turn.
-    Stop,
+    /// The main agent finished its turn; `last_assistant_message` is its answer.
+    Stop {
+        last_assistant_message: Option<String>,
+    },
     SubagentStart(ClaudeSubagent),
     SubagentStop {
         subagent: ClaudeSubagent,
@@ -86,7 +91,7 @@ impl ClaudeHook {
             Self::SessionStart { .. }
             | Self::UserPromptSubmit
             | Self::Notification { .. }
-            | Self::Stop
+            | Self::Stop { .. }
             | Self::SessionEnd { .. }
             | Self::Other { .. } => None,
         }
@@ -102,7 +107,7 @@ impl ClaudeHook {
             Self::PostToolUseFailure { .. } => "PostToolUseFailure",
             Self::PermissionRequest(_) => Self::PERMISSION_REQUEST,
             Self::Notification { .. } => "Notification",
-            Self::Stop => "Stop",
+            Self::Stop { .. } => "Stop",
             Self::SubagentStart(_) => "SubagentStart",
             Self::SubagentStop { .. } => "SubagentStop",
             Self::SessionEnd { .. } => "SessionEnd",
@@ -124,6 +129,7 @@ mod tests {
             ClaudeHook::PostToolUse {
                 tool: tool(),
                 duration_ms: None,
+                agent: None,
             },
             ClaudeHook::PostToolUseFailure {
                 tool: tool(),
@@ -142,7 +148,9 @@ mod tests {
                 message: None,
                 notification_type: None,
             },
-            ClaudeHook::Stop,
+            ClaudeHook::Stop {
+                last_assistant_message: None,
+            },
             ClaudeHook::SubagentStart(subagent()),
             ClaudeHook::SubagentStop {
                 subagent: subagent(),
@@ -185,6 +193,7 @@ mod tests {
             ClaudeHook::PostToolUse {
                 tool: in_subagent.clone(),
                 duration_ms: None,
+                agent: None,
             },
             ClaudeHook::PostToolUseFailure {
                 tool: in_subagent,
@@ -203,7 +212,9 @@ mod tests {
             ClaudeHook::PreToolUse(tool()),
             request(None),
             ClaudeHook::UserPromptSubmit,
-            ClaudeHook::Stop,
+            ClaudeHook::Stop {
+                last_assistant_message: None,
+            },
             ClaudeHook::SessionStart { source: None },
         ];
 

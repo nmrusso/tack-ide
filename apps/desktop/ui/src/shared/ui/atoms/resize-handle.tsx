@@ -24,6 +24,7 @@ export interface ResizeHandleProps
     | "onLostPointerCapture"
     | "onKeyDown"
     | "onDoubleClick"
+    | "onDragStart"
     | "role"
     | "tabIndex"
   > {
@@ -48,16 +49,25 @@ export interface ResizeHandleProps
   onChange: (value: number) => void;
   /** Takes the drag over (a share of a measured box, a delta): `onChange` then only gets the keys. */
   onDragResize?: (drag: ResizeDrag) => void;
+  /** The handle was pressed: a drag may follow. */
+  onDragStart?: () => void;
+  /** Pressed and released where it was: a click, never the end of a drag. */
+  onPress?: (() => void) | undefined;
   /** Double-click: back to the default. */
-  onReset?: () => void;
-  /** `Enter`: collapse what it sizes (ARIA window splitter). */
+  onReset?: (() => void) | undefined;
+  /** `Enter`: collapse what it sizes, or bring it back (ARIA window splitter). */
   onCollapse?: () => void;
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
+/** Pointer travel, in CSS pixels, from which a press is a drag. */
+const DRAG_TRAVEL = 3;
+
 interface Press {
   pointerId: number;
+  /** It travelled enough to be a drag. */
+  dragged: boolean;
   start: number;
   last: number;
   startValue: number;
@@ -65,7 +75,7 @@ interface Press {
 
 /**
  * An ARIA window splitter (TECHNICAL.md §5): focusable, the arrows of its axis step it (`Shift` for
- * bigger steps), `Home`/`End` go to the minimum/maximum, `Enter` collapses, double-click resets; a
+ * bigger steps), `Home`/`End` go to the minimum/maximum, `Enter` collapses or brings back, double-click resets; a
  * pointer drag captures the pointer and ends on release, `pointercancel` or lost capture alike. While
  * dragging it is marked `data-dragging` and the whole window shows the resize cursor.
  */
@@ -81,6 +91,8 @@ export function ResizeHandle({
   controls,
   onChange,
   onDragResize,
+  onDragStart,
+  onPress,
   onReset,
   onCollapse,
   className,
@@ -109,13 +121,20 @@ export function ResizeHandle({
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
+  const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    const clicked = press.current?.pointerId === event.pointerId && !press.current.dragged;
+    end(event);
+    if (clicked) onPress?.();
+  };
+
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
     const position = along(event);
-    press.current = { pointerId: event.pointerId, start: position, last: position, startValue: value };
+    press.current = { pointerId: event.pointerId, dragged: false, start: position, last: position, startValue: value };
     event.currentTarget.setPointerCapture(event.pointerId);
     setDragging(true);
+    onDragStart?.();
   };
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -129,6 +148,7 @@ export function ResizeHandle({
       position,
     };
     current.last = position;
+    if (Math.abs(position - current.start) >= DRAG_TRAVEL) current.dragged = true;
     if (onDragResize) onDragResize(drag);
     else onChange(clamp(drag.startValue + drag.offset, min, max));
   };
@@ -166,7 +186,7 @@ export function ResizeHandle({
       data-dragging={dragging ? "" : undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={end}
+      onPointerUp={onPointerUp}
       onPointerCancel={end}
       onLostPointerCapture={end}
       onDoubleClick={onReset}

@@ -23,6 +23,8 @@ pub struct SessionSetEntry {
     /// Its CLI's own session id (Claude `--resume <id>`, Codex `resume <id>`); `None` for a
     /// Codex session whose id was never found: it can only start fresh.
     pub conversation_id: Option<ProviderSessionId>,
+    /// Whether the app saw a conversation in `conversation_id` (`Session::conversation_seen`).
+    pub conversation_seen: bool,
     /// The id the session had when the set was saved: the key the set's layout names it by.
     pub layout_slot: String,
     /// The open session holding this entry now: the one it was saved from, then the one its last
@@ -40,6 +42,7 @@ impl SessionSetEntry {
             cwd: session.cwd().to_owned(),
             worktree: session.work_worktree().map(ToOwned::to_owned),
             conversation_id: session.provider_session_id().cloned(),
+            conversation_seen: session.conversation_seen(),
             layout_slot: session.id().to_string(),
             session_id: Some(session.id()),
         }

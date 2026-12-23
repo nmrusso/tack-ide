@@ -12,7 +12,8 @@ use crate::domain::types::session_error::SessionError;
 
 /// Restores a session the previous run left open: its project is opened again when it is not
 /// open, then its CLI session is resumed (Claude: `claude --resume <uuid>`; Codex:
-/// `codex resume <id>`) in a new terminal: `Running`, or `Failed` with the reason. Refused
+/// `codex resume <id>`; a Claude session nobody wrote to starts anew with its id) in a new
+/// terminal: `Running`, or `Failed` with the reason. Refused
 /// with `NotRestorable` (and nothing changed) when it was not left by a previous run (or was
 /// already restored), has no CLI session id, or its project's folder is gone.
 ///

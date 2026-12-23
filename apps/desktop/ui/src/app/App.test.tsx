@@ -1,16 +1,19 @@
 import { resetAppBackend } from "@/app/testing/appBackend";
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { changeSet, fakeDiffEditors, fileChange } from "@/features/changes/testing";
+import { emitDocumentsChanged, sessionDocument } from "@/features/documents/testing";
 import { alpha, beta } from "@/features/projects/testing";
 import { session, type RestorableSession } from "@/features/sessions/testing";
 import { resetPaneGrids } from "@/features/workbench/testing";
+import { useAppearanceStore } from "@/features/layout";
 import { useAppSettingsStore } from "@/features/settings";
 import { pingBackend } from "@/shared/adapters/backend";
 import { i18n } from "@/shared/i18n";
 import { resetShortcutHandlers } from "@/shared/shortcuts";
 import { installFakeResizeObserver } from "@/shared/testing/fakeResizeObserver";
+import { pngOf } from "@/shared/testing/pictures";
 import { renderApp as renderRoot } from "@/shared/testing/renderApp";
 import { flushPromises } from "@/shared/testing/settle";
 import type { StorageStatus } from "@/features/storage/testing";
@@ -34,6 +37,7 @@ vi.mock("@/shared/adapters/backend", () => ({ pingBackend: vi.fn(() => new Promi
 
 // Other features' adapters: as the mocks made them (to stub and inspect their calls), or as they are.
 const changesApi = await vi.importMock<typeof import("@/features/changes/adapters/changesApi")>("@/features/changes/adapters/changesApi");
+const documentsApi = await vi.importMock<typeof import("@/features/documents/adapters/documentsApi")>("@/features/documents/adapters/documentsApi");
 const filesApi = await vi.importMock<typeof import("@/features/files/adapters/filesApi")>("@/features/files/adapters/filesApi");
 const projectsApi = await vi.importMock<typeof import("@/features/projects/adapters/projectsApi")>("@/features/projects/adapters/projectsApi");
 const restoreApi = await vi.importMock<typeof import("@/features/sessions/adapters/restoreApi")>("@/features/sessions/adapters/restoreApi");
@@ -83,6 +87,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("the interface size", () => {
+  it("changes a step from the command palette (S5)", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    // The keyboard goes back to where it was (a terminal, usually).
+    const settings = screen.getByRole("button", { name: "Settings" });
+    settings.focus();
+    await user.keyboard("{Control>}{Shift>}k{/Shift}{/Control}");
+    await user.click(await screen.findByRole("option", { name: /Zoom in/ }));
+    expect(useAppearanceStore.getState().interfaceSize).toBe(110);
+    await waitFor(() => {
+      expect(settings).toHaveFocus();
+    });
+  });
+});
+
 describe("App shell", () => {
   beforeEach(() => {
     vi.mocked(projectsApi.listOpenProjects).mockResolvedValue([alpha]);
@@ -103,12 +123,12 @@ describe("App shell", () => {
     );
   });
 
-  it("shows the right panel tabs Changes | PRs | Subagents | Artifacts | Skills, Changes first (files moved left)", async () => {
+  it("shows the right panel tabs Changes | PRs | Subagents | Artifacts | Documents | Skills, Changes first (files moved left)", async () => {
     await renderApp();
     const panel = within(screen.getByRole("complementary", { name: "Side panel" }));
 
     const tabs = panel.getAllByRole("tab").map((tab) => tab.textContent);
-    expect(tabs).toEqual(["Changes", "PRs", "Subagents", "Artifacts", "Skills"]);
+    expect(tabs).toEqual(["Changes", "PRs", "Subagents", "Artifacts", "Documents", "Skills"]);
     expect(panel.getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true");
 
     await userEvent.click(panel.getByRole("tab", { name: "Subagents" }));
@@ -357,6 +377,73 @@ describe("dialogs the app mounts", () => {
 
     expect(await screen.findByRole("dialog", { name: "Plans index" })).toBeInTheDocument();
     expect(workflowsApi.listPlans).toHaveBeenCalledWith(alpha.root);
+  });
+});
+
+describe("a session's documents", () => {
+  const SHOT = "/tmp/shots/home.png";
+  const panel = () => within(screen.getByRole("complementary", { name: "Side panel" }));
+
+  beforeEach(() => {
+    vi.mocked(projectsApi.listOpenProjects).mockResolvedValue([alpha]);
+    vi.mocked(sessionsApi.listOpenSessions).mockResolvedValue([alphaSession]);
+    vi.mocked(documentsApi.listDocuments).mockResolvedValue([sessionDocument(SHOT)]);
+    vi.mocked(documentsApi.readDocument).mockResolvedValue({ kind: "image", data: pngOf() });
+  });
+
+  it("are counted on their tab, come with Ctrl+Shift+S and open in a pane beside the terminal; Esc goes back to it", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    emitDocumentsChanged({ sessionId: "s-1", added: [SHOT] });
+    expect(panel().getByRole("tab", { name: "Documents, 1 new" })).toHaveAttribute("aria-selected", "false");
+
+    await user.keyboard("{Control>}{Shift>}s{/Shift}{/Control}");
+    expect(panel().getByRole("tab", { name: "Documents" })).toHaveAttribute("aria-selected", "true");
+    const row = panel().getByRole("button", { name: /^home\.png/ });
+    await waitFor(() => {
+      expect(row).toHaveFocus();
+    });
+
+    await user.keyboard("{Enter}");
+    const main = within(screen.getByRole("main"));
+    const document = await main.findByRole("document", { name: "home.png, read only" });
+    expect(main.getByRole("region", { name: "home.png" })).toBeInTheDocument();
+    expect(fakeXterms[0]?.parent).toBeVisible();
+    await waitFor(() => {
+      expect(document).toHaveFocus();
+    });
+
+    const focuses = vi.mocked(fakeXterms[0]?.focus ?? vi.fn()).mock.calls.length;
+    await user.keyboard("{Escape}");
+    expect(vi.mocked(fakeXterms[0]?.focus ?? vi.fn()).mock.calls.length).toBeGreaterThan(focuses);
+
+    await user.click(main.getByRole("button", { name: "Close home.png" }));
+    expect(main.queryByRole("document")).not.toBeInTheDocument();
+  });
+
+  it("open a path clicked in the terminal, outside the project too", async () => {
+    vi.mocked(documentsApi.recordPrintedPath).mockResolvedValue(sessionDocument(SHOT));
+    await renderApp();
+    expect(documentsApi.recordPrintedPath).not.toHaveBeenCalled();
+
+    act(() => {
+      fakeXterms[0]?.parent?.dispatchEvent(new CustomEvent("terminal-file", { bubbles: true, detail: "/tmp/shots/home.png:1" }));
+    });
+
+    expect(await screen.findByRole("document", { name: "home.png, read only" })).toBeInTheDocument();
+    expect(documentsApi.recordPrintedPath).toHaveBeenCalledExactlyOnceWith("s-1", "/tmp/shots/home.png:1");
+  });
+
+  it("ask before the system opens what a link of the terminal leads to", async () => {
+    vi.mocked(documentsApi.recordPrintedPath).mockResolvedValue(sessionDocument("/tmp/x.pdf"));
+    await renderApp();
+
+    act(() => {
+      fakeXterms[0]?.parent?.dispatchEvent(new CustomEvent("terminal-file", { bubbles: true, detail: "file:///tmp/x.pdf" }));
+    });
+
+    expect(await screen.findByRole("alertdialog", { name: "Open with another program?" })).toHaveTextContent("/tmp/x.pdf");
+    expect(documentsApi.openWithSystem).not.toHaveBeenCalled();
   });
 });
 

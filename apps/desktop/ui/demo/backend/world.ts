@@ -6,9 +6,11 @@
 import type { Channel } from "@tauri-apps/api/core";
 import {
   events,
+  type AgentCommandError,
   type AgentRunView_Serialize,
   type ChangeSetView_Serialize,
   type DirectoryEntryView,
+  type DocumentCommandError,
   type FileChangeView_Serialize,
   type PendingRequestView_Serialize,
   type ProjectCommandError,
@@ -27,6 +29,7 @@ import {
   type WorktreeComparisonView_Serialize,
   type WorktreeView_Serialize,
 } from "../../src/bindings";
+import { isAgentActive, isAgentClearable } from "../../src/features/agents/domain/agentRuns";
 import { appSettings } from "../../src/features/settings/domain/appSettings.fixtures";
 import { sendOutput, type AllHandlers } from "./ipc";
 import { refusal, refusedHandlers } from "./refusals";
@@ -61,6 +64,7 @@ import {
 } from "./content/terminals";
 import { previewSurface } from "../preview/surface";
 import { agentsOf, catalogItems, catalogDocument, transcriptOf } from "./content/agents";
+import { documentContent, documentsOf } from "./content/documents";
 import { workflowHandlers } from "./content/workflow";
 
 const MINUTE = 60_000;
@@ -264,6 +268,15 @@ export function createWorld(scenario: Scenario) {
   /** Sessions closed in this run (a saved set brings them back). */
   const parked = new Map<string, DemoSession>();
   const resourceTimers = new Map<string, number>();
+  /** Subagents the user cleared: no longer listed. */
+  const clearedAgents = new Set<string>();
+
+  const listedAgents = (sessionId: string) => agentsOf(sessionId, started).filter((run) => !clearedAgents.has(run.id));
+
+  function clearAgent(run: AgentRunView_Serialize): void {
+    clearedAgents.add(run.id);
+    void events.agentsChanged.emit({ change: "dismissed", sessionId: run.sessionId, run });
+  }
 
   function emitStatus(session: DemoSession, status: SessionStatusView): void {
     session.status = status;
@@ -754,12 +767,22 @@ export function createWorld(scenario: Scenario) {
     },
 
     // Subagents
-    listSessionAgents: (query): AgentRunView_Serialize[] => agentsOf(query.sessionId, started),
+    listSessionAgents: (query) => listedAgents(query.sessionId),
     readAgentTranscript: (query) => transcriptOf(query.agentId),
     watchAgentTranscript: () => null,
     unwatchAgentTranscript: () => null,
-    dismissAgent: () => null,
-    dismissFinishedAgents: () => [],
+    dismissAgent: (command) => {
+      const run = agentsOf(command.sessionId, started).find((r) => r.id === command.agentId);
+      if (!run) throw refusal<AgentCommandError>("notFound", "no such subagent");
+      if (!isAgentClearable(run)) throw refusal<AgentCommandError>("stillRunning", "the subagent is still running");
+      if (!clearedAgents.has(run.id)) clearAgent(run);
+      return null;
+    },
+    dismissFinishedAgents: (command) => {
+      const ended = listedAgents(command.sessionId).filter((run) => !isAgentActive(run));
+      ended.forEach(clearAgent);
+      return ended.map((run) => run.id);
+    },
 
     // Inbox
     listPendingRequests: () => [...pending.values()].flat(),
@@ -797,6 +820,14 @@ export function createWorld(scenario: Scenario) {
     },
     fileLineChanges: () => [],
     revealInSystem: () => null,
+
+    // The documents of a session
+    listDocuments: ({ sessionId }) => documentsOf(sessionId, started),
+    readDocument: async ({ sessionId, path }) => {
+      const content = await documentContent(sessionId, path);
+      if (content === null) throw refusal<DocumentCommandError>("notRecorded", "Not a document of this session.");
+      return content;
+    },
 
     // Changes and reviews
     listChanges: (query) => changeSet(query.directory),

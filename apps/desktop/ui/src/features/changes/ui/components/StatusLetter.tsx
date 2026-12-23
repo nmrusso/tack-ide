@@ -6,7 +6,7 @@ const COLORS: Record<ChangeStatusView, string> = {
   added: "text-success",
   modified: "text-warning",
   deleted: "text-destructive",
-  renamed: "text-sky-400",
+  renamed: "text-info",
 };
 
 /** A file's git status as its letter (A/M/D/R), with the full word for screen readers and tooltips. */

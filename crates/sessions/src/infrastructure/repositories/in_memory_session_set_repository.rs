@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 
-use shared::MutexExt;
+use shared::{MutexExt, SessionId};
 
 use projects::ProjectId;
 
@@ -40,6 +40,12 @@ impl SessionSetRepository for InMemorySessionSetRepository {
             .filter(|set| set.belongs_to(project_id))
             .cloned()
             .collect())
+    }
+
+    fn may_hold(&self, project_id: ProjectId, session_id: SessionId) -> bool {
+        self.sets()
+            .values()
+            .any(|set| set.belongs_to(project_id) && set.holds(session_id))
     }
 
     fn delete(&self, id: SessionSetId) -> Result<(), SessionError> {

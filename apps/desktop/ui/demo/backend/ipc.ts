@@ -10,6 +10,7 @@
 import type { Channel } from "@tauri-apps/api/core";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { commands } from "../../src/bindings";
+import { HOME } from "./content/project";
 
 type Commands = typeof commands;
 type Result<K extends keyof Commands> = Awaited<ReturnType<Commands[K]>>;
@@ -50,12 +51,14 @@ function camel(command: string): string {
   return command.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
 }
 
-/** Plugin calls (window, webview, dialog, opener…) the demo answers with "nothing happened". */
+/** Plugin calls (window, webview, dialog…) the demo answers with "nothing happened". */
 function pluginAnswer(command: string): unknown {
   if (command === "plugin:window|scale_factor") return window.devicePixelRatio;
   if (command === "plugin:window|is_maximized" || command === "plugin:window|is_fullscreen") return false;
   if (command === "plugin:window|is_focused" || command === "plugin:window|is_visible") return true;
   if (command === "plugin:window|theme") return "dark";
+  // The home folder, the only one the app asks for.
+  if (command === "plugin:path|resolve_directory") return HOME;
   if (command === "plugin:webview|get_all_webviews") return [];
   if (command === "plugin:window|get_all_windows") return ["main"];
   if (command === "plugin:window|inner_size" || command === "plugin:window|outer_size") {

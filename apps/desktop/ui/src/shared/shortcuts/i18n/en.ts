@@ -42,7 +42,7 @@ export const shortcutsEn = {
     findByName: "Find file by name",
   },
   panel: {
-    toggleRight: "Show/hide the side panel (changes, subagents, artifacts, skills)",
+    toggleRight: "Show/hide the side panel (changes, subagents, artifacts, documents, skills)",
   },
   plans: {
     index: "Plans index",
@@ -65,6 +65,11 @@ export const shortcutsEn = {
   settings: {
     open: "Settings",
   },
+  view: {
+    zoomIn: "Zoom in (bigger interface)",
+    zoomOut: "Zoom out (smaller interface)",
+    zoomReset: "Reset zoom (interface at 100%)",
+  },
   scopes: {
     global: "Anywhere (also in the terminal)",
     panel: "Files panel and editor",
@@ -74,6 +79,7 @@ export const shortcutsEn = {
     inbox: "Inbox",
     assist: "Code assistant (prompt and result)",
     preview: "Preview (its toolbar has the focus)",
+    document: "Document (its pane has the focus)",
   },
   unbound: "Unbound",
   /** A tooltip: an action's label and its keys. */

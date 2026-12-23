@@ -281,6 +281,10 @@ impl agents::AgentTranscriptReader for CountedStats {
     fn launch_of(&self, _transcript: &Path) -> Option<agents::AgentLaunch> {
         None
     }
+
+    fn finished_at(&self, _transcript: &Path) -> Option<shared::Timestamp> {
+        None
+    }
 }
 
 #[test]

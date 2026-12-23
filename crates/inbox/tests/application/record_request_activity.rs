@@ -298,7 +298,12 @@ fn the_main_turn_ending_settles_only_the_main_agents_requests() {
     ));
 
     // Seen in a real run: a background subagent's request outlives the main agent's `Stop`.
-    inbox.record(hook(1_100, ClaudeHook::Stop));
+    inbox.record(hook(
+        1_100,
+        ClaudeHook::Stop {
+            last_assistant_message: None,
+        },
+    ));
 
     assert_eq!(inbox.pending_ids(), ["r-2"]);
     assert_eq!(inbox.decisions.sent(), [("r-1".to_owned(), None)]);

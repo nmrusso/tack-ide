@@ -14,6 +14,7 @@ export const layoutEn = {
     pulls: "PRs",
     subagents: "Subagents",
     artifacts: "Artifacts",
+    documents: "Documents",
     skills: "Skills",
     empty: "Nothing to show yet",
     tabsLabel: "Side panel tabs",

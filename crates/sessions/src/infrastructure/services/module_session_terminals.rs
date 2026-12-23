@@ -58,6 +58,7 @@ impl SessionTerminals for ModuleSessionTerminals {
                 kind: launch.provider,
                 cwd: launch.cwd.clone(),
                 provider_session_id: launch.provider_session_id.clone(),
+                conversation_seen: launch.conversation_seen,
                 name: launch.name.clone(),
                 options: Some(launch.options.clone()),
             })

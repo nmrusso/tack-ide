@@ -11,5 +11,6 @@ pub(crate) mod silence_notice;
 pub(crate) mod stall_thresholds;
 pub(crate) mod transcript_entry;
 pub(crate) mod transcript_page;
+pub(crate) mod transcript_record;
 pub(crate) mod transcript_start;
 pub(crate) mod waiting_agent;

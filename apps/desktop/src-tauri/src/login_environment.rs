@@ -18,7 +18,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use process::{raise_open_files_limit as raise_limit, usual_bin_folders};
+use process::{
+    raise_open_files_limit as raise_limit, usual_bin_folders, without_mounted_app_images,
+};
 use shared::{ProcessEnvironment, is_same_variable, variable_value};
 use storage::create_private_dir;
 
@@ -379,7 +381,8 @@ fn read_cache(path: &Path) -> Option<Vec<(String, String)>> {
         )
         .ok()
         .map(|variables| {
-            variables
+            // A version that let the AppImage's environment through saved its mount too.
+            without_mounted_app_images(variables)
                 .into_iter()
                 .filter(|(name, value)| is_cacheable(name, value))
                 .collect::<Vec<_>>()

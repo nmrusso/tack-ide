@@ -185,6 +185,64 @@ describe("clearing finished subagents", () => {
   });
 });
 
+describe("clearing stalled and silent subagents (S24)", () => {
+  const silent = agentRun({ id: "q", status: { state: "silent", since: 0 } });
+  const stalled = agentRun({ id: "st", status: { state: "stalled", tool: { name: "Bash", summary: "sleep 999" }, since: 0 } });
+  const ids = () => store().runs["s-1"]?.map((run) => run.id);
+
+  beforeEach(() => {
+    vi.mocked(api.dismissAgent).mockResolvedValue(undefined);
+    store().apply({ change: "stalled", sessionId: "s-1", run: silent });
+    store().apply({ change: "stalled", sessionId: "s-1", run: stalled });
+  });
+
+  it("clears them in the backend and drops them from the session's list", async () => {
+    await store().dismiss("s-1", "q");
+    await store().dismiss("s-1", "st");
+
+    expect(vi.mocked(api.dismissAgent).mock.calls).toEqual([["s-1", "q"], ["s-1", "st"]]);
+    expect(ids()).toEqual([]);
+  });
+
+  it("never clears one that waits for the user", async () => {
+    store().apply({ change: "waiting", sessionId: "s-1", run: { ...silent, status: { state: "waiting", since: 0 } } });
+
+    await store().dismiss("s-1", "q");
+
+    expect(api.dismissAgent).not.toHaveBeenCalled();
+    expect(ids()).toEqual(["q", "st"]);
+  });
+
+  it("news that a cleared one is still silent, or ended, does not list it; working again does", async () => {
+    await store().dismiss("s-1", "q");
+
+    store().apply({ change: "stalled", sessionId: "s-1", run: silent });
+    store().apply({ change: "finished", sessionId: "s-1", run: { ...silent, status: { state: "done" } } });
+    expect(ids()).toEqual(["st"]);
+
+    store().apply({ change: "updated", sessionId: "s-1", run: agentRun({ id: "q" }) });
+    expect(ids()).toEqual(["st", "q"]);
+    expect(store().dismissed["s-1"]).toEqual([]);
+  });
+
+  it("one that works again before the clear is answered stays listed", async () => {
+    let answer: () => void = () => undefined;
+    vi.mocked(api.dismissAgent).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const clearing = store().dismiss("s-1", "q");
+
+    store().apply({ change: "dismissed", sessionId: "s-1", run: silent });
+    store().apply({ change: "started", sessionId: "s-1", run: agentRun({ id: "q" }) });
+    answer();
+    await clearing;
+
+    expect(ids()).toEqual(["st", "q"]);
+  });
+});
+
 describe("agent runs", () => {
   it("counts running, stalled and silent runs as active; stalled and silent as flagged", () => {
     const running = agentRun({ id: "r" });

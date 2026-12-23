@@ -22,7 +22,7 @@ export function PreviewPaneTitle({ projectId }: { projectId: string }) {
   const title = usePreviewTitle(projectId);
   return (
     <span className="flex min-w-0 flex-1 items-center gap-1.5" title={title}>
-      <Globe aria-hidden className="size-3.5 shrink-0 text-sky-500" />
+      <Globe aria-hidden className="size-3.5 shrink-0 text-info" />
       <span className="min-w-0 truncate">{title}</span>
     </span>
   );

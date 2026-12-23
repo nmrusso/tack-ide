@@ -17,6 +17,7 @@
 import { vi } from "vitest";
 import { resetAgentsApiFake } from "@/features/agents/testing";
 import { resetChangesApiFake } from "@/features/changes/testing";
+import { resetDocumentsApiFake } from "@/features/documents/testing";
 import { resetFilesApiFake } from "@/features/files/testing";
 import { resetInboxApiFake } from "@/features/inbox/testing";
 import { resetProjectsApiFake, resetWorktreesApiFake } from "@/features/projects/testing";
@@ -38,6 +39,10 @@ vi.mock("@/features/catalog/adapters/catalogApi", async (importOriginal) =>
 vi.mock("@/features/changes/adapters/changesApi", async (importOriginal) =>
   (await import("@/features/changes/adapters/changesApi.fake")).mockChangesApi(importOriginal),
 );
+vi.mock("@/features/documents/adapters/documentsApi", async (importOriginal) =>
+  (await import("@/features/documents/adapters/documentsApi.fake")).mockDocumentsApi(importOriginal),
+);
+vi.mock("@/features/documents/adapters/thumbnail", async () => (await import("@/features/documents/adapters/thumbnail.fake")).mockThumbnail());
 vi.mock("@/features/files/adapters/filesApi", async (importOriginal) => (await import("@/features/files/adapters/filesApi.fake")).mockFilesApi(importOriginal));
 vi.mock("@/features/inbox/adapters/inboxApi", async (importOriginal) => (await import("@/features/inbox/adapters/inboxApi.fake")).mockInboxApi(importOriginal));
 vi.mock("@/features/projects/adapters/projectsApi", async (importOriginal) =>
@@ -82,6 +87,7 @@ export function resetAppBackend(): void {
   for (const reset of [
     resetAgentsApiFake,
     resetChangesApiFake,
+    resetDocumentsApiFake,
     resetFilesApiFake,
     resetInboxApiFake,
     resetProjectsApiFake,

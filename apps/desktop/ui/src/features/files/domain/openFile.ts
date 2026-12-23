@@ -51,8 +51,13 @@ export function isDirty(file: OpenFile): boolean {
   return file.content.kind === "text" && file.content.buffer !== file.content.saved;
 }
 
+/** Whether a file is a table of text (csv, tsv). */
+export function isTable(path: string): boolean {
+  return /\.[ct]sv$/i.test(path);
+}
+
 export function hasPreview(path: string): boolean {
-  return /\.(md|markdown|mdx|csv)$/i.test(path);
+  return isTable(path) || /\.(md|markdown|mdx)$/i.test(path);
 }
 
 /** An open file's content as the disk has it (a text file starts clean, without conflict). */

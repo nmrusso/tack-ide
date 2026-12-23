@@ -68,6 +68,10 @@ impl AgentTranscriptReader for GatedTranscripts {
         self.wait_if_slow(SlowRead::Launch, transcript);
         None
     }
+
+    fn finished_at(&self, _transcript: &Path) -> Option<Timestamp> {
+        None
+    }
 }
 
 struct Gate {

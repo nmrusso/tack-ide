@@ -12,7 +12,7 @@ const NO_CHECKS = "none";
 const NUMBER_TONE = {
   open: "text-foreground/80",
   draft: "text-muted-foreground",
-  merged: "text-violet-500",
+  merged: "text-merged",
   closed: "text-muted-foreground line-through",
 } as const;
 

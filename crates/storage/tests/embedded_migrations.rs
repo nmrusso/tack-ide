@@ -22,13 +22,14 @@ use storage::{Database, StorageStatus, block_on_storage, database_path_in, embed
 use support::{connect, database_in, tables};
 use test_support::{close_database, open_migrated_database, scratch_dir};
 
-const MODULES: [&str; 6] = [
+const MODULES: [&str; 7] = [
     "projects",
     "sessions",
     "settings",
     "reviews",
     "workflows",
     "runs",
+    "documents",
 ];
 
 fn migrations_dir() -> std::path::PathBuf {
@@ -124,6 +125,7 @@ const COLUMNS: &[(&str, &[&str])] = &[
             "closed_at",
             "launch_options",
             "work_worktree",
+            "conversation_seen",
         ],
     ),
     (
@@ -178,6 +180,18 @@ const COLUMNS: &[(&str, &[&str])] = &[
             "origin",
         ],
     ),
+    (
+        "session_documents",
+        &[
+            "project_id",
+            "session_id",
+            "path",
+            "kind",
+            "origin",
+            "first_at",
+            "last_at",
+        ],
+    ),
 ];
 
 #[tokio::test]
@@ -208,6 +222,7 @@ async fn a_fresh_install_creates_the_tables_of_every_module() {
             "projects",
             "review_comments",
             "run_configurations",
+            "session_documents",
             "session_sets",
             "sessions",
             "settings",
@@ -322,6 +337,43 @@ fn a_project_workflow_belongs_to_a_project_and_goes_with_it() {
             .expect("count");
         assert_eq!(left, 0);
     });
+    close_database(database);
+}
+
+#[test]
+fn a_document_belongs_to_a_session_and_goes_with_it() {
+    let scratch = scratch_dir();
+    let database = open_migrated_database(scratch.path());
+    let pool = database.pool().clone();
+
+    let (listed_twice, left) = block_on_storage(async move {
+        for statement in [
+            "INSERT INTO projects (id, path, name, is_open, created_at, last_opened_at)
+             VALUES ('p1', '/work/app', 'app', 1, 1, 1)",
+            "INSERT INTO sessions (id, project_id, provider, cwd, status, tab_order, created_at,
+                                   last_active_at)
+             VALUES ('s1', 'p1', 'claude', '/work/app', 'running', 0, 1, 1)",
+        ] {
+            sqlx::query(statement).execute(&pool).await.expect("seed");
+        }
+        let document = "INSERT INTO session_documents (project_id, session_id, path, kind, origin,
+                                                       first_at, last_at)
+                        VALUES ('p1', 's1', '/tmp/a.png', 'image', 'named', 1, 1)";
+        sqlx::query(document).execute(&pool).await.expect("saved");
+        let listed_twice = sqlx::query(document).execute(&pool).await.is_ok();
+        sqlx::query("DELETE FROM sessions WHERE id = 's1'")
+            .execute(&pool)
+            .await
+            .expect("deleted");
+        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM session_documents")
+            .fetch_one(&pool)
+            .await
+            .expect("count");
+        (listed_twice, left)
+    });
+
+    assert!(!listed_twice, "a session has a path once");
+    assert_eq!(left, 0);
     close_database(database);
 }
 
@@ -524,6 +576,14 @@ const APPLIED: &[(i64, &str)] = &[
     (
         20261220120000,
         "0219e494c75cf0350a18f487f2c7132ce5e7a00cccc01dabd696d8da15c8bf760b5fb08b5b3933c1b394093c46639b47",
+    ),
+    (
+        20261222120000,
+        "b286353bef0f1ae1d778417aa619d7023d05a399c1ab67eb0b911ad19131ac894e0c6c480196788d92add76e82776f4d",
+    ),
+    (
+        20261222130000,
+        "f220c88f98fc75c361fefeb8b314162a5140b88ab0bc2518e2c4ca0d42c9d1d590902897c1dc351306802d5a6298ad22",
     ),
 ];
 

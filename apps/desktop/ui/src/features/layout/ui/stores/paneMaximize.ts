@@ -3,7 +3,7 @@ import { create } from "zustand";
 
 /**
  * A center pane maximized (TECHNICAL.md §5, Layout): it takes the whole center (dockview hides the
- * other panes) and the side panels step aside (hidden, still mounted, no rail) until it is restored —
+ * other panes) and the side panels step aside (hidden, still mounted, no handle at the window's edge) until it is restored —
  * with the same button, its shortcut, or `Esc` when nothing else takes it. The pane grid owns the
  * maximizing (it registers how, `setPaneMaximizer`); this store says which pane is maximized so the
  * shell and the panes' headers follow.

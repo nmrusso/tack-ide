@@ -9,6 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use agents::wiring::transcript_reader;
 use agents::{AgentError, AgentLaunch, TranscriptEntry, TranscriptPage, TranscriptStart};
+use shared::Timestamp;
 use test_support::TIMEOUT;
 
 use crate::support::{FIXTURE, TranscriptDir, append, assistant_line};
@@ -234,6 +235,42 @@ fn no_usable_launch_record_is_none() {
         let scratch = TranscriptDir::new();
         let transcript = meta(&scratch, content);
         assert_eq!(transcript_reader().launch_of(&transcript), None, "{name}");
+    }
+}
+
+#[test]
+fn the_end_claude_recorded_is_dated_when_it_wrote_it() {
+    let scratch = TranscriptDir::new();
+    let transcript = meta(&scratch, META);
+    let recorded = std::fs::metadata(transcript.with_file_name("agent-a1.meta.json"))
+        .and_then(|meta| meta.modified())
+        .expect("mtime");
+
+    assert_eq!(
+        transcript_reader().finished_at(&transcript),
+        Some(Timestamp::from_system_time(recorded))
+    );
+}
+
+#[test]
+fn no_record_of_its_end_is_none() {
+    let missing = TranscriptDir::new();
+    assert_eq!(transcript_reader().finished_at(&missing.transcript()), None);
+
+    for content in [
+        r#"{"toolUseId": "toolu_1"}"#,
+        r#"{"toolUseId": "toolu_1", "finished": false}"#,
+        r#"{"finished": "true"}"#,
+        r#"{"finished": tru"#,
+        "[true]",
+    ] {
+        let scratch = TranscriptDir::new();
+        let transcript = meta(&scratch, content);
+        assert_eq!(
+            transcript_reader().finished_at(&transcript),
+            None,
+            "{content}"
+        );
     }
 }
 

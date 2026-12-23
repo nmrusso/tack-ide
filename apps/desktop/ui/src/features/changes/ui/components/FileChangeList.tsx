@@ -63,7 +63,7 @@ function FileChangeRow({
             <span className="max-w-full shrink-0 font-mono break-all">{name}</span>
             {showFolder && folder !== "" && (
               // Cut in the middle: its first and last folders stay readable.
-              <PathText path={folder} className="max-w-full min-w-24 flex-1 font-mono text-[11px] text-muted-foreground/70" />
+              <PathText path={folder} className="max-w-full min-w-24 flex-1 font-mono text-[11px] text-muted-foreground dark:text-muted-foreground/70" />
             )}
           </span>
           {file.previousPath !== null && (

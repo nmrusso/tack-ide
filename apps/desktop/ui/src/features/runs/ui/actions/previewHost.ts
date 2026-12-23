@@ -1,5 +1,7 @@
 import * as api from "@/features/runs/adapters/runsApi";
-import type { PreviewKeyPressed, PreviewPicked, PreviewRect } from "@/features/runs/domain/types";
+import { interfaceScale, useInterfaceSizeStore } from "@/features/layout";
+import { windowRect, type Rect } from "@/features/runs/domain/previewLayout";
+import type { PreviewKeyPressed, PreviewPicked } from "@/features/runs/domain/types";
 import { usePreviewsStore } from "@/features/runs/ui/stores/previewsStore";
 import { annotationOfPick, previewOfRun } from "@/features/runs/domain/previews";
 import { useRunsStore } from "@/features/runs/ui/stores/runsStore";
@@ -14,21 +16,28 @@ import { useOverlaysStore } from "@/shared/state/overlays";
  * while off screen). The run of every slot on screen gets its preview, moved over the slot and
  * shown; every other preview hides (it keeps its page). A preview whose run ended closes. While an
  * overlay of the app is over them (menus, dialogs, toasts on top, a drag), every preview is
- * suspended. Calls go out only for changes.
+ * suspended. Slots are measured in the page's CSS pixels; the native views are placed in the window's,
+ * so their bounds are the rects times the interface size. Calls go out only for changes, one at a time
+ * for each preview: the backend runs calls side by side, and an older one must not be the last to act.
  */
 
 export interface PreviewSlot {
   runId: string | null;
   worktree: string | null;
-  /** CSS pixels of the window; `null` while the slot is not on screen. */
-  rect: PreviewRect | null;
+  /** CSS pixels, not rounded; `null` while the slot is not on screen. */
+  rect: Rect | null;
 }
 
 const slots = new Map<string, PreviewSlot>();
 /** Runs whose preview is being opened. */
 const opening = new Set<string>();
-/** What each open preview was last told: its bounds (as text) and whether it is visible. */
-const told = new Map<string, { bounds: string; visible: boolean }>();
+/** Where an open preview is and whether it shows. */
+interface Placement {
+  rect: Rect;
+  visible: boolean;
+}
+/** Each open preview's placement: the one it should have, the one it was last told, and whether a call is under way. */
+const placements = new Map<string, { wanted: Placement; told: Placement; telling: boolean }>();
 let suspended = false;
 
 function warn(action: string): (error: unknown) => void {
@@ -37,40 +46,63 @@ function warn(action: string): (error: unknown) => void {
   };
 }
 
-const hasArea = (rect: PreviewRect | null): rect is PreviewRect =>
-  rect !== null && (rect.width ?? 0) >= 1 && (rect.height ?? 0) >= 1;
+const hasArea = (rect: Rect | null): rect is Rect => rect !== null && rect.width >= 1 && rect.height >= 1;
 
-/** The previews each slot on screen wants: run id → its rect and worktree. */
-function wanted(): Map<string, { rect: PreviewRect; worktree: string | null }> {
+/** The previews each slot on screen wants: run id → its rect in the window's pixels, and its worktree. */
+function wanted(): Map<string, { rect: Rect; worktree: string | null }> {
+  const scale = interfaceScale(useInterfaceSizeStore.getState());
   const { runs } = useRunsStore.getState();
-  const result = new Map<string, { rect: PreviewRect; worktree: string | null }>();
+  const result = new Map<string, { rect: Rect; worktree: string | null }>();
   for (const slot of slots.values()) {
     if (slot.runId === null || !hasArea(slot.rect)) continue;
     const run = runs.find((r) => r.id === slot.runId);
-    if (run && isRunLive(run) && run.url !== null) result.set(run.id, { rect: slot.rect, worktree: slot.worktree });
+    if (run && isRunLive(run) && run.url !== null) {
+      result.set(run.id, { rect: windowRect(slot.rect, scale), worktree: slot.worktree });
+    }
   }
   return result;
 }
 
-function tell(previewId: string, rect: PreviewRect | null, visible: boolean): void {
-  const before = told.get(previewId);
-  const bounds = rect ? JSON.stringify(rect) : (before?.bounds ?? "");
-  if (rect && bounds !== before?.bounds) api.setPreviewBounds(previewId, rect).catch(warn("move"));
-  if (visible !== before?.visible) api.setPreviewVisible(previewId, visible).catch(warn("show"));
-  told.set(previewId, { bounds, visible });
+const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
+/** Tells a preview its placement until it is the wanted one, which may change meanwhile. */
+async function tellPlacement(previewId: string): Promise<void> {
+  const placement = placements.get(previewId);
+  if (!placement || placement.telling) return;
+  placement.telling = true;
+  while (placements.get(previewId) === placement) {
+    const { wanted: next, told } = placement;
+    if (!sameRect(next.rect, told.rect)) {
+      placement.told = { ...told, rect: next.rect };
+      await api.setPreviewBounds(previewId, next.rect).catch(warn("move"));
+    } else if (next.visible !== told.visible) {
+      placement.told = { ...told, visible: next.visible };
+      await api.setPreviewVisible(previewId, next.visible).catch(warn("show"));
+    } else break;
+  }
+  placement.telling = false;
+}
+
+/** Moves a preview to `rect` (`null`: where it is) and shows or hides it. */
+function place(previewId: string, rect: Rect | null, visible: boolean): void {
+  const placement = placements.get(previewId);
+  if (!placement) return;
+  placement.wanted = { rect: rect ?? placement.wanted.rect, visible };
+  void tellPlacement(previewId);
 }
 
 function close(previewId: string): void {
-  told.delete(previewId);
+  placements.delete(previewId);
   usePreviewsStore.getState().closed(previewId);
   api.closePreview(previewId).catch(warn("close"));
 }
 
-async function open(runId: string, want: { rect: PreviewRect; worktree: string | null }): Promise<void> {
+async function open(runId: string, want: { rect: Rect; worktree: string | null }): Promise<void> {
   opening.add(runId);
   try {
     const view = await api.openPreview({ runId, worktree: want.worktree, bounds: want.rect, visible: true });
-    told.set(view.id, { bounds: JSON.stringify(want.rect), visible: true });
+    const placement: Placement = { rect: want.rect, visible: true };
+    placements.set(view.id, { wanted: placement, told: placement, telling: false });
     usePreviewsStore.getState().opened(view);
     usePreviewsStore.getState().setOpenFailure(runId, null);
   } catch (error) {
@@ -94,11 +126,11 @@ function reconcile(): void {
   const open_ = usePreviewsStore.getState().previews;
   for (const [runId, slot] of want) {
     const preview = previewOfRun(open_, runId);
-    if (preview) tell(preview.id, slot.rect, true);
+    if (preview) place(preview.id, slot.rect, true);
     else if (!opening.has(runId) && openFailures[runId] === undefined) void open(runId, slot);
   }
   for (const preview of Object.values(open_)) {
-    if (!want.has(preview.runId)) tell(preview.id, null, false);
+    if (!want.has(preview.runId)) place(preview.id, null, false);
   }
 }
 
@@ -125,9 +157,8 @@ function crossesASlot(element: Element): boolean {
   const box = element.getBoundingClientRect();
   return [...slots.values()].some(({ rect }) => {
     if (!hasArea(rect)) return false;
-    const x = rect.x ?? 0;
-    const y = rect.y ?? 0;
-    return box.left < x + (rect.width ?? 0) && box.right > x && box.top < y + (rect.height ?? 0) && box.bottom > y;
+    const { x, y, width, height } = rect;
+    return box.left < x + width && box.right > x && box.top < y + height && box.bottom > y;
   });
 }
 
@@ -181,7 +212,7 @@ function onKeyPressed(key: PreviewKeyPressed): void {
 }
 
 /**
- * Follows the runs, the overlays and the previews' events while mounted. Returns the function
+ * Follows the runs, the interface size, the overlays and the previews' events while mounted. Returns the function
  * that stops following.
  */
 export function followPreviews(): () => void {
@@ -191,6 +222,9 @@ export function followPreviews(): () => void {
   const stops = [
     useRunsStore.subscribe((state, previous) => {
       if (state.runs !== previous.runs) reconcile();
+    }),
+    useInterfaceSizeStore.subscribe((state, previous) => {
+      if (state.shown !== previous.shown) reconcile();
     }),
     useOverlaysStore.subscribe(check),
     useSessionDragStore.subscribe(check),
@@ -221,6 +255,6 @@ export function followPreviews(): () => void {
 export function resetPreviewHost(): void {
   slots.clear();
   opening.clear();
-  told.clear();
+  placements.clear();
   suspended = false;
 }

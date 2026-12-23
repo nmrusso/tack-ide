@@ -42,6 +42,10 @@ impl SessionRepository for InMemorySessionRepository {
         self.sessions().get(&id).cloned()
     }
 
+    fn is_known_closed(&self, id: SessionId) -> bool {
+        !self.sessions().get(&id).is_some_and(Session::is_open)
+    }
+
     fn all(&self) -> Vec<Session> {
         self.sessions().values().cloned().collect()
     }

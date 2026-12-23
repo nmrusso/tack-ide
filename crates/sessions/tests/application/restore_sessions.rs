@@ -6,8 +6,8 @@ use providers::{LaunchMode, ProviderKindView};
 use serde_json::json;
 use sessions::{
     CloseSessionCommand, DiscardRestorableSessionsCommand, ListRestorableSessionsQuery,
-    RestorableSessionView, RestoreBlocker, RestoreSessionCommand, SessionError, SessionEvent,
-    SessionStatus, SessionView,
+    RestorableSessionView, RestoreBlocker, RestoreSessionCommand, SessionActivity, SessionError,
+    SessionEvent, SessionStatus, SessionView,
 };
 
 use crate::fakes::{Fixture, ROOT, fixture, output, status_json, terminal};
@@ -149,6 +149,23 @@ fn restoring_a_claude_session_resumes_its_cli_session_by_id_with_its_name() {
         ))
     );
     assert_eq!(fixture.terminals.started().len(), 2);
+}
+
+#[test]
+fn a_session_somebody_wrote_to_is_restored_saying_so_and_an_empty_one_is_not() {
+    let fixture = fixture();
+    let written = fixture.create(Some("Written"));
+    let empty = fixture.create(Some("Empty"));
+    fixture.report(&written, SessionActivity::Working);
+    fixture.report(&empty, SessionActivity::Started);
+    fixture.quit();
+
+    fixture.restore(&written.id).expect("restored");
+    fixture.restore(&empty.id).expect("restored");
+
+    let started = fixture.terminals.started();
+    assert!(started[2].conversation_seen);
+    assert!(!started[3].conversation_seen);
 }
 
 #[test]

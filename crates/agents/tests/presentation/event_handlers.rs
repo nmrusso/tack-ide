@@ -221,6 +221,10 @@ impl AgentTranscriptReader for SlowLaunches {
         }
         None
     }
+
+    fn finished_at(&self, _transcript: &Path) -> Option<Timestamp> {
+        None
+    }
 }
 
 fn subagent_started(session: SessionId, agent: &str) -> ActivityReported {

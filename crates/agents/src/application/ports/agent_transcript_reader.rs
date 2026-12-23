@@ -29,4 +29,8 @@ pub trait AgentTranscriptReader: Send + Sync {
     /// The `Agent` call that launched the subagent writing `transcript`, as Claude recorded it
     /// next to it; `None` while it is not there (or cannot be read).
     fn launch_of(&self, transcript: &Path) -> Option<AgentLaunch>;
+
+    /// When Claude recorded next to `transcript` that its subagent finished; `None` while it
+    /// does not say so (or cannot be read).
+    fn finished_at(&self, transcript: &Path) -> Option<Timestamp>;
 }

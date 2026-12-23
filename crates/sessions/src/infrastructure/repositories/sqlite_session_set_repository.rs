@@ -1,6 +1,8 @@
 use projects::ProjectId;
 use storage::{SqlitePool, WriteGate, block_on_storage};
 
+use shared::SessionId;
+
 use crate::domain::model::session_set::{SessionSet, SessionSetId};
 use crate::domain::repositories::session_set_repository::SessionSetRepository;
 use crate::domain::types::session_error::SessionError;
@@ -30,6 +32,13 @@ pub(crate) struct SqliteSessionSetRepository {
     gate: WriteGate,
 }
 
+/// The sets a statement found.
+struct FoundSets {
+    sets: Vec<SessionSet>,
+    /// `false` when a row was skipped.
+    all_read: bool,
+}
+
 impl SqliteSessionSetRepository {
     /// Blocking (asks the database whether it takes writes).
     pub(crate) fn new(pool: SqlitePool) -> Self {
@@ -38,12 +47,13 @@ impl SqliteSessionSetRepository {
     }
 
     /// The sets `sql` (one of the `SELECT_*` statements) finds with `bind`.
-    fn select(&self, sql: &'static str, bind: String) -> Result<Vec<SessionSet>, SessionError> {
+    fn select(&self, sql: &'static str, bind: String) -> Result<FoundSets, SessionError> {
         let pool = self.pool.clone();
         let rows =
             block_on_storage(async move { sqlx::query(sql).bind(bind).fetch_all(&pool).await })
                 .map_err(|source| SessionStorageError::ReadSets { source })?;
         let mut sets = Vec::with_capacity(rows.len());
+        let mut all_read = true;
         for row in &rows {
             let row = SessionSetRow::read(row)
                 .map_err(|source| SessionStorageError::ReadSets { source })?;
@@ -51,11 +61,12 @@ impl SqliteSessionSetRepository {
             match row.into_set() {
                 Ok(set) => sets.push(set),
                 Err(reason) => {
+                    all_read = false;
                     tracing::warn!(set_id = %id, reason = %shared::error_chain(&reason), "skipping an unreadable session set row");
                 }
             }
         }
-        Ok(sets)
+        Ok(FoundSets { sets, all_read })
     }
 }
 
@@ -105,12 +116,23 @@ impl SessionSetRepository for SqliteSessionSetRepository {
     fn get(&self, id: SessionSetId) -> Result<Option<SessionSet>, SessionError> {
         Ok(self
             .select(SELECT_BY_ID, id.to_string())?
+            .sets
             .into_iter()
             .next())
     }
 
     fn of_project(&self, project_id: ProjectId) -> Result<Vec<SessionSet>, SessionError> {
-        self.select(SELECT_BY_PROJECT, project_id.to_string())
+        Ok(self.select(SELECT_BY_PROJECT, project_id.to_string())?.sets)
+    }
+
+    fn may_hold(&self, project_id: ProjectId, session_id: SessionId) -> bool {
+        match self.select(SELECT_BY_PROJECT, project_id.to_string()) {
+            Ok(found) => !found.all_read || found.sets.iter().any(|set| set.holds(session_id)),
+            Err(error) => {
+                tracing::warn!(%error, %session_id, "cannot tell whether a set holds a session");
+                true
+            }
+        }
     }
 
     fn delete(&self, id: SessionSetId) -> Result<(), SessionError> {

@@ -16,6 +16,8 @@ pub struct SessionLaunch {
     /// New: the id the CLI's own session gets (Claude: `--session-id`); `None` when the provider
     /// chooses it itself (Codex). Resume: the id of the CLI session to resume.
     pub provider_session_id: Option<String>,
+    /// Whether the app saw a conversation in it: resuming it never starts it anew.
+    pub conversation_seen: bool,
     pub name: Option<String>,
     /// The CLI options it was created with (the provider's).
     pub options: LaunchOptions,

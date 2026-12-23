@@ -27,7 +27,7 @@ function KeybindingRow({ shortcut, modified }: { shortcut: Shortcut; modified: b
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-sm">{label}</span>
         {modified && (
-          <span className="rounded bg-sky-500/15 px-1.5 text-[0.65rem] font-medium text-sky-400">
+          <span className="rounded bg-info/15 px-1.5 text-[0.65rem] font-medium text-info">
             {t("settings.keyboard.modified")}
           </span>
         )}

@@ -249,3 +249,57 @@ fn an_update_s_installer_runs_after_the_shutdown_and_restarts_the_app_when_asked
         }
     );
 }
+
+// --- the AppImage's environment (S15) ---
+
+/// Set for the copy of this test program that plays the app in an AppImage: the stand-in for the
+/// `.AppImage` it relaunches.
+#[cfg(target_os = "linux")]
+const PLAYS_THE_APP: &str = "TACK_TEST_RELAUNCHES";
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_relaunched_appimage_starts_without_the_old_mount_on_its_lists() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let scratch = scratch_dir();
+    let program = scratch.path().join("Tack-IDE.AppImage");
+    fs::write(
+        &program,
+        "#!/bin/sh\nenv > \"$0.partial\"\nmv \"$0.partial\" \"$0.env\"\n",
+    )
+    .expect("script");
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("chmod");
+
+    let status = Command::new(std::env::current_exe().expect("this test program"))
+        .args(["--exact", "relaunch::plays_the_app_in_an_appimage"])
+        .env(PLAYS_THE_APP, &program)
+        .env("APPIMAGE", &program)
+        .env("APPDIR", "/tmp/.mount_Tack-IAbCdE")
+        .env("LD_LIBRARY_PATH", "/tmp/.mount_Tack-IAbCdE/usr/lib/:")
+        .env("PATH", "/tmp/.mount_Tack-IAbCdE/usr/bin/:/usr/bin:/bin")
+        .status()
+        .expect("started");
+    assert!(status.success());
+
+    let recorded = scratch.path().join("Tack-IDE.AppImage.env");
+    assert!(eventually(TIMEOUT, || recorded.exists()), "not relaunched");
+    let environment = fs::read_to_string(recorded).expect("environment");
+    assert!(!environment.contains(".mount_"), "{environment}");
+    assert!(
+        environment.lines().any(|line| line == "PATH=/usr/bin:/bin"),
+        "{environment}"
+    );
+}
+
+/// Started by the test above; nothing to do in a normal run.
+#[cfg(target_os = "linux")]
+#[test]
+fn plays_the_app_in_an_appimage() {
+    let Some(program) = std::env::var_os(PLAYS_THE_APP) else {
+        return;
+    };
+    let relaunch = Relaunch::new(PathBuf::from(program), Vec::new());
+    relaunch.request();
+    relaunch.start_if_requested();
+}

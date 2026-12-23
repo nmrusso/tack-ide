@@ -54,7 +54,7 @@ function RunningRow({ run, now }: { run: RunView; now: number }) {
             </span>
             <span className="flex min-w-0 items-center gap-1.5 pl-3 text-[10px] text-muted-foreground">
               <span className="min-w-0 truncate">{owner.text}</span>
-              {where !== null && <span className="ml-auto shrink-0 font-mono text-sky-500">{where}</span>}
+              {where !== null && <span className="ml-auto shrink-0 font-mono text-info">{where}</span>}
             </span>
           </button>
           {live ? (

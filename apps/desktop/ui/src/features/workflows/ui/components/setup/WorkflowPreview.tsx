@@ -31,7 +31,7 @@ function ArtifactItem({ artifact, isCut }: { artifact: ArtifactView_Serialize; i
   }
   const Icon = exists ? CircleCheck : CircleDashed;
   return (
-    <li data-exists={exists} className={cn("flex items-start gap-2 py-1 text-xs", !exists && "opacity-55")}>
+    <li data-exists={exists} className={cn("flex items-start gap-2 py-1 text-xs", !exists && "opacity-90 dark:opacity-55")}>
       <Icon aria-hidden className={cn("mt-0.5 size-3.5 shrink-0", exists ? "text-success" : "text-muted-foreground")} />
       <div className="flex min-w-0 flex-col">
         <span className="font-medium">{artifact.label}</span>

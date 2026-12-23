@@ -38,7 +38,7 @@ describe("StatusDot", () => {
     expect(cls("info")).toMatch(/\banimate-pulse\b/);
     expect(cls("success")).not.toMatch(/animate-pulse|ring-2/);
     expect(cls("outline")).toMatch(/\bborder-muted-foreground\/60\b/);
-    expect(cls("info-outline")).toMatch(/\bborder-sky-500\b/);
+    expect(cls("info-outline")).toMatch(/\bborder-info\b/);
     expect(cls("info-outline")).toMatch(/\bbg-transparent\b/);
     expect(cls("custom")).toMatch(/\bbg-git-added\b/);
   });

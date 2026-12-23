@@ -1,5 +1,5 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { setPaneMinimumSize, usePaneGridSize } from "@/features/layout";
+import { interfaceScale, setPaneMinimumSize, useEdgeHandleRoom, useInterfaceSizeStore, usePaneGridSize } from "@/features/layout";
 import { useProjectsStore } from "@/features/projects";
 import { scopedShortcutFor } from "@/shared/shortcuts";
 import { PREVIEW_LAYOUT, previewMinimumSize } from "../../domain/previewLayout";
@@ -41,11 +41,16 @@ export interface ContextPreviewState {
  * Gives the preview's pane its minimum size while it shows (the grid keeps it wherever the pane
  * moves): at a device width the sash stops before the page would be squeezed, the annotations'
  * height counted, within what the grid (its size, from the workbench) can spare; the grid's own
- * minimum once the page fills the pane, and when the preview goes.
+ * minimum once the page fills the pane, and when the preview goes. A device width is in the window's
+ * pixels (the page is not zoomed with the interface), the pane's in CSS ones. The room the page leaves
+ * to the window's edge handles is added wherever the pane is.
  */
 function usePaneMinimum(projectId: string, panelId: string, device: number | null, annotationsHeight: number | null): void {
   const available = usePaneGridSize(projectId);
-  const { width, height } = previewMinimumSize(device, annotationsHeight, available);
+  const scale = useInterfaceSizeStore(interfaceScale);
+  const edges = useEdgeHandleRoom();
+  const page = device === null ? null : Math.ceil(device / scale) + edges;
+  const { width, height } = previewMinimumSize(page, annotationsHeight, available);
   useEffect(() => {
     setPaneMinimumSize(projectId, panelId, { width, height });
   }, [projectId, panelId, width, height]);

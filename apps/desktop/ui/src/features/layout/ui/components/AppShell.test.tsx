@@ -6,6 +6,7 @@ import { i18n } from "@/shared/i18n";
 import { attachShortcutDispatcher, resetShortcutHandlers, resetShortcutOverrides, setShortcutOverrides } from "@/shared/shortcuts";
 import { AppShell } from "./AppShell";
 import { DEFAULT_PANEL_LAYOUT } from "../../domain/panelLayout";
+import { setMaximizedPane } from "../stores/paneMaximize";
 import { PANEL_LAYOUT_STORAGE_KEY, usePanelLayoutStore } from "../stores/panelLayoutStore";
 import { PanelToggleButton } from "./PanelToggleButton";
 
@@ -48,12 +49,11 @@ function renderShell(onFocusLost = vi.fn()) {
 const columns = () => document.querySelector<HTMLElement>("[data-app-shell]")?.style.gridTemplateColumns;
 /** A panel's show/hide button in the status bar. */
 const toggle = (name: string) => within(screen.getByRole("contentinfo", { name: "Status bar" })).getByRole("button", { name });
-/** The rail a hidden panel leaves. */
-const rail = (side: "left" | "right") => {
-  const column = document.querySelector<HTMLElement>(`[data-panel="${side}"]`);
-  if (!column) throw new Error(`no ${side} column`);
-  return within(column).getByRole("button");
-};
+/** The handle a hidden panel leaves at the window's edge. */
+const edge = (name: "Show the sidebar" | "Show the side panel") => screen.getByRole("separator", { name });
+const press = (handle: HTMLElement, clientX: number) => fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX });
+const move = (handle: HTMLElement, clientX: number) => fireEvent.pointerMove(handle, { pointerId: 1, clientX });
+const release = (handle: HTMLElement, clientX: number) => fireEvent.pointerUp(handle, { pointerId: 1, clientX });
 const leftHandle = () => screen.getByRole("separator", { name: "Resize the sidebar" });
 const rightHandle = () => screen.getByRole("separator", { name: "Resize the side panel" });
 const stored = () => JSON.parse(localStorage.getItem(PANEL_LAYOUT_STORAGE_KEY) ?? "null") as { value: unknown } | null;
@@ -63,6 +63,7 @@ let detach: () => void = () => undefined;
 beforeEach(() => {
   localStorage.clear();
   usePanelLayoutStore.setState(DEFAULT_PANEL_LAYOUT);
+  setMaximizedPane(null);
   setWindowWidth(WINDOW_WIDTH);
   detach = attachShortcutDispatcher();
 });
@@ -113,7 +114,7 @@ describe("AppShell side panels", () => {
     renderShell();
 
     fireEvent.pointerDown(leftHandle(), { button: 0, pointerId: 1, clientX: 256 });
-    fireEvent.pointerMove(leftHandle(), { pointerId: 1, clientX: 10 });
+    fireEvent.pointerMove(leftHandle(), { pointerId: 1, clientX: 100 });
     expect(columns()).toBe("180px minmax(0px, 1fr) 392px");
     fireEvent.pointerMove(leftHandle(), { pointerId: 1, clientX: 1500 });
     fireEvent.pointerUp(leftHandle(), { pointerId: 1, clientX: 1500 });
@@ -157,7 +158,132 @@ describe("AppShell side panels", () => {
     expect(rightHandle()).toHaveAttribute("aria-valuenow", "408");
   });
 
-  it("collapses the sidebar to a rail with its button, and the rail opens it again", async () => {
+  it("dragged well below its minimum a panel disappears, and returns in the same gesture (S10)", () => {
+    renderShell();
+    const splitter = leftHandle();
+
+    press(splitter, 256);
+    move(splitter, 95);
+    expect(columns()).toBe("180px minmax(0px, 1fr) 392px");
+    move(splitter, 60);
+    expect(columns()).toBe("0px minmax(0px, 1fr) 392px");
+    expect(screen.queryByRole("complementary", { name: "Projects and sessions" })).not.toBeInTheDocument();
+    // The same element goes on with the drag: it holds the pointer.
+    expect(edge("Show the sidebar")).toBe(splitter);
+
+    move(splitter, 230);
+    expect(columns()).toBe("230px minmax(0px, 1fr) 392px");
+    expect(screen.getByRole("complementary", { name: "Projects and sessions" })).toBeVisible();
+
+    move(splitter, 10);
+    release(splitter, 10);
+    expect(columns()).toBe("0px minmax(0px, 1fr) 392px");
+    // Its last width is the one from before the drag, not one it passed through.
+    expect(stored()?.value).toMatchObject({ left: { width: 256, collapsed: true } });
+  });
+
+  it("the right panel disappears towards its own edge (S10)", () => {
+    renderShell();
+    const splitter = rightHandle();
+
+    press(splitter, 1308);
+    move(splitter, 1650);
+    release(splitter, 1650);
+
+    expect(columns()).toBe("256px minmax(0px, 1fr) 0px");
+    expect(edge("Show the side panel")).toBe(splitter);
+  });
+
+  it("a click on the edge handle brings the panel back at its last width (S11)", () => {
+    usePanelLayoutStore.setState({ right: { width: 440, collapsed: true } });
+    const { onFocusLost } = renderShell();
+    const handle = edge("Show the side panel");
+    expect(handle).toHaveAttribute("title", "Show the side panel (Ctrl+Shift+H)");
+    handle.focus();
+
+    press(handle, 1698);
+    release(handle, 1698);
+
+    expect(columns()).toBe("256px minmax(0px, 1fr) 440px");
+    expect(onFocusLost).toHaveBeenCalledTimes(1);
+  });
+
+  it("a drag from the edge handle shows the panel past the threshold and follows the pointer (S11)", () => {
+    usePanelLayoutStore.setState({ left: { width: 300, collapsed: true } });
+    renderShell();
+    const handle = edge("Show the sidebar");
+
+    press(handle, 2);
+    move(handle, 60);
+    expect(columns()).toBe("0px minmax(0px, 1fr) 392px");
+    move(handle, 120);
+    expect(columns()).toBe("180px minmax(0px, 1fr) 392px");
+    move(handle, 352);
+    release(handle, 352);
+    expect(columns()).toBe("350px minmax(0px, 1fr) 392px");
+    expect(stored()?.value).toMatchObject({ left: { width: 350, collapsed: false } });
+  });
+
+  it("a drag from the edge that stops short leaves the panel hidden, with its last width (S11)", () => {
+    usePanelLayoutStore.setState({ left: { width: 300, collapsed: true } });
+    renderShell();
+    const handle = edge("Show the sidebar");
+
+    press(handle, 2);
+    move(handle, 200);
+    move(handle, 40);
+    release(handle, 40);
+
+    expect(columns()).toBe("0px minmax(0px, 1fr) 392px");
+    expect(stored()?.value).toMatchObject({ left: { width: 300, collapsed: true } });
+  });
+
+  it("Enter on the edge handle brings the panel back (S12)", async () => {
+    usePanelLayoutStore.setState({ left: { width: 300, collapsed: true } });
+    const { user, onFocusLost } = renderShell();
+
+    edge("Show the sidebar").focus();
+    await user.keyboard("{Enter}");
+
+    expect(columns()).toBe("300px minmax(0px, 1fr) 392px");
+    expect(onFocusLost).toHaveBeenCalledTimes(1);
+  });
+
+  it("an arrow on the edge handle shows the panel and goes on resizing it: the keyboard stays there", async () => {
+    usePanelLayoutStore.setState({ right: { width: 300, collapsed: true } });
+    const { user, onFocusLost } = renderShell();
+    const handle = edge("Show the side panel");
+    handle.focus();
+
+    // Held down: the first shows the panel at its last width, the rest widen it.
+    await user.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}");
+
+    expect(columns()).toBe("256px minmax(0px, 1fr) 332px");
+    expect(handle).toHaveFocus();
+    expect(onFocusLost).not.toHaveBeenCalled();
+
+    // Hiding it from there gives the keyboard back, as ever.
+    await user.keyboard("{Enter}");
+    expect(columns()).toBe("256px minmax(0px, 1fr) 0px");
+    expect(onFocusLost).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves no handle at the edge while a pane is maximized", () => {
+    usePanelLayoutStore.setState({ left: { width: 300, collapsed: true } });
+    renderShell();
+
+    act(() => {
+      setMaximizedPane("editor");
+    });
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+
+    act(() => {
+      setMaximizedPane(null);
+    });
+    expect(edge("Show the sidebar")).toBeInTheDocument();
+  });
+
+  it("hides the sidebar completely with its button, and the button shows it again (S12)", async () => {
     const { user } = renderShell();
 
     const hide = toggle("Hide the sidebar");
@@ -165,16 +291,13 @@ describe("AppShell side panels", () => {
     expect(hide).toHaveAttribute("aria-expanded", "true");
     await user.click(hide);
 
-    expect(columns()).toBe("28px minmax(0px, 1fr) 392px");
+    expect(columns()).toBe("0px minmax(0px, 1fr) 392px");
     expect(screen.queryByRole("complementary", { name: "Projects and sessions" })).not.toBeInTheDocument();
     expect(screen.queryByRole("separator", { name: "Resize the sidebar" })).not.toBeInTheDocument();
     expect(stored()?.value).toMatchObject({ left: { width: 256, collapsed: true } });
 
     expect(toggle("Show the sidebar")).toHaveAttribute("aria-expanded", "false");
-    const leftRail = rail("left");
-    expect(leftRail).toHaveAccessibleName("Show the sidebar");
-    expect(leftRail).toHaveAttribute("title", "Show the sidebar (Ctrl+Shift+B)");
-    await user.click(leftRail);
+    await user.click(toggle("Show the sidebar"));
 
     expect(columns()).toBe("256px minmax(0px, 1fr) 392px");
     expect(screen.getByRole("complementary", { name: "Projects and sessions" })).toBeVisible();
@@ -194,11 +317,11 @@ describe("AppShell side panels", () => {
     const { user } = renderShell();
 
     await user.keyboard("{Control>}{Shift>}B{/Shift}{/Control}");
-    expect(columns()).toBe("28px minmax(0px, 1fr) 392px");
+    expect(columns()).toBe("0px minmax(0px, 1fr) 392px");
     await user.keyboard("{Control>}{Shift>}H{/Shift}{/Control}");
-    expect(columns()).toBe("28px minmax(0px, 1fr) 28px");
+    expect(columns()).toBe("0px minmax(0px, 1fr) 0px");
     await user.keyboard("{Control>}{Shift>}B{/Shift}{/Control}");
-    expect(columns()).toBe("256px minmax(0px, 1fr) 28px");
+    expect(columns()).toBe("256px minmax(0px, 1fr) 0px");
   });
 
   it("follows a rebound shortcut", async () => {
@@ -207,7 +330,7 @@ describe("AppShell side panels", () => {
 
     await user.keyboard("{Control>}{Shift>}Y{/Shift}{/Control}");
 
-    expect(columns()).toBe("256px minmax(0px, 1fr) 28px");
+    expect(columns()).toBe("256px minmax(0px, 1fr) 0px");
     expect(toggle("Show the side panel")).toHaveAttribute(
       "title",
       "Show the side panel (Ctrl+Shift+Y)",
@@ -220,17 +343,18 @@ describe("AppShell side panels", () => {
     rightHandle().focus();
     await user.keyboard("{Enter}");
 
-    expect(columns()).toBe("256px minmax(0px, 1fr) 28px");
+    expect(columns()).toBe("256px minmax(0px, 1fr) 0px");
   });
 
-  it("gives the keyboard back when hiding the panel that had it, or when the rail that had it goes", async () => {
+  it("gives the keyboard back when hiding the panel that had it, or showing it from the edge handle that had it", async () => {
     const { user, onFocusLost } = renderShell();
 
     screen.getByRole("button", { name: "inside sidebar" }).focus();
     await user.keyboard("{Control>}{Shift>}B{/Shift}{/Control}");
     expect(onFocusLost).toHaveBeenCalledTimes(1);
 
-    await user.click(rail("left"));
+    edge("Show the sidebar").focus();
+    await user.keyboard("{Enter}");
     expect(onFocusLost).toHaveBeenCalledTimes(2);
 
     // The status bar's button stays: the keyboard stays on it.
@@ -263,24 +387,24 @@ describe("AppShell side panels", () => {
 
     renderShell();
 
-    expect(columns()).toBe("300px minmax(0px, 1fr) 28px");
-    expect(rail("right")).toHaveAccessibleName("Show the side panel");
+    expect(columns()).toBe("300px minmax(0px, 1fr) 0px");
+    expect(edge("Show the side panel")).toBeInTheDocument();
   });
 
   it("narrows the panels when the window gets smaller, and gives the width back when it grows", () => {
     usePanelLayoutStore.setState({ left: { width: 600, collapsed: false }, right: { width: 320, collapsed: true } });
     renderShell();
-    expect(columns()).toBe("600px minmax(0px, 1fr) 28px");
+    expect(columns()).toBe("600px minmax(0px, 1fr) 0px");
 
     act(() => {
       setWindowWidth(1000);
     });
-    expect(columns()).toBe("500px minmax(0px, 1fr) 28px");
+    expect(columns()).toBe("500px minmax(0px, 1fr) 0px");
 
     act(() => {
       setWindowWidth(WINDOW_WIDTH);
     });
-    expect(columns()).toBe("600px minmax(0px, 1fr) 28px");
+    expect(columns()).toBe("600px minmax(0px, 1fr) 0px");
   });
 
   it("translates its labels", async () => {
@@ -291,5 +415,12 @@ describe("AppShell side panels", () => {
     expect(screen.getByRole("separator", { name: "Cambiar el tamaño de la barra lateral" })).toBeInTheDocument();
     expect(screen.getByRole("separator", { name: "Cambiar el tamaño del panel lateral" })).toBeInTheDocument();
     expect(toggle("Ocultar la barra lateral")).toHaveAttribute("title", "Ocultar la barra lateral (Ctrl+Shift+B)");
+    act(() => {
+      usePanelLayoutStore.getState().toggle("left");
+    });
+    expect(screen.getByRole("separator", { name: "Mostrar la barra lateral" })).toHaveAttribute(
+      "title",
+      "Mostrar la barra lateral (Ctrl+Shift+B)",
+    );
   });
 });

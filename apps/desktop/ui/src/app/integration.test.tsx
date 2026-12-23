@@ -491,13 +491,13 @@ describe("sidebar: new sessions from a project, and the menus", () => {
     );
   });
 
-  it("a project's \"+\" opens the new-session dialog with that project chosen", async () => {
+  it("a project's \"+\" opens the new-session dialog for that project", async () => {
     const user = await renderApp();
 
     await user.click(within(sidebar()).getByRole("button", { name: "New session in beta" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "New session" });
-    expect(within(dialog).getByRole("combobox", { name: "Project" })).toHaveTextContent("beta");
+    const dialog = await screen.findByRole("dialog", { name: "New session in beta" });
+    expect(within(dialog).queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
   });
 
   it("the project's menu starts a Claude session there at once, its terminal focused", async () => {
@@ -522,8 +522,8 @@ describe("sidebar: new sessions from a project, and the menus", () => {
 
     fireEvent.contextMenu(projectHeader("beta"));
     await user.click(within(menu()).getByRole("menuitem", { name: "New session…" }));
-    const dialog = await screen.findByRole("dialog", { name: "New session" });
-    expect(within(dialog).getByRole("combobox", { name: "Project" })).toHaveTextContent("beta");
+    const dialog = await screen.findByRole("dialog", { name: "New session in beta" });
+    expect(within(dialog).queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     fireEvent.contextMenu(projectHeader("beta"));

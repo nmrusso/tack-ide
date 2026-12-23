@@ -197,6 +197,7 @@ tack-ide/
 │   ├── assist/                 # Assist module (the editor's code assistant on `claude -p` / `codex exec`)
 │   ├── resources/              # Resources module (CPU and memory per session, terminal and the app, from /proc)
 │   ├── runs/                   # Runs module (run configurations, runs per worktree, the embedded preview)
+│   ├── documents/              # Documents module (the files a session wrote, named or printed, read outside a project too)
 │   └── arch-tests/             # the architecture "gate" (3.6)
 ├── migrations/                 # SQLite (sqlx), embedded in the binary
 ├── docs/
@@ -213,7 +214,8 @@ app; `bindings.rs` registers every command and typed event once (tauri-specta) a
 `apps/desktop/ui/src/bindings.ts`; `app_module.rs` / `app_modules.rs` / `module_lifecycles.rs` drive
 every module's start, page release and shutdown from one ordered list (3.2, Module lifecycle). The
 rest are the app's own OS adapters (instance lock, logging, login-shell environment, the hook
-pipeline in `activity.rs`, run previews, relaunch, updater) and app-level commands. It holds no use
+pipeline in `activity.rs`, run previews, relaunch, the windows' background in `window_theme.rs`, updater)
+and app-level commands. It holds no use
 case and no domain type (`composition-root-only-wires`, 3.6).
 
 **Desktop tests**: every test file under `tests/` would be a binary linking the whole app, so the
@@ -279,9 +281,16 @@ crates/sessions/src/
   worktree row comes back to the sidebar.
 - **Default name**: a session created without a name gets its provider and the smallest number no open
   session of its project has ("Claude 1", "Codex 2"). `SuggestSessionName {projectId, provider}`
-  (command `suggest_session_name`) answers the one it would get now, so the New session dialog shows it;
-  it holds nothing. The dialog sends `name: null` while the user has not typed (and no worktree name
-  made from it), so a name or worktree taken meanwhile gives the next free one instead of a refusal.
+  (command `suggest_session_name`) answers the one it would get now; it holds nothing.
+- **New session dialog** (decided 2026-12-22): it asks only what is needed to start. There is **no name
+  field**: it always sends `name: null` and the session is renamed later, from its row or pane. Opened
+  from a project (its "+" or menu) it does not ask for the project either, its title names it ("New
+  session in tack-ide"); opened from anywhere else (the shortcut, the sidebar's button, an empty pane), or
+  if that project is no longer open, it asks, with the active project chosen. The worktree name field (projects
+  that create one) shows the project's template filled in with the suggested default name, and is sent only
+  when the user typed it, so a name or worktree taken meanwhile gives the next free one instead of a
+  refusal. The keyboard starts on the chosen provider, from where Enter creates; while the providers are
+  still being detected it waits on the dialog and moves there with the answer, unless the user moved it.
 - **Use cases**: `CreateSession`, `SuggestSessionName`, `RenameSession`, `CloseSession`, `ReorderSessions`,
   `ChangeSessionStatus`, `BindProviderSession`, `ListOpenSessions`, `ListRestorableSessions`,
   `RestoreSession` (one per session, each with its output channel), `SendToSession` (other modules
@@ -305,7 +314,8 @@ own too ("Save for later"): a set of kind `single`.
   `cwd` (where its CLI was launched: where it resumes), `worktree` (the worktree it works in, if any:
   the session brought back works in it again, Session "Location"),
   `conversation_id` (its `provider_session_id`: Claude `--resume <id>`, Codex `resume <id>`; none
-  for a Codex session never bound), `layout_slot` (the id the session had when the set was saved,
+  for a Codex session never bound), `conversation_seen` (whether the app saw a conversation in it, as the
+  session knew it: §3.5 Provider), `layout_slot` (the id the session had when the set was saved,
   the key `layout` names it by) and `session_id` (the session holding the entry now: the one it was
   saved from, then the one its last restore brought back; closed, it is the one the next restore
   brings back).
@@ -333,7 +343,8 @@ own too ("Save for later"): a set of kind `single`.
     launched here (no process code): per entry the result says `resume` (the UI calls
     `RestoreSession`, one per session with its output channel) or `fresh` (no conversation id: the
     UI calls `RestartSession`, a new CLI session), or `failed` with the error kind. A resume whose
-    CLI fails (the conversation is gone) is restarted fresh by the UI with a notice. Without
+    CLI fails is restarted fresh by the UI with a notice (a Claude session nobody wrote to does not fail:
+    it opens empty under the same id, §3.5 Provider). Without
     `forget` the set stays, its entries pointing at those sessions; with `forget` it is deleted.
     Open sessions are not touched: the UI asks first (save them as a set / close them / keep them).
 - **Saved for later in the UI**: "Save for later" (the session's menu beside Close, its pane's header, the
@@ -414,11 +425,27 @@ own too ("Save for later"): a set of kind `single`.
   its own, without a terminal (through the `setsid` program on Linux, `perl` on macOS), read
   up to an end marker, at most 15 s. It starts from the app's own environment without what the tools that
   started the app left there (`launcher_traces.rs`: under `pnpm dev`, `npm_config_prefix` makes nvm refuse to
-  set `node` up, and `npm_*`, `CARGO_*`… would reach every session). Until it answers, or when it fails, the one cached by the last run is
+  set `node` up, and `npm_*`, `CARGO_*`… would reach every session; in an AppImage, see below). Until it answers, or when it fails, the one cached by the last run is
   used; with none cached, a process waits for it at most 3 s from startup, then gets the app's own `PATH`
   with the folders CLIs are usually installed in added after it (`process::usual_bin_folders`:
   `~/.local/bin`, the package managers' and the version managers', and on macOS Homebrew's
   `/opt/homebrew/{bin,sbin}` and `/usr/local/bin`, which an app opened from Finder lacks).
+- **In an AppImage** its `AppRun` and GTK hook point the app at what is mounted at `$APPDIR`
+  (`/tmp/.mount_<name>`): a program of the user's that got that environment would load the AppImage's
+  libraries (`python3` does not start, `git fetch` fails in `libcurl`). The rule is
+  `process::without_app_image`: with an `APPDIR`, `APPDIR`, `APPIMAGE`, `ARGV0` and `OWD` go; the
+  entries under it (or under another AppImage's mount) leave every list, with the empty entry `AppRun`
+  ends one with (the current folder, in `PATH` and `LD_LIBRARY_PATH`); a variable with nothing left is
+  unset; so are `PYTHONDONTWRITEBYTECODE=1` and `GTK_THEME=Adwaita:dark|light`, which they set whatever
+  the user had. The user's entries stay, in their order. It applies to the environment the login shell starts from
+  and to the fallback (`launcher_traces.rs`), so to every session, terminal, run, language server and
+  headless `claude`; to the environment cached by an older version (`without_mounted_app_images`); and,
+  through `process::leave_app_image_out`, to each child that inherits the app's own: every
+  `BoundedCommand` (git, `gh`, `--version`), the file manager, the browser (`open_web_page`: the opener
+  plugin would hand it the AppImage's libraries, so the UI never calls it) and the relaunched
+  `.AppImage`. Those start where the user started the app (`$OWD`), not in the mount, where `AppRun` starts it.
+  The app's own process keeps it all: WebKit's helper processes need the libraries, the
+  updater and the relaunch read `APPIMAGE`.
 - **On Windows** no login shell sets the environment up: Explorer starts every app with the
   user's variables, so the user's environment is the app's own, without the launcher traces, with
   the usual folders added after its `Path` (`AppEnvironment`, read at once and never cached):
@@ -454,6 +481,30 @@ own too ("Save for later"): a set of kind `single`.
 | Claude   | `claude --session-id <uuid> --name <name> --settings <hooks file>`  | `claude --resume <uuid> …` |
 | Codex    | `codex -c notify=['…','codex']`                                      | `codex resume <id>`        |
 
+- **A conversation that does not exist**: Claude writes a conversation's file with its first message, so a
+  session nobody wrote to has none, and `--resume` of its id exits with "No conversation found with session
+  ID" (checked with `claude 2.1.356`: no file is left, and `--session-id` with the same id starts normally).
+  The opposite fails too: `--session-id` with the id of an existing conversation exits with "already in use".
+  - **A session the app saw a conversation in is always resumed** (`Session::conversation_seen`, saved; passed
+    to `PlanLaunch`): Claude may keep it where the app does not look (a `claude` wrapper that sets
+    `CLAUDE_CONFIG_DIR`, a login shell that failed). It is seen when a hook that names the session's own
+    provider session id says a turn started (Working: `UserPromptSubmit`, tools) or that the CLI resumed it
+    (`SessionStart` of `resume`; a `--resume` that finds nothing fires none). It belongs to that id: another
+    one (`/clear`, a restart) starts without it. A `Stop`, a wait or terminal output is no proof: Claude also
+    says it is idle at an empty prompt.
+  - Without that (nobody wrote to it, hooks that never reached the app, a row or set entry of an older app: the
+    rest of what they saved proves nothing about that id), resuming asks the `ClaudeConversationLocator` port
+    (`ConversationPresence`: exists / missing / unknown). *Missing* → it is planned as a new session with the
+    **same id**, and its name, folder, options and hook, so it opens empty. *Exists* and *unknown* → `--resume`.
+  - `ClaudeProjectsConversationLocator` looks for `<id>.jsonl` in every folder under
+    `$CLAUDE_CONFIG_DIR/projects` (`~/.claude/projects` by default), with the variables the session is about
+    to start with (the login environment, read at each lookup). Names only: no conversation is opened.
+  - Missing too: Claude's folder exists but has no `projects` yet (a new user: no conversation was ever written).
+  - Unknown: Claude's folder itself is absent, `projects` cannot be listed, a project's folder cannot be looked
+    into (a link to an unmounted disk included) and no other has the file, `CLAUDE_CONFIG_DIR` is not absolute,
+    or the id is not a UUID (it becomes a file name).
+  - A conversation that was seen and that Claude deleted since is resumed, and fails with Claude's own error.
+    Codex is never asked about.
 - **`LaunchOptions`** (per session, chosen in the New session dialog, persisted, reused on restart and
   resume; the last choice is remembered per project and provider):
   - Claude: permission mode (default / accept edits / plan / auto / don't ask / **bypass permissions**) →
@@ -565,10 +616,11 @@ what is going on. Verified with `claude 2.1.346` (2026-12-13), Claude emits ever
 | `PreToolUse` with `tool_name = Agent` | `tool_use_id`, `description` and `prompt` of the subagent about to be launched           |
 | `SubagentStart`                       | `agent_id`, `agent_type`                                                                  |
 | Internal `PreToolUse` / `PostToolUse` | the same fields **plus `agent_id` and `agent_type`**: you know which tool each subagent uses, with what input and how long it took (`duration_ms`) |
-| `PostToolUseFailure`                  | the same fields as `PostToolUse` plus `error` and `is_interrupt`: a failed tool is over; a failed `Agent` call fails its subagent |
+| `PostToolUse` with `tool_name = Agent` | `tool_response` with `status` and `agentId`: `completed` ends its subagent (without an `agentId`, only the one whose recorded launch it is); `async_launched`, `forked` or any other status (it goes on in the background) ends nothing |
+| `PostToolUseFailure`                  | the same fields as `PostToolUse` plus `error` and `is_interrupt`: a failed tool is over; a failed `Agent` call fails its subagent (one whose launch is only a guess, when it can be no other or the user interrupted) |
 | `SubagentStop`                        | `agent_id`, `last_assistant_message`, `agent_transcript_path`                            |
 | Subagent transcript                   | `~/.claude/projects/<project>/<session>/subagents/agent-<id>.jsonl`                      |
-| `agent-<id>.meta.json` (next to it)   | `toolUseId`, `description`, `agentType` of the `Agent` call that launched it             |
+| `agent-<id>.meta.json` (next to it)   | `toolUseId`, `description`, `agentType` of the `Agent` call that launched it; `finished: true` once it ended (not there while it runs) |
 
 - **Correlation**: `SubagentStart` does not name the `Agent` call that launched it; the subagent takes the
   launch whose `toolUseId` its `.meta.json` names (read until it is there). Without it, the oldest
@@ -598,11 +650,20 @@ what is going on. Verified with `claude 2.1.346` (2026-12-13), Claude emits ever
   worktree until it works in another. Hooks are separate processes and arrive in any order: a report fired
   before the last one applied is stale (`HookStamp::is_stale_after`), so a late tool call never brings
   back a subagent that stopped after it, and neither does a tool that only finished.
+- **How it ends** (2026-12-22: three foreground `web-fetch` subagents of `2.1.356` ended and no `SubagentStop`
+  was applied; not known whether Claude sent it): with its `SubagentStop`, with the answer of its `Agent` call
+  when it says `completed` (matched by `agentId`, else by the call's `tool_use_id`), or with its `.meta.json`
+  (below, stall detection). The first one ends it and is reported; a `SubagentStop` after that only adds its
+  last message, when it was missing (`AgentUpdated`). Each of them is told once, so unlike any other stale report
+  an end that arrives late still counts, unless the subagent worked after it fired (`SessionAgents::record_late`).
 - **Stall detection** (domain rule, configurable thresholds):
   - A tool running for more than N min → `Stalled` → "47 min in `Bash: pnpm test`" (you know what it is
     waiting on).
   - No tool running, no hooks **and** no writes to its transcript for more than M min → `Silent` → "no
     activity for 12 min", highlighted + system notification.
+  - One that would turn, or is, stalled or silent (only then is its `.meta.json` read again) and has
+    `finished: true` there is `Done` instead, since its transcript's last write. A record older than the last
+    time it started or started a tool is about an earlier round of it, and ends nothing.
 - **UI**: in the session's row and the status bar, a counter of active subagents (in the waiting color when one
   waits for the user, else an alert if any is `Stalled` or `Silent`).
   Each state has its own mark, told apart by shape and not only by color (`AgentStatusMark`): working = a blue
@@ -627,12 +688,18 @@ what is going on. Verified with `claude 2.1.346` (2026-12-13), Claude emits ever
 - **Clearing finished subagents** (decided 2026-12-14): finished subagents stay under their session (their
   transcript stays readable) until the user clears them: an × on each finished row (on hover or keyboard
   focus), "Clear finished" next to the "N finished" group and in the session row's context menu
-  (`DismissAgent`, `DismissFinishedAgents`). A running subagent cannot be cleared (`AgentStillRunning`).
+  (`DismissAgent`, `DismissFinishedAgents`). `DismissAgent` also clears a stalled or silent one (2026-12-22), which
+  then counts in no alert; `DismissFinishedAgents` takes only the ended ones. A subagent that runs or waits
+  for the user cannot be cleared (`AgentStillRunning`).
   A cleared one is no longer listed (sidebar, Subagents tab) nor reported by later hooks, unless it works
-  again; the flag lives with
-  the subagent in the backend, so a UI reload (or another window) lists it cleared too. Subagents are not
+  again (for a stalled or silent one: a hook or a transcript write that makes it run, or a request that
+  waits); the flag lives with the subagent in the backend, so a UI reload (or another window) lists it cleared too. Subagents are not
   persisted, so nothing survives a restart to hide. Clearing the selected subagent gives the selection back
   to its session.
+  - **In the UI** (`ClearSubagentButton`): the × is on the rows of the sidebar and of the Subagents tab, and
+    "Clear" in the live view's header. A stalled or silent one has it too, always in sight, and its name and
+    tooltip say that it only leaves the list: the subagent is not stopped, and is back if it works again. It
+    leaves the counter and its session's alert with the row. "Clear finished" takes only the ended ones.
 - **Actions**: interrupt the session (sends `Esc` to the PTY). Claude does not allow killing an individual
   subagent from outside; if that changes, it gets added.
 - **Codex**: no verified equivalent; the panel shows only the session.
@@ -649,7 +716,7 @@ what is going on. Verified with `claude 2.1.346` (2026-12-13), Claude emits ever
   `ForgetSessionAgents`, `DismissAgent`,
   `DismissFinishedAgents`.
 - **Events**: `AgentStarted` (also when it works again), `AgentUpdated` (tool started or finished,
-  launch corrected, back to running), `AgentWaiting` (it started to wait for the user), `AgentStalled` (stalled or silent), `AgentFinished` (done or failed), `AgentDismissed`
+  launch corrected, back to running, its last message told after its end), `AgentWaiting` (it started to wait for the user), `AgentStalled` (stalled or silent), `AgentFinished` (done or failed), `AgentDismissed`
   (cleared by the user); the UI gets them as `agents-changed` (`change: "dismissed"` drops the row).
 
 #### Inbox
@@ -886,6 +953,7 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
   The root's own folders come first, then the links, level by level. Folders that appear later count against
   the same limits. At a limit the app logs it once and the folders already watched keep working. The tree's
   watcher (`NotifyFileWatcher::watch`), the git-state watcher and the worktree watcher follow no links.
+  What a new folder already holds when its watch starts is reported with it.
 - **Folder watches on macOS** (`FolderWatcher`): FSEvents watches trees, and `notify` rebuilds its stream
   (every path again) for each path no recursive watch covers and refuses paths past a twelfth of the
   open-files limit, so a watch per folder crashed on a large tree. There the root gets one recursive watch,
@@ -901,7 +969,8 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
   opened as `/var/…`, `/private/tmp` for `/tmp`), Linux under the path watched. The watchers compare
   and publish paths spelled from the folder as the app gave it (`shared::PathAlias`: given and real).
 - **Rules**: lazy loading per folder; dot-files **shown** by default and git-ignored entries **shown dimmed** (like `.env`), each with a toggle remembered per project; `.git` is never listed;
-  binary files and files over N MB are not opened in the viewer (a notice and "open with…" are shown).
+  binary files and files over 5 MiB are not opened in the viewer (a notice and "open with…" are shown); an image
+  is shown up to 32 MiB. An image is told by its first bytes, the only ones read of a file over 5 MiB that is none.
 - **Ignore rules are compiled once per working tree** (the folder holding `.git`; outside git, the listed
   folder): listing thousands of sibling folders (a monorepo's `.CHANGELOG`) reads each `.gitignore` once,
   not once per folder. Before each listing one `stat` per ignore file that applies (every `.gitignore` /
@@ -916,6 +985,10 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
   `.git` and `commondir` as pointer files only as regular files of up to 4 KiB. Any other is skipped with a
   warning and the remaining rules apply. The global excludes are the user's own: a link is followed there. Each
   working tree has its own lock, so reading one's rules never makes another's listing wait.
+- **For other modules**: `HoldRoot` / `LetGoRoot` follow a root on the tree's own watch of it, whatever the
+  page watches or releases (`WatchedRoots` counts both apart); `ReadExactFile` reads a regular file at a
+  canonical path under no root, with the limits and the image detection of `ReadFile` and never through a
+  link: whoever asks vouches for the path (Documents). Neither is a command of the UI.
 - **Use cases**: `ListDirectory`, `ReadFile`, `WriteFile`, `WatchRoot`, `CreateFile`, `CreateDirectory`,
   `RenameEntry`, `MoveEntry`, `DuplicateEntry`, `DeleteEntry`, `CopyPath`, `RevealInSystem`.
 - **Reveal** (`SystemRevealer`): on Linux the file manager selects the entry over D-Bus
@@ -955,6 +1028,64 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
   lists them); a folder that contains changes gets a small dot in the strongest color inside; ignored entries
   stay dimmed. Colors are theme tokens (`--git-added`, `--git-modified`, `--git-conflicted`, `--git-deleted`,
   light and dark), never hardcoded; each colored row says its status in its tooltip.
+- **Only changes** (a button of the tree's toolbar, remembered per project like the hidden and ignored
+  toggles, which are disabled meanwhile): the tree shows only the new, modified and conflicted files, with the
+  folders that lead to them. Its rows are built from the same status as the colors (`changedRows` over
+  `GitDecorations`), not from listings: no folder is loaded, only what is inside the tree's root shows, and
+  they follow `changes-updated` and the context. "Changes" means not committed; deleted files have no row, and
+  a new empty folder has none either (git does not see it). Folders start expanded; the ones collapsed are kept
+  apart (`changesCollapsed`, per context), so the full tree comes back with the folders it had expanded. A
+  click opens the file, never its diff. With no row the tree says why: the status is being read, there is none
+  (outside git, or git failed: `GitDecorations.state`), or no file changed; a status cut at its 5000 entries
+  (`truncated`) says that some are missing.
+
+#### Documents
+
+- **What it does**: keeps, per session, the files its agents made to be read (a screenshot, a report, a
+  plan), wherever they are on this machine, and gives read-only access to them outside a project.
+- **A document** is told by its extension (`DocumentKind`): `image` (png, jpg, gif, webp), `markdown`,
+  `table` (csv, tsv), `text`, and `system`, what only the system's program opens (pdf, office, html, svg,
+  zip, video…). Source code and configuration (json, yaml, toml…) are not documents.
+- **`Document`**: `path` (absolute, **resolved when it is recorded**), `kind`, `origin: written | named |
+  printed` (the strongest one stays, in that order), `first_at`, `last_at`; the view adds `missing`. A
+  session has a path once, the most recent first, 200 at most (the oldest goes). A subagent's document is
+  its session's.
+- **Where they come from** (`ActivityReported`, `FilesChanged`, the terminal):
+  - *written*: a Claude `PostToolUse` of `Write`, `Edit`, `MultiEdit` or `NotebookEdit`
+    (`ClaudeToolUse::written_file`). What a `Bash` command writes is told by no hook.
+  - *named*: the last answer of Claude (`Stop`), of a subagent (`SubagentStop`, but the agent of no type
+    that compacts a conversation) or of Codex (`notify`): paths in backticks, as links, quoted, alone on a
+    line or in the text, absolute, `~/` or relative to where that agent works (the subagent's worktree, the
+    report's `cwd`, the session's active worktree, its `cwd`), when the file is there. The answer is
+    untrusted: only its last 256 KiB are read, and 100 paths at most are taken.
+  - *written*, for Codex, which does not say what it writes: the documents that change in the folder it
+    works in during a turn, or up to 2 s after it. The module holds that folder's watch while the session's
+    CLI runs (`HoldRoot`). Not ignored files, links, nor a burst of more than 50 documents (a checkout) or
+    of more than 512 changed paths of any kind (`FilesChanged` then names only the root, not the paths).
+  - *printed*: a path the user clicked in the session's terminal (`RecordPrintedPath`), any regular file. That it was
+    clicked is the UI's word: the backend cannot check it, so whatever can call the UI's commands can give a
+    session read access to a file. What bounds it: reading only, and opening only a known kind of document.
+- **What gives access is the session**: `ReadDocument`, `OpenDocument` and `RevealDocument` take only a path
+  recorded for that session, checked in the backend on every call: still a regular file, still at that very
+  path (a link in its place or in one of its folders, a FIFO or a device is refused). There is no way to
+  write one. Network paths (`//host/…`, `\\host\…`, `file://host/…`) are refused before the disk is asked,
+  `/proc` and `/sys` too.
+- **Opening with the system's program** is only for a file with a document's extension (`DocumentKind`, a list
+  of what is allowed: no script, program, installer, shortcut, disk image nor `.docm`-like office file is in it)
+  that does not start as a program (`#!`, ELF, PE, Mach-O, `[Desktop Entry]`); anything else is refused
+  (`executable`) and can still be read and shown in its folder. The executable bit says nothing (on an NTFS or
+  exFAT disk every file has it). Linux: `process::open_with_desktop` (without the
+  AppImage's environment); macOS and Windows: the opener plugin's `open_path`. "Show in folder" is the Files
+  module's `SystemRevealer`.
+- **Until the session is gone**: a closed session in no saved set has none (`ForgetGoneSessions`, on
+  `SessionClosed`, `SessionSetsChanged` and at the start). A restored one keeps its id and its documents.
+  Only what is known to be gone is dropped (the Session module's `IsSessionGone`): when the sessions, one of
+  them or a set could not be read, the documents stay.
+- **Use cases**: `ListDocuments`, `ReadDocument`, `RecordPrintedPath`, `OpenDocument`, `RevealDocument`; from
+  events: `RecordReportedDocuments`, `RecordChangedDocuments`, `FollowCodexFolder`, `ForgetGoneSessions`.
+- **Event**: `DocumentsChanged` → `documents-changed` `{ sessionId, added }`: list them again; `added` are the
+  paths that its agents gave and it did not have (a count of new documents), empty for any other change.
+- **Limits**: the tree's (`ReadFile`): images up to 32 MiB, text up to 5 MiB; a larger file answers `tooLarge`.
 
 #### Changes (diffs)
 
@@ -1515,10 +1646,13 @@ kind = "doc"
 - **What it does**: shows a run's page (or any loopback URL) inside the app, next to the session, and
   turns what the user marks on it into a message for the agent. Part of the Runs module.
 - **`Preview`** (in memory): `id`, `worktree?`, `run_id?`, `url`, `bounds` (the DOM rect it covers,
-  logical pixels), `visible`, `picking?`. A run has at most one preview.
+  in the window's logical pixels), `visible`, `picking?`. A run has at most one preview.
 - **Host** (`PreviewHost`, implemented in the desktop app by `ChildWebviewPreviewHost`): a **child
   webview** of the main window (Tauri `unstable`), label `preview-<id>`, laid over the rect the UI
-  reports (on every resize and layout change).
+  reports (on every resize and layout change). The UI measures its slot in CSS pixels and reports it
+  times the interface size (Settings, below), in whole pixels. The page itself is not zoomed. Moves and
+  show/hide go out one at a time for each preview: commands run side by side, so an older move could
+  otherwise land last.
   - **Isolation**: a profile folder per worktree (`<data>/tack-ide/preview/profiles/…`):
     cookies are not port-scoped, so two worktrees would share logins otherwise. Without a data
     dir, a new private folder in the temp dir, for that run only.
@@ -1536,9 +1670,9 @@ kind = "doc"
     (`__tackPicker`) is frozen: the page cannot replace what the app starts.
   - **Overlays**: a native view is always above the DOM. Every popover (the Resources monitor and the
     work context picker included), menu, dialog, toast over it or drag hides it (`suspend_previews`
-    hides them all and brings the visible ones back). The side panels' rails and resize borders sit
-    beside the center, never over a pane: resizing a panel only moves the preview (its slot reports
-    the new rect).
+    hides them all and brings the visible ones back). Resizing a side panel only moves the preview (its
+    slot reports the new rect). Where the page reaches a window edge whose panel is hidden, it leaves the
+    strip of that edge's handle free (§5, Preview geometry).
   - Navigation (URL, back, forward, reload) through `navigate_preview`; URL, title and back/forward
     state come back as `preview-navigated` (WebKitGTK's URI signal fires for `pushState` too).
   - **Keys**: app shortcuts pressed in a preview (`Ctrl+Shift+…`, `Alt+digit`, `Ctrl+Tab`, function
@@ -1748,6 +1882,46 @@ and the session to close is obvious. Linux: `/proc` (no extra crates; decided 20
   the Resources button's background total refresh (`resourceTotalRefreshSecs`, 30 s, 0 = off).
 - **Assistant**: the code assistant's provider, model per provider, project context and timeout
   (see Assistant).
+- **Appearance** (theme, interface size, compact panel tabs) is not in the backend: it is a preference of this
+  machine in the webview's local storage (`appearanceStore`, one versioned entry; a preference missing from
+  it is at its default), which the app's windows share and follow through the `storage` event.
+- **Theme**: Dark (the default), Light or System, for the whole app at once: panels, dialogs, panes, editor,
+  diffs, Markdown and open terminals. It is the class `dark` on `<html>`; System follows
+  `prefers-color-scheme` while the app is open.
+  - `followTheme()` (from `main.tsx`, in the main and the diff window) sets the class and keeps it: on a new
+    choice, made in either window, and on the system's change. What draws its own colors (xterm, CodeMirror)
+    listens to `shared/lib/colorScheme` and is restyled in place, never mounted again.
+  - **No flash at startup**: `public/first-paint-theme.js`, a blocking script in `index.html` (a file: the CSP
+    allows no inline script), sets the class before the first paint. The window itself exists before its page:
+    its background is the theme last shown, which the UI reports (`set_window_theme`) and `window_theme.rs`
+    keeps in `window-theme` in the app's data folder. On System that is a guess, wrong for a moment when the
+    system changed while the app was closed. The popped-out diff window opens with the background shown.
+  - **Contrast**: in Light, text, status colors and code read at 4.5:1 or more on every surface, on a selection
+    and on a search match (`appStyles.test.ts`), and so do the terminal's 16 colors, both whites included,
+    on the background and selected (`terminalAppearance.test.ts`). Text a program dims itself (SGR 2) is fainter.
+  - **Terminal colors** the user set win in both themes. The ones left alone are the shown theme's, unless its
+    text does not read (4.5:1) on the background the user set: then text, cursor, selection and the 16 colors are
+    the other theme's, by contrast. Likewise the background when only the text was set (`terminalScheme`).
+  - **Not ours**: the system's title bar keeps the system's theme (Tauri's `set_theme` is app-wide: it would
+    change `prefers-color-scheme`, so System could no longer read it and the previewed page would change
+    too); a preview shows the user's page as the system asks for it; Claude Code and Codex color themselves by
+    their own theme setting. A terminal does tell a program that asks its background (OSC 11) the color
+    it shows, but does not announce a change (mode 2031).
+- **Interface size**: the webview's own zoom (`setZoom`), so everything in the window scales, the editor and
+  the terminals included; the terminals' font size is a separate setting on top. `auto` (the default) or 80,
+  90, 100, 110, 125, 150, 175 or 200 %; a saved size that is none of these reads as 100 %.
+  - **Automatic** goes by the logical height of the monitor the window is on (its pixels divided by the
+    system's scale factor, so a scaled HiDPI screen counts once): below 1400, 100 %; from 1400, 125 %; from
+    2000, 150 %; unknown, 100 %. It is read again when the window moves, is resized, changes scale or gets
+    the keyboard back. A chosen size is never changed.
+  - Each window applies it before its first render (`followInterfaceSize`, from `main.tsx`) and follows it
+    by itself: on Automatic, the popped-out diff on another monitor may have another size. It needs
+    `core:webview:allow-set-webview-zoom` (`default.json`, `diff-window.json`).
+  - **Sharp terminals**: xterm draws by `devicePixelRatio`, which counts the page zoom in current WebKit
+    (checked with WebKitGTK 2.52) and in WebView2. Where the engine leaves the zoom out (older WebKits; a
+    Mac's comes with its system), `shared/adapters/webviewZoom` notices it when the zoom shows and makes
+    `devicePixelRatio` count it. What it saw is kept for the webview's life (session storage): a reloaded
+    page may find the zoom already there. That correction is tested only against a simulated engine.
 - The import from the Ghostty config (shipped in M8) was dropped: appearance is set in Settings
   only. Terminal settings it saved are ordinary values and still load.
 
@@ -1775,7 +1949,7 @@ below is `std::{process,env,fs,net}`, `std::os::unix::net`, `tokio::{fs,net,proc
 | `repository-ports-in-domain`            | A `*Repository` trait outside `domain/repositories`; a `*Repository` type in infrastructure that implements none of them. |
 | `sublayer-naming`                       | A file in a sublayer without its main type (named after the file) or one concept's free functions; in `application/{handlers,commands,queries}` the type is mandatory and a handler's file is `<action>_<name>_handler.rs`; a `*Command`, `*Query` or `*Handler` type outside those three sublayers; a unit struct used only as a namespace (inherent functions, no `self`, no `Self` built, no trait impl); a trait with an `I` prefix. The last two also hold in the `shared` kernel. |
 | `module-wiring-only-in-module-adapters` | Another module's `wiring` (its handlers) used anywhere but `wiring.rs` and the `infrastructure/services/module_*.rs` adapters (3.2, Cross-module adapters). |
-| `composition-root-only-wires`           | In the composition root: a `*Handler`, `*Command`, `*Query` or `*Repository` type, a layer folder (`domain/`…), or OS I/O, the `process` kernel or `portable_pty` outside its adapter files (`activity.rs`, `instance_lock.rs`, `logging.rs`, `login_environment.rs`, `login_shell_environment.rs`, `preview_host.rs`, `relaunch.rs`, `updater.rs`; a hard-coded list in the rule). `std::process::ExitCode` is allowed. |
+| `composition-root-only-wires`           | In the composition root: a `*Handler`, `*Command`, `*Query` or `*Repository` type, a layer folder (`domain/`…), or OS I/O, the `process` kernel or `portable_pty` outside its adapter files (`activity.rs`, `instance_lock.rs`, `logging.rs`, `login_environment.rs`, `login_shell_environment.rs`, `preview_host.rs`, `relaunch.rs`, `updater.rs`, `window_theme.rs`; a hard-coded list in the rule). `std::process::ExitCode` is allowed. |
 
 The scan itself fails, as `unreadable-folder`, on a folder it cannot list (`crates/` included) and,
 as `unparsable-file`, on a file it cannot read or parse: neither passes as empty.
@@ -1813,8 +1987,8 @@ first failure: `cargo fmt --all --check`, `cargo clippy --workspace --all-target
 ### 4.1 Create a session
 
 1. UI: `Ctrl+Shift+T`, the **+** on a project header, or its right-click menu (New Claude session / New Codex
-   session / New session… / Close project) → dialog (provider, mode and launch options, name (the default one, selected: typing replaces it); the
-   project is the active session's or the clicked one, changeable). Enter.
+   session / New session… / Close project) → dialog (provider, mode and launch options; the project is the
+   clicked one, named in the title, or else asked, the active one chosen; no name is asked). Enter.
 2. `presentation/commands::create_session(command, onOutput: Channel)` → `CreateSessionHandler`:
    creates the `Session` (Starting), generates a uuid for Claude, saves, emits `SessionCreated`.
 3. Through its application port `SessionTerminals` (adapter over the `providers` and `terminals`
@@ -1832,6 +2006,8 @@ first failure: `cargo fmt --all --check`, `cargo clippy --workspace --all-target
 2. On open: `ListRestorableSessions` → dialog "You had N open sessions" with name, project,
    provider and last activity; checkboxes, **Restore all** by default.
 3. `RestoreSession` (one per session, each with its output channel) → for each one, `StartTerminal` with the *resume* `launch_plan`.
+   A Claude session the app saw no conversation in, and whose conversation does not exist, gets the *new* one, with the same
+   id, name, folder and options: it opens empty instead of failing (§3.5 Provider).
 
 ### 4.3 Rename
 
@@ -1844,12 +2020,12 @@ the name is also passed with `--name` on the next launch (it shows up in `claude
 apps/desktop/ui/
 ├── src/
 │   ├── bindings.ts              # generated by tauri-specta (`pnpm bindings`), never edited
-│   ├── index.css                # Tailwind and the theme tokens
+│   ├── index.css                # Tailwind and the theme tokens, light (`:root`) and dark (`.dark`)
 │   ├── app/                     # composition root: App, main, i18n/ (catalog aggregation, i18next.d.ts),
 │   │                            #   testing/ (setup, appBackend), app-wide tests (integration, styles)
 │   ├── shared/                  # knows no feature and no app
 │   │   ├── ui/{atoms,molecules,organisms,templates}/   # the design system (Atomic Design)
-│   │   ├── lib/                 # pure TS (format, paths, records, the CodeMirror theme tokens…)
+│   │   ├── lib/                 # pure TS (format, paths, records, the color scheme shown, the CodeMirror theme…)
 │   │   ├── hooks/               # generic React hooks (useSubscription, usePointerDrag…)
 │   │   ├── state/               # app-wide UI state with no feature: toasts, overlays
 │   │   ├── adapters/            # platform without a feature: opener, clipboard, localPreferences, commandError, hostKeyPlatform…
@@ -1869,13 +2045,13 @@ apps/desktop/ui/
 └── tsconfig.node.json           # vite.config.ts, scripts/, tests/ and every src/**/*.test.ts(x): + Node types
 ```
 
-Features: `agents`, `assist`, `catalog`, `changes`, `files`, `inbox`, `language`, `layout` (panel
-widths, the pane and dock model, maximize, appearance), `projects`, `providers`, `pulls`, `resources`,
+Features: `agents`, `assist`, `catalog`, `changes`, `documents`, `files`, `inbox`, `language`, `layout` (panel
+widths, the pane and dock model, maximize, appearance, theme, interface size), `projects`, `providers`, `pulls`, `resources`,
 `reviews`, `runs`, `sessions`, `session-sets`, `session-status`, `settings`, `storage`, `terminals`,
 `updates`, `workbench` (the pane grid, pane headers, sidebar session list, palette, dock tab
 catalogue, project settings dialog, status bar contents and the active work context) and `workflows`.
 They form a DAG; bottom up today: `layout`, `projects`, `providers`, `session-status`, `storage`,
-`terminals`, `updates` ← `language` ← `settings`, `files` ← `sessions` ← `session-sets`,
+`terminals`, `updates` ← `language` ← `settings`, `files` ← `documents` ← `sessions` ← `session-sets`,
 `agents`, `resources`, `catalog`, `assist` ← `workflows`, `inbox`, `runs` ← `changes` ← `pulls`,
 `reviews` ← `workbench` ← `app`.
 
@@ -1915,6 +2091,13 @@ every feature has `features/<x>/index.ts`. Inside a feature:
   the work context; `useWorkContext()` is a React hook, so it cannot be domain), like `layout`'s pane
   host (`paneHost`, `openPane`).
 
+**Colors** come from the theme tokens of `index.css`, each with a light and a dark value; a component never
+uses a Tailwind palette color (`text-sky-500`) or a literal one (`appStyles.test.ts`). Statuses have
+`--warning`, `--success`, `--info`, `--merged` and `--destructive`; the agents' icons `--provider-*`; code
+`--code-*` (syntax, selection, search match), shared by the editor, the Markdown view and the light diff
+(the dark diff is One Dark). Code that needs a color as a value reads `useColorScheme()` or
+`shownColorScheme()`, and an editor `followColorScheme()` (`shared/lib/codemirror/colorScheme`).
+
 **Tests** sit next to their code (`*.test.ts(x)`, Vitest + Testing Library) and test at the feature's
 own boundary (a component, a hook, an action, with the other features' fakes); only `app/` renders the
 whole `App`. Test helpers:
@@ -1922,7 +2105,7 @@ whole `App`. Test helpers:
 - `shared/testing/`: the generic harness, which knows no feature (R3): `setup.ts` (jest-dom, every
   store reset after each test), jsdom shims (`fakeResizeObserver`, `codeMirrorDom`, `jsdomTextLayout`),
   `renderApp(Root)`, `settle`, `mockApi`/`apiFake` (an adapter mock built from its real module),
-  `fakeEvent`, `paste`, `resetStores` and `quietBackend` (a `@/bindings` mock for whole-app tests; the
+  `fakeEvent`, `paste`, `contrast` (WCAG, for the color tests), `fakeSystemColorScheme`, `resetStores` and `quietBackend` (a `@/bindings` mock for whole-app tests; the
   saved settings come from the caller).
 - `features/<x>/testing.ts`: the feature's fakes (`adapters/*.fake.ts`) and fixtures
   (`domain/*.fixtures.ts`), and what other features' tests drive. A fake belongs to the feature whose
@@ -1944,6 +2127,21 @@ UI rules:
 - **Shortcuts**: a central registry (`shared/shortcuts`) that feeds menus, tooltips, the `F1` sheet and the
   `Ctrl+Shift+K` palette. xterm lets only those combinations through to the app via `attachCustomKeyEventHandler`;
   `Ctrl+C`, `Ctrl+D`, etc. always go to the terminal.
+- **Paths printed as plain text are links** (`terminals/domain/pathLinks`, read when the mouse enters a row): absolute,
+  `~/`, relative, Windows and `file://` ones, with their `:line:col`; with spaces only inside quotes or backticks.
+  - A name is made of letters of any language (with their accents), digits and `_ . @ + - #`, and brackets in pairs, so
+    `(docs/a.md)` and `[x](docs/a.md)` keep theirs out. A link never starts in the middle of a word, nor after a character
+    no name has: a path the rule does not understand (`/tmp/a%b.png`) is no link, rather than a link to another file.
+  - A path over several rows (8 above and below at most) is one link from any of them. Rows the terminal wrapped are
+    joined for sure. Rows the CLI cut are joined by guess: the next piece would not have fitted (Claude Code cuts at the
+    full width, Codex after a `/` or a `-`), the next row is indented like a continuation, and the two do not read as
+    two paths (a known extension before a whole path, a new root, the same first folder, a list mark).
+  - Columns between `│` are read apart; in a table each row has its own link, with the whole path. Columns kept apart by
+    spaces only (Codex's tables) are not joined, nor are web addresses, which the web links addon finds row by row.
+  - A click opens a file under the session's folder in the editor. Any other one becomes a document of the session as it
+    was printed (`RecordPrintedPath`, only ever from a click) and opens as one ("Documents" below), after a question when it
+    opens in another program: a link may read `docs/plan.md` and lead to another file. A path that is not
+    there gets a short message. The line is not followed yet.
 - **Pasted text is filtered**: `xtermFactory` takes a terminal's `paste` events, whatever starts them (a key,
   the middle button, the webview's menu), before xterm does and sends the text through `cleanPastedText`:
   control characters are dropped (tabs and line breaks stay), by the rules of `PastedText`, so clipboard text
@@ -2005,6 +2203,8 @@ UI rules:
 | Show/hide the side panel (right) | `Ctrl+Shift+H`   |
 | Find file by name        | `Ctrl+Shift+P`           |
 | Plans index              | `Ctrl+Shift+L`           |
+| Session documents (side panel) | `Ctrl+Shift+S`     |
+| Previous / next image    | `←` / `→` (a document's pane) |
 | Inbox (pending requests) | `Ctrl+Shift+A` (not `Ctrl+Shift+I`: WebKitGTK's inspector under `tauri dev`; in it: `↑↓`, `A` allow, `D` deny, `Enter` go to the session) |
 | Save file (editor)       | `Ctrl+S`                 |
 | Comment on diff line(s) | `Ctrl+M`; save `Ctrl+Enter`, cancel `Esc` (diff) |
@@ -2020,6 +2220,7 @@ UI rules:
 | Open the run's preview   | `Ctrl+Shift+R`           |
 | Mark an element in the preview | `Ctrl+Shift+G` (also while the page has the keyboard); `Esc` stops picking (preview toolbar) |
 | Copy the terminal's selection | `Ctrl+Shift+C` (plain `Ctrl+C` stays the terminal's interrupt); on macOS also `⌘C` |
+| Zoom in / Zoom out / Reset zoom (interface size) | none on Linux and Windows (`Ctrl+Shift+-` is a control character of the shell): the palette, or keys set in Settings → Keyboard; macOS `⌘+` (also `⌘=`) / `⌘-` / `⌘0` |
 
 - **Layout** (no tab bar on top):
   - **Left sidebar**, two resizable sections: the **file tree** of the context's root (the active session's own
@@ -2038,28 +2239,40 @@ UI rules:
     arrangement is saved per project and restored.
   - **Maximize**: every pane's header has a Maximize button (also `Ctrl+Shift+Enter`, rebindable, on the
     focused pane): the pane takes the whole center (dockview's maximized group) and both side panels step
-    aside (hidden, still mounted, no rails); the same button, the shortcut, or `Esc` restores it. `Esc` in
-    the diff or an editor restores first (then, pressed again, goes back to the terminal); elsewhere only
+    aside (hidden, still mounted, no handle at the window's edges); the same button, the shortcut, or `Esc`
+    restores it. `Esc` in the diff or an editor restores first (then, pressed again, goes back to the terminal); elsewhere only
     an `Esc` nothing else took restores — a terminal's `Esc` is always the terminal's. Opening or closing a
     pane, or showing another project, restores too; a saved layout never comes back maximized.
-  - **Right panel**, a small dock of the tabs **Changes** | **PRs** | **Subagents** | **Artifacts** | **Skills** (§3.5 Pull requests, Catalog;
+  - **Right panel**, a small dock of the tabs **Changes** | **PRs** | **Subagents** | **Artifacts** | **Documents** | **Skills** (§3.5 Pull requests, Documents, Catalog;
     see "Right panel as a dock" below); status bar at the bottom
     (provider, and the context's branch and path: the session's own while the session is selected, the
     subagent's while one is).
   - **Panel sizes**: the borders between the left sidebar and the center, and between the center and the
     right panel, are drag handles (ARIA window splitters: focusable, `←`/`→` move 16px (`Shift`: 64px),
     `Home`/`End` go to the minimum/maximum, `Enter` hides the panel; double-click restores the default
-    width). Defaults: 256px left, 392px right (its five tab names fit; narrower, they turn to icons: Compact tabs, Auto). Each side
+    width). Defaults: 256px left, 392px right (its six tab names need about 475px, more in Spanish: until then they are icons, Compact tabs on Auto). Each side
     stays between 180px and half the window, and the center keeps at least 320px. The split between files
     and sessions in the sidebar drags the same way (`↑`/`↓`, double-click for the default 40%).
     Each side panel hides with its button in the status bar (left end for the sidebar, right end for the
-    right panel), its shortcut (`Ctrl+Shift+B` left, `Ctrl+Shift+H` right, both rebindable) or `Enter` on
-    its border, and leaves a thin rail that shows it again. A hidden panel stays mounted (it keeps its
-    state); hiding the one that had the keyboard gives it back to the active session's terminal. Widths,
+    right panel), its shortcut (`Ctrl+Shift+B` left, `Ctrl+Shift+H` right, both rebindable), `Enter` on
+    its border, or by dragging its border below half the minimum (90px); dragged back in the same gesture
+    it returns. A hidden panel takes no width at all and stays mounted (it keeps its state); hiding the one
+    that had the keyboard gives it back to the active session's terminal. Its button and its shortcut show
+    it again, and so does the **edge handle**: a 6px strip over the center's edge, at the window's edge,
+    not seen until the pointer or the keyboard is on it. A click or `Enter` shows the panel at its last
+    width (for one hidden by a drag, the width before that drag), and so does the arrow that grows it, which
+    keeps the keyboard on the handle for the next ones to resize it; a drag shows it past the same 90px and
+    follows the pointer. The handle is the panel's own splitter (value 0, named "Show the sidebar"), one
+    element in both states, so a drag that crosses the threshold keeps the pointer it captured. Widths,
     the split and the hidden state are app-level UI preferences in the webview's local storage (like the
     pane layout), restored on startup. What shows is clamped to the window: a smaller window narrows the
     panels, a bigger one gives the chosen widths back. Only the center's size changes: dockview, the
     terminals (debounced fit + PTY resize) and CodeMirror each refit from their own `ResizeObserver`.
+  - **Interface size** (§3.5 Settings): a zoom changes how many CSS pixels the window has (1280 px at
+    200 % are 640), so every width above keeps working in CSS pixels, the clamps included. What is placed
+    in the window from outside the page (the native previews) multiplies by `interfaceScale`. Zoom in and
+    Zoom out go one step from the size on screen, Automatic included, and leave a chosen size; Reset gives
+    100 %. A centered dialog taller than the window scrolls inside.
   - **The window never scrolls**: `html`, `body` and `#root` hide their overflow (and overscroll), the
     shell fills the window exactly and only the panes and panels inside scroll — a document scrollbar
     would sit on the right edge, over the pane headers' actions.
@@ -2110,14 +2323,18 @@ UI rules:
   - **Preview geometry**: the annotations open **below** the page (a resizable area — splitter with
     `↑`/`↓`, `Shift` for bigger steps, double-click for the default 240 px — that its header's
     chevron or the Annotations button collapses), never beside it, so a device width stays exact.
+    A device width is in the window's pixels at any interface size (the page is not zoomed): its slot is
+    that many pixels divided by the interface scale.
     While a device width (Mobile / Tablet / Desktop) is set, the preview pane's dockview group gets a
     minimum size — the device width plus the pane's chrome, and the toolbar (120 px) plus a 240 px page plus
     the open annotations — so the sash stops there; capped to what the grid can spare beside a
     neighbour (120 px), and back to dockview's 100 px with Fill (with annotations open, Fill keeps a
     120 px page above them). The side panels keep their own widths. The native view's bounds are
     always clamped to the pane's page area and the grid (also sent when a sash moves the page
-    area); when the window leaves the page narrower than its device width, a hint above the page
-    says so (the page lays out at the narrower width: no zoom).
+    area). Where the page area reaches a window edge whose side panel is hidden, it is padded by the edge
+    handle's strip (`edgeInsets`, CSS pixels), which a native view would cover, and a device width's
+    minimum counts that room; no strip while a pane is maximized. When the window leaves the page narrower
+    than its device width, a hint above the page says so (the page lays out at the narrower width: no zoom).
 - **Per-session context**: each session remembers its root, expanded folders, open files and the
   active one. Switching tabs restores that context instantly; there is no "open project". The context only
   moves on a click (a session or subagent row, the palette) or the session's own main agent moving; the
@@ -2182,8 +2399,9 @@ UI rules:
     brought back by the press, and the next one answers it.
   - The log (`renderErrorLog`, the React root's options) gets the kind of error, its call sites and the
     components, never the message, which may quote the text.
-- **Right panel as a dock**: its five tabs sit in groups stacked top to bottom (default: one group with
-  the five, on Changes; a layout saved before a tab existed gets it last in its last group). A tab drags (pointer, not HTML5 drag and drop) along its strip to reorder, onto
+- **Right panel as a dock**: its six tabs sit in groups stacked top to bottom (default: one group with
+  the six, on Changes; a layout saved before a tab existed gets it last in its last group). A tab may carry a
+  badge after its name or icon (`RightPanelTab.badge`), part of its accessible name. A tab drags (pointer, not HTML5 drag and drop) along its strip to reorder, onto
   another group's strip to move there, or onto the top or bottom band of a group to split it into a new
   group above or below; the drop target is highlighted and native previews hide while dragging (`Esc`
   cancels). Each tab's menu (right click, `Shift+F10` or the menu key) does the same from the keyboard:
@@ -2206,7 +2424,7 @@ UI rules:
   color, AA): Uncommitted / On disk amber, On the branch / Committed blue, Checks violet, At risk rose,
   Tasks green, Documents teal, Skills' sources Project blue, User green, Plugin violet, Codex teal. List
   rows are striped (`data-zebra` on the list, `--row-alt`) under a stronger hover: Changes' files,
-  checks, tasks, documents, subagents, skills.
+  checks, tasks, documents (the workflow's and the session's), subagents, skills.
 - **Compact tabs** (Settings → Appearance, "Compact panel tabs": Off / On / Auto, default Auto; a UI
   preference of this machine in local storage): the dock's tabs show their icon only, the name staying
   the tooltip and the accessible label. Auto turns a group compact when its names, measured at their
@@ -2220,7 +2438,7 @@ UI rules:
   open diff, its layout, and the active session with its selected subagent for review comments) and,
   while it is open, every diff opened in the main window goes there instead of to a pane. It reloads
   on `changes-updated` and takes review comments like the pane (`review-comments-changed` reaches both
-  windows). Closing the window closes the diff; it closes with the main window. Previews (child webviews
+  windows). It shows at the interface size and follows a change made in the main window. Closing the window closes the diff; it closes with the main window. Previews (child webviews
   of the main window) are not affected. Dockview's own popout groups are not used (they rely on
   `window.open`, which a Tauri webview does not turn into an app window).
 - **Changes, Subagents, Artifacts, Skills**: Changes lists the modified files
@@ -2233,6 +2451,35 @@ UI rules:
   (`ReadPlanProgress`). Both read one thing at a time: a change that arrives during a read waits for it to end,
   then there is one more. The panel asks for all its task lists in one call and keeps the last answer; what
   other places showed is kept too, up to 100,000 files and tasks together.
+- **Documents** (`features/documents`; §3.5 Documents): the files the active session gave the user to read, the most
+  recent first, wherever they are. It follows the session, not its selected subagent. A row has a thumbnail (an image)
+  or its type's icon, the name, the folder (relative to the session's folder, or `~/…`; the whole path in its tooltip) and
+  when. The list is read again each time the tab is shown: a file that is gone says so and opens nothing.
+  - **Thumbnails** are read for the rows in view, two at a time, and shrunk to 128×96 at once (`shrinkImage`): the whole
+    picture is not kept. The rows in view and the last 60 stay (`thumbnailsStore`). One that could not be read is read again
+    when its row comes back into view, except one too large.
+  - **No picture over 50 megapixels is drawn** (`shared/lib/imageSize`), here or in the editor's image view: a file of 100 KB may
+    say it is 30000×30000 and take gigabytes once decoded. The size is read from the file's first bytes (PNG, JPEG, GIF,
+    WebP) before anything decodes it; one that does not say its size is not drawn either.
+  - **New ones**: `added` of `documents-changed` is counted per session while its documents are not in front (another tab, the
+    panel hidden, a maximized pane), on the tab and in its accessible name ("Documents, 2 new"). Showing them clears it.
+  - **Opening one**: `system` goes to the system's program; an image to the session's document pane, inside the project
+    too, so the arrows go through all of them; anything else under the session's folder to the editor (`openFile`), else to
+    that pane. There is one pane per session (`document:<session>`, a document's placement, always reusable), which
+    changes what it shows in place. Like the other kinds it is not restored after a restart.
+  - **A link asks before another program opens its file** (`OpenWithSystemDialog`, with the real path and its hidden characters
+    drawn): one clicked in the terminal or in an outside Markdown. A click in the list does not ask, nor does what the app
+    shows itself.
+  - **The pane** is read only and uses the files' viewers: `MarkdownContent`, `CsvTable`, `CodeView`, and the design
+    system's `ImageStage` (fitted; a click or the button shows its real size). `←`/`→` and two buttons go to the previous and next image
+    of the list, with the position ("3 of 12"), and stop at the ends. "Open with the system" is there for the
+    extensions of a document only, as the backend opens no others (`domain/systemDocuments`; a test compares it with
+    `DocumentKind`); it is what is offered for a file too large or not text, also in the editor when that file is a document (`EditorSlots.UnshownAction`).
+  - **An outside Markdown is not trusted to reach files**: a link opens only what the session already has, one of its
+    documents or a file in its folder; its images are not loaded, as in any Markdown.
+  - **Keys**: `Ctrl+Shift+S` (and the palette) shows the tab and focuses it; the list is one `Tab` stop with `↑` `↓` `Home`
+    `End`, its menu (right click, `Shift+F10`, the row's button) has Open with the system, Show in folder and Copy path; `Esc`
+    goes back to the terminal from the list and the pane.
 - **What was left out is said** (§3.5 Workflows, "Reads are bounded"), in the panel, the plans index and the preview
   in Project settings: that files or plans are missing, how many tasks a list is missing, how many task lists
   were left out. A file that could not be read says so in its place, and a cut answer with nothing in it does
@@ -2258,19 +2505,24 @@ needs a table rebuild):
 - `projects(id, path, name, is_open, created_at, last_opened_at, worktree_mode, worktree_name_template, trusted)`
   — `worktree_mode` is `off | create | ask` (older rows: `off`), the template defaults to `{session}`;
   `trusted` is 0/1 (0 for a new project; rows older than the column: 1)
-- `sessions(id, project_id, provider, name, cwd, provider_session_id, status, exit_code, failure_message, tab_order, created_at, last_active_at, closed_at, launch_options, work_worktree)`
+- `sessions(id, project_id, provider, name, cwd, provider_session_id, status, exit_code, failure_message, tab_order, created_at, last_active_at, closed_at, launch_options, work_worktree, conversation_seen)`
   — `project_id` is a foreign key (cascade on delete), indexed; `work_worktree` is the folder of the worktree
-  the session works in (NULL: none, closed, or a row older than the column)
+  the session works in (NULL: none, closed, or a row older than the column); `conversation_seen` is 0/1, about
+  `provider_session_id` (0 for rows older than the column)
 - `settings(key, value_json, schema_version)` — one JSON value per key (§6.1)
 - `workflow_profiles(project_id, mode, preset, profile_toml)` — the workflow set per project in the app
   (`mode`: `preset | custom | off`)
 - `review_comments(id, project_id, session_id, subagent_id, worktree_path, file, side, start_line, end_line, snippet, body, state, created_at, sent_at)`
   — `project_id` and `session_id` are foreign keys (cascade on delete); indexed by `(session_id, worktree_path)` and `(worktree_path, state)`
+- `session_documents(project_id, session_id, path, kind, origin, first_at, last_at)` — primary key
+  `(session_id, path)`; `project_id` and `session_id` are foreign keys (cascade on delete); a session's rows are
+  written together, the oldest first (`rowid` is their order); a row of an unknown `kind` or `origin` is skipped
 - `run_configurations(project_id, key, name, command, cwd, env_json, port_var, default_port, url_pattern, origin)`
   — primary key `(project_id, key)`; `project_id` is a foreign key (cascade on delete); `env_json` is a JSON array of `[name, value]` pairs
 - `session_sets(id, project_id, kind, name, entries, layout, created_at, updated_at)` — `project_id` is a foreign
   key (cascade on delete), indexed; `entries` is JSON `{"schema_version": 1, "entries": [{name, provider,
-  launch_options, cwd, worktree, conversation_id, layout_slot, session_id}]}`; `layout` is the UI's opaque JSON
+  launch_options, cwd, worktree, conversation_id, conversation_seen, layout_slot, session_id}]}`; `layout` is the UI's opaque
+  JSON
 
 **Private to the user**: the app's data folder (`~/.local/share/tack-ide`) is `0700` and its files
 `0600` — the database with its WAL, the backups, the logs, the instance lock, the cached login
@@ -2299,7 +2551,8 @@ storage, so a change of a UI view never changes what was saved):
   invalid, a newer `version`) fall back to the provider's defaults, with a warning. Records without
   `version` (older builds) hold the same fields.
 - `session_sets.entries`: `schema_version` 1 as above; read tolerantly (missing optional fields are
-  `null`, unusable options fall back to the defaults, an unreadable name or session id is dropped).
+  `null`, a missing `conversation_seen` is `false`, unusable options fall back to the defaults, an
+  unreadable name or session id is dropped).
 - The last launch options per project and provider are a setting, `sessions.lastLaunchOptions`:
   `{"<projectId>/<provider>": <options>}`, the options in the Provider module's view shape (not the
   record above).

@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use providers::HookStamp;
 use shared::{Clock, EventBus, MutexExt, SessionId, Timestamp};
 
+use crate::application::ports::agent_transcript_reader::AgentTranscriptReader;
 use crate::application::ports::stall_thresholds_source::StallThresholdsSource;
 use crate::domain::events::agent_event::AgentEvent;
 use crate::domain::model::agent_id::AgentId;
@@ -15,12 +16,13 @@ use crate::domain::types::agent_error::AgentError;
 use crate::domain::types::agent_launch::AgentLaunch;
 use crate::domain::types::agent_signal::AgentSignal;
 use crate::domain::types::stall_thresholds::StallThresholds;
+use crate::domain::types::transcript_record::TranscriptRecord;
 use crate::domain::types::waiting_agent::WaitingAgent;
 
 /// What every handler that reads or changes subagents shares: the repository, the clock, the
 /// thresholds, the event bus and one lock, held while a session's subagents are loaded, changed,
 /// saved and their events published, so hooks and the stall job never overwrite each other and
-/// events leave in order. Transcripts (their recorded launch, their last write) are read before
+/// events leave in order. Transcripts (their recorded launch and end, their last write) are read before
 /// the lock is taken: a slow disk never holds up another session's hooks.
 #[derive(Clone)]
 pub(crate) struct AgentRuns {
@@ -54,7 +56,8 @@ impl AgentRuns {
     }
 
     /// Applies `signals`, reported at `at`, to the subagents of `session_id`. A subagent whose
-    /// recorded launch is not known yet gets it from `launch_of` (by its transcript).
+    /// recorded launch is not known yet gets it from `launch_of` (by its transcript). A stale
+    /// report only counts for the end it may tell (`SessionAgents::record_late`).
     pub(crate) fn record(
         &self,
         session_id: SessionId,
@@ -69,10 +72,7 @@ impl AgentRuns {
         let known = self.repository.get(session_id);
         let is_new = known.is_none();
         let mut agents = known.unwrap_or_else(|| SessionAgents::new(session_id));
-        if !agents.takes_report(order) {
-            tracing::debug!(%session_id, "stale subagent report dropped");
-            return;
-        }
+        let is_late = !agents.takes_report(order);
         let mut events = Vec::new();
         for mut signal in signals {
             if let Some(agent) = signal.agent_mut()
@@ -84,7 +84,17 @@ impl AgentRuns {
                     .and_then(|transcript| launches.get(transcript).cloned())
                     .flatten();
             }
-            events.extend(agents.record(signal, at, &thresholds));
+            events.extend(if is_late {
+                agents.record_late(signal, order, at, &thresholds)
+            } else {
+                agents.record(signal, at, &thresholds)
+            });
+        }
+        if is_late {
+            tracing::debug!(%session_id, applied = events.len(), "stale subagent report");
+            if events.is_empty() {
+                return;
+            }
         }
         if is_new && agents.runs().is_empty() && agents.pending_launches().is_empty() {
             // Nothing to remember (e.g. the main agent ended a turn without subagents).
@@ -94,26 +104,32 @@ impl AgentRuns {
         self.publish(events);
     }
 
-    /// Re-evaluates every running subagent now; `last_write` gives each transcript's last write,
-    /// read before the lock (a subagent that starts meanwhile is judged by its hooks alone until
+    /// Re-evaluates every running subagent now, with what `transcripts` tells of each, read
+    /// before the lock (a subagent that starts meanwhile is judged by its hooks alone until
     /// the next review). Returns how many changed state.
-    pub(crate) fn review(&self, last_write: impl Fn(&Path) -> Option<Timestamp>) -> usize {
+    pub(crate) fn review(&self, transcripts: &dyn AgentTranscriptReader) -> usize {
         let thresholds = self.thresholds();
-        let writes: HashMap<PathBuf, Timestamp> = self
-            .active_transcripts()
-            .into_iter()
-            .filter_map(|transcript| last_write(&transcript).map(|at| (transcript, at)))
-            .collect();
-        let _changing = self.lock.lock_unpoisoned();
         let now = self.clock.now();
+        let records = self.transcript_records(now, &thresholds, transcripts);
+        let _changing = self.lock.lock_unpoisoned();
         let mut changed = 0;
         for mut agents in self.repository.all() {
             if !agents.has_active_runs() {
                 continue;
             }
             let events = agents.review(now, &thresholds, |transcript| {
-                writes.get(transcript).copied()
+                records.get(transcript).copied().unwrap_or_default()
             });
+            for event in &events {
+                if matches!(event, AgentEvent::Finished(_)) {
+                    // Its `SubagentStop` never came, or was lost: worth knowing.
+                    tracing::info!(
+                        agent_id = %event.run().id(),
+                        session_id = %event.run().session_id(),
+                        "subagent ended without its stop hook"
+                    );
+                }
+            }
             changed += events.len();
             self.repository.save(agents);
             self.publish(events);
@@ -165,7 +181,7 @@ impl AgentRuns {
         self.repository.remove(session_id);
     }
 
-    /// Clears ended subagent `agent_id` of `session_id` from the lists now.
+    /// Clears subagent `agent_id` of `session_id`, ended or stuck, from the lists now.
     pub(crate) fn dismiss(
         &self,
         session_id: SessionId,
@@ -252,15 +268,33 @@ impl AgentRuns {
             .collect()
     }
 
-    /// The transcripts of every running subagent now (read outside the lock: their last writes
-    /// come from the disk).
-    fn active_transcripts(&self) -> Vec<PathBuf> {
+    /// What the disk says of every running subagent, by its transcript (outside the lock). Only
+    /// for one stalled or silent at `now` is it asked whether it finished: a running one tells by
+    /// itself.
+    fn transcript_records(
+        &self,
+        now: Timestamp,
+        thresholds: &StallThresholds,
+        transcripts: &dyn AgentTranscriptReader,
+    ) -> HashMap<PathBuf, TranscriptRecord> {
         self.repository
             .all()
             .iter()
             .flat_map(SessionAgents::runs)
             .filter(|run| run.is_active())
-            .filter_map(|run| run.transcript().map(Path::to_path_buf))
+            .filter_map(|run| {
+                let transcript = run.transcript()?;
+                let last_write = transcripts.last_write(transcript);
+                let finished_at = run
+                    .is_flagged_at(now, thresholds, last_write)
+                    .then(|| transcripts.finished_at(transcript))
+                    .flatten();
+                let record = TranscriptRecord {
+                    last_write,
+                    finished_at,
+                };
+                Some((transcript.to_path_buf(), record))
+            })
             .collect()
     }
 

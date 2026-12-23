@@ -7,7 +7,7 @@ export function listSessionAgents(sessionId: string): Promise<AgentRun[]> {
   return commands.listSessionAgents({ sessionId });
 }
 
-/** Clears an ended subagent from its session's lists; a running one is rejected (`stillRunning`). */
+/** Clears an ended, stalled or silent subagent from its session's lists; one at work or waiting is rejected (`stillRunning`). */
 export async function dismissAgent(sessionId: string, agentId: string): Promise<void> {
   await commands.dismissAgent({ sessionId, agentId });
 }

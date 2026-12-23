@@ -179,6 +179,41 @@ describe("demo world, the app's contracts", () => {
     expect(preview).toMatchObject({ commentCount: 1, warnings: { pathReferences: [], invisibleCharacters: [] } });
   });
 
+  it("clears a stalled or finished subagent and says so; one at work is refused", async () => {
+    const heard: unknown[] = [];
+    const unlisten = await events.agentsChanged.listen(({ payload }) => {
+      heard.push([payload.change, payload.sessionId, payload.run.id]);
+    });
+    const listed = async (sessionId: string) => (await commands.listSessionAgents({ sessionId })).map((run) => run.id);
+
+    await commands.dismissAgent({ sessionId: "s-ratelimit", agentId: "ag-bench" });
+    const refused: unknown = await commands.dismissAgent({ sessionId: "s-coupons", agentId: "ag-tests" }).catch((error: unknown) => error);
+    const finished = await commands.dismissFinishedAgents({ sessionId: "s-coupons" });
+
+    expect(refused).toMatchObject({ kind: "stillRunning" });
+    expect(finished).toEqual(["ag-explore"]);
+    expect(await listed("s-ratelimit")).toEqual([]);
+    expect(await listed("s-coupons")).toEqual(["ag-tests", "ag-contract"]);
+    expect(heard).toEqual([
+      ["dismissed", "s-ratelimit", "ag-bench"],
+      ["dismissed", "s-coupons", "ag-explore"],
+    ]);
+    unlisten();
+  });
+
+  it("gives a session's documents and reads them; another path is refused", async () => {
+    const listed = await commands.listDocuments({ sessionId: "s-coupons" });
+    expect(listed.map((document) => document.kind)).toEqual(["image", "image", "markdown", "image", "table", "system"]);
+    expect(await commands.listDocuments({ sessionId: "s-ratelimit" })).toEqual([]);
+
+    const [shot, , report] = await Promise.all(listed.map(({ path }) => commands.readDocument({ sessionId: "s-coupons", path })));
+    expect(shot).toMatchObject({ kind: "image", data: expect.stringMatching(/^data:image\/svg\+xml,/) as string });
+    expect(report).toMatchObject({ kind: "text" });
+
+    const refused: unknown = await commands.readDocument({ sessionId: "s-coupons", path: "/etc/passwd" }).catch((error: unknown) => error);
+    expect(refused).toMatchObject({ kind: "notRecorded" });
+  });
+
   it("compares two worktrees, and reads both sides of a file they differ in", async () => {
     const comparison = await commands.compareWorktrees({ left: COUPONS_WT, right: ROUNDING_WT });
     const file = [...comparison.committed, ...comparison.uncommitted].find((f) => f.path === "src/cart/totals.ts");

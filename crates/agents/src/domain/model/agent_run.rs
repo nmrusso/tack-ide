@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use providers::HookStamp;
 use shared::{SessionId, Timestamp};
 
 use crate::domain::model::agent_id::AgentId;
@@ -21,6 +22,9 @@ use crate::domain::types::stall_thresholds::StallThresholds;
 /// for longer than `silent_after` → `Silent`; otherwise `Running`, until it ends (`Done`,
 /// `Failed`). While a tool runs the subagent is quiet by nature, so only the tool's time counts.
 /// An ended subagent can work again (the CLI resumes it with the same id, `work_again`).
+///
+/// The user can clear one that ended or that looks stuck (`Stalled`, `Silent`): it is listed
+/// again as soon as it is anything else than stuck or ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentRun {
     id: AgentId,
@@ -33,6 +37,9 @@ pub struct AgentRun {
     running_tools: Vec<RunningTool>,
     tool_count: u32,
     last_hook_at: Timestamp,
+    /// When the last hook that showed it at work fired (its start, a tool it started): whatever
+    /// says that it ended before that is about an earlier round of it.
+    last_work: HookStamp,
     last_transcript_write_at: Option<Timestamp>,
     transcript: Option<PathBuf>,
     last_message: Option<String>,
@@ -45,7 +52,7 @@ pub struct AgentRun {
     launch_confirmed: bool,
     /// The worktree of its session's project its last tool call working in one did.
     active_worktree: Option<PathBuf>,
-    /// When the user cleared it from the lists (only once it ended).
+    /// When the user cleared it from the lists.
     dismissed_at: Option<Timestamp>,
 }
 
@@ -85,6 +92,10 @@ impl AgentRun {
             running_tools: Vec::new(),
             tool_count: 0,
             last_hook_at: at,
+            last_work: HookStamp {
+                fired_at: at,
+                seq: 0,
+            },
             last_transcript_write_at: None,
             transcript: agent.transcript,
             last_message: None,
@@ -219,16 +230,37 @@ impl AgentRun {
         matches!(self.status, AgentStatus::Silent { .. })
     }
 
+    /// Stalled or silent: it may be stuck.
+    pub fn is_flagged(&self) -> bool {
+        self.is_stalled() || self.is_silent()
+    }
+
+    /// Whether it is stalled or silent at `now`, its transcript last written at `last_write`.
+    pub fn is_flagged_at(
+        &self,
+        now: Timestamp,
+        thresholds: &StallThresholds,
+        last_write: Option<Timestamp>,
+    ) -> bool {
+        let mut then = self.clone();
+        if let Some(written) = last_write {
+            then.transcript_written_at(written);
+        }
+        then.review(now, thresholds);
+        then.is_flagged()
+    }
+
     /// Done or failed.
     pub fn has_ended(&self) -> bool {
         !self.is_active()
     }
 
     /// The user cleared it from the lists: it stays known (its transcript too) but is no longer
-    /// listed nor reported. Only an ended subagent can be cleared (`AgentStillRunning` otherwise);
-    /// clearing it again changes nothing. Returns whether it was cleared now.
+    /// listed nor reported, until it works again. One that runs or waits for the user cannot be
+    /// cleared (`AgentStillRunning`); clearing it again changes nothing. Returns whether it was
+    /// cleared now.
     pub fn dismiss(&mut self, at: Timestamp) -> Result<bool, AgentError> {
-        if self.is_active() {
+        if self.is_active() && !self.is_flagged() {
             return Err(AgentError::AgentStillRunning {
                 session: self.session_id,
                 agent: self.id.clone(),
@@ -335,7 +367,7 @@ impl AgentRun {
         }
         self.waiting_since = Some(since);
         self.last_hook_at = self.last_hook_at.max(since);
-        self.status = AgentStatus::Waiting { since };
+        self.stand(AgentStatus::Waiting { since });
         true
     }
 
@@ -360,15 +392,50 @@ impl AgentRun {
         if self.is_active() {
             return false;
         }
-        self.status = AgentStatus::Running;
+        self.stand(AgentStatus::Running);
         self.finished_at = None;
         self.last_message = None;
-        self.dismissed_at = None;
         self.last_hook_at = self.last_hook_at.max(at);
         true
     }
 
-    /// It finished (`SubagentStop`) with `last_message`.
+    /// It started again while it looked stuck (its end was never reported): what it was doing
+    /// is over. Returns whether it looked stuck.
+    pub fn start_again(&mut self, at: Timestamp, thresholds: &StallThresholds) -> bool {
+        if !self.is_flagged() {
+            return false;
+        }
+        self.running_tools.clear();
+        self.heard_at(at, thresholds);
+        true
+    }
+
+    /// A hook fired at `order` showed it at work.
+    pub fn worked(&mut self, order: HookStamp) {
+        self.last_work = order;
+    }
+
+    /// Whether a report of its end fired at `order` still holds: it did not work after that.
+    pub fn ended_by(&self, order: HookStamp) -> bool {
+        !order.is_stale_after(self.last_work)
+    }
+
+    /// Whether the end Claude recorded at `at` still holds: one recorded before its last work
+    /// is about an earlier round of it.
+    pub fn ended_by_record_of(&self, at: Timestamp) -> bool {
+        at >= self.last_work.fired_at
+    }
+
+    /// Its last message, told after it finished without one. Returns whether it was missing.
+    pub fn add_last_message(&mut self, message: Option<String>) -> bool {
+        if self.status != AgentStatus::Done || self.last_message.is_some() || message.is_none() {
+            return false;
+        }
+        self.last_message = message;
+        true
+    }
+
+    /// It finished with `last_message` (`SubagentStop`), or without one known.
     pub fn finish(&mut self, last_message: Option<String>, at: Timestamp) {
         if !self.is_active() {
             return;
@@ -403,8 +470,17 @@ impl AgentRun {
         }
         let status = self.status_at(now, thresholds);
         let changed = !status.same_state(&self.status);
-        self.status = status;
+        self.stand(status);
         changed
+    }
+
+    /// Its status is `status`: one the user cleared because it looked stuck is listed again
+    /// once it runs or waits.
+    fn stand(&mut self, status: AgentStatus) {
+        self.status = status;
+        if self.is_active() && !self.is_flagged() {
+            self.dismissed_at = None;
+        }
     }
 
     fn status_at(&self, now: Timestamp, thresholds: &StallThresholds) -> AgentStatus {

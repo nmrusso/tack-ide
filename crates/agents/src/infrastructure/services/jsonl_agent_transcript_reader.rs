@@ -16,13 +16,26 @@ use crate::infrastructure::services::jsonl_cursor::{JsonlCursor, ReadLimit};
 use crate::infrastructure::services::transcript_file;
 
 /// `AgentTranscriptReader` over Claude's JSONL files; the last write is the file's mtime; the
-/// launch comes from the `agent-<id>.meta.json` next to the transcript.
+/// launch and the end come from the `agent-<id>.meta.json` next to the transcript.
 #[derive(Debug, Default)]
 pub(crate) struct JsonlAgentTranscriptReader;
 
 impl JsonlAgentTranscriptReader {
     /// A `.meta.json` holds a few short fields; a larger one is not read.
     const MAX_META_BYTES: u64 = 1024 * 1024;
+
+    /// What `read` finds in the `.meta.json` next to `transcript`; `None` when it is not there
+    /// or not readable.
+    fn from_meta<T>(
+        transcript: &Path,
+        read: impl Fn(&str) -> Result<T, serde_json::Error>,
+    ) -> Option<T> {
+        let meta = subagent_transcript_path::meta_of(transcript);
+        let text = transcript_file::read_text(&meta, Self::MAX_META_BYTES).ok()?;
+        read(&text)
+            .inspect_err(|error| tracing::debug!(%error, path = %meta.display(), "meta unreadable"))
+            .ok()
+    }
 
     fn page_from(path: &Path, from: u32, max_lines: u32) -> std::io::Result<TranscriptPage> {
         let mut cursor = JsonlCursor::at_line(path, from)?;
@@ -89,11 +102,12 @@ impl AgentTranscriptReader for JsonlAgentTranscriptReader {
     }
 
     fn launch_of(&self, transcript: &Path) -> Option<AgentLaunch> {
-        let meta = subagent_transcript_path::meta_of(transcript);
-        let text = transcript_file::read_text(&meta, Self::MAX_META_BYTES).ok()?;
-        agent_meta_mapper::launch(&text)
-            .inspect_err(|error| tracing::debug!(%error, path = %meta.display(), "meta unreadable"))
-            .ok()
-            .flatten()
+        Self::from_meta(transcript, agent_meta_mapper::launch).flatten()
+    }
+
+    fn finished_at(&self, transcript: &Path) -> Option<Timestamp> {
+        // Its time is taken first: a record written meanwhile is never dated later than it says.
+        let written = self.last_write(&subagent_transcript_path::meta_of(transcript))?;
+        Self::from_meta(transcript, agent_meta_mapper::finished)?.then_some(written)
     }
 }

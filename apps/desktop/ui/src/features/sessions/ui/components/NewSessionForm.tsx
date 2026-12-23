@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { DialogBoundary } from "@/features/layout";
 import { Button } from "@/shared/ui/atoms/button";
@@ -8,7 +8,6 @@ import { RadioGroup } from "@/shared/ui/atoms/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/atoms/select";
 import { DialogForm } from "@/shared/ui/molecules/dialog-form";
 import { ErrorLine } from "@/shared/ui/molecules/error-line";
-import { NameField } from "@/shared/ui/molecules/name-field";
 import { focusActiveSession } from "../actions/workContextActions";
 import { useNewSessionForm } from "../hooks/useNewSessionForm";
 import { sessionErrorText } from "../i18n/sessionText";
@@ -17,27 +16,39 @@ import { LaunchOptionsFields } from "./LaunchOptionsFields";
 import { ProviderOption } from "./ProviderOption";
 import { WorktreeFields } from "./WorktreeFields";
 
+/** Nothing in the dialog has the keyboard: it is on the dialog itself, on a control now disabled, or nowhere. */
+function isFocusUnplaced(dialog: HTMLElement): boolean {
+  const focused = document.activeElement;
+  return focused === null || focused === document.body || focused === dialog || (dialog.contains(focused) && focused.matches(":disabled"));
+}
+
 /** The New session dialog's body; mounted per opening, so every opening starts fresh. */
 export function NewSessionForm({ onCreated }: { onCreated: () => void }) {
   const { t } = useTranslation();
   const projectId = useId();
   const errorId = useId();
-  const nameRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const chosenProviderRef = useRef<HTMLButtonElement>(null);
   const form = useNewSessionForm(onCreated);
-  const { suggestedName } = form;
+  const { provider, providers, openedFor } = form;
 
-  // The default name arrives selected, so typing replaces it (elsewhere, the keyboard stays there).
-  useLayoutEffect(() => {
-    const field = nameRef.current;
-    if (suggestedName !== null && field && document.activeElement === field) field.select();
-  }, [suggestedName]);
+  // The keyboard starts on the chosen provider (Enter creates from there), or on the dialog while there is none.
+  const focusChosenProvider = useCallback(() => {
+    (chosenProviderRef.current ?? contentRef.current)?.focus();
+  }, []);
+
+  // The providers may be detected after opening, or again: the keyboard goes to the chosen one then, unless
+  // the user took it somewhere else.
+  useEffect(() => {
+    if (contentRef.current && isFocusUnplaced(contentRef.current)) focusChosenProvider();
+  }, [provider, providers, focusChosenProvider]);
 
   return (
     <DialogContent
+      ref={contentRef}
       onOpenAutoFocus={(event) => {
         event.preventDefault();
-        nameRef.current?.focus();
-        nameRef.current?.select();
+        focusChosenProvider();
       }}
       onCloseAutoFocus={(event) => {
         // The keyboard goes back to the active session's terminal (the new one, after creating).
@@ -49,7 +60,9 @@ export function NewSessionForm({ onCreated }: { onCreated: () => void }) {
         {/* Enter creates from anywhere in the form, a radio included (a select opens, a checkbox does nothing). */}
         <DialogForm onSubmit={form.submit} className="grid gap-5">
           <DialogHeader>
-            <DialogTitle>{t("sessions.dialog.title")}</DialogTitle>
+            <DialogTitle className="min-w-0 leading-snug break-words">
+              {openedFor ? t("sessions.project.newIn", { project: openedFor.name }) : t("sessions.dialog.title")}
+            </DialogTitle>
             <DialogDescription>{t("sessions.dialog.description")}</DialogDescription>
           </DialogHeader>
 
@@ -67,7 +80,7 @@ export function NewSessionForm({ onCreated }: { onCreated: () => void }) {
                   aria-label={t("sessions.dialog.provider")}
                 >
                   {form.providers.map((p) => (
-                    <ProviderOption key={p.kind} provider={p} />
+                    <ProviderOption key={p.kind} provider={p} radioRef={p.kind === provider ? chosenProviderRef : null} />
                   ))}
                 </RadioGroup>
                 {form.providers.length === 0 && (
@@ -80,31 +93,23 @@ export function NewSessionForm({ onCreated }: { onCreated: () => void }) {
             )}
           </fieldset>
 
-          <NameField
-            inputRef={nameRef}
-            label={t("sessions.dialog.name")}
-            placeholder={t("sessions.dialog.namePlaceholder")}
-            value={form.name}
-            onValueChange={form.changeName}
-            invalid={form.nameRefused}
-            errorId={errorId}
-          />
-
-          <div className="grid gap-2">
-            <Label htmlFor={projectId}>{t("sessions.dialog.project")}</Label>
-            <Select value={form.project} onValueChange={form.setProject}>
-              <SelectTrigger id={projectId}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {form.projects.map((p) => (
-                  <SelectItem key={p.id} value={p.id} title={p.root}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {openedFor === null && (
+            <div className="grid gap-2">
+              <Label htmlFor={projectId}>{t("sessions.dialog.project")}</Label>
+              <Select value={form.project} onValueChange={form.setProject}>
+                <SelectTrigger id={projectId}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {form.projects.map((p) => (
+                    <SelectItem key={p.id} value={p.id} title={p.root}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           {form.worktreeMode !== "off" && (
             <WorktreeFields

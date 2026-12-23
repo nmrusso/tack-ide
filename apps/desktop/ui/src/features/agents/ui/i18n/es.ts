@@ -56,6 +56,11 @@ export const agentsEs: Translated<typeof agentsEn> = {
     clearFinishedOf: "Quitar los subagentes terminados de {{session}}",
     clearFinishedMenu: "Quitar subagentes terminados",
   },
+  clear: {
+    short: "Quitar",
+    fromList: "Quitar {{name}} de la lista",
+    fromListHint: "Lo quita de la lista. Esto no detiene al subagente: si vuelve a trabajar, aparece de nuevo.",
+  },
   counter: {
     active: "Subagentes en ejecución: {{count}}",
     waiting: "Te esperan: {{count}}",

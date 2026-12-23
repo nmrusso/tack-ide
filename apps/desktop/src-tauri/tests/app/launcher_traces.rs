@@ -1,4 +1,4 @@
-//! What `pnpm dev`, `tauri dev` and `cargo run` leave in the app's environment does not reach the
+//! What `pnpm dev`, `tauri dev`, `cargo run` and an AppImage's launcher leave in the app's environment does not reach the
 //! programs the app starts.
 
 use std::path::Path;
@@ -130,6 +130,35 @@ fn on_windows_cargo_and_a_package_script_leave_nothing_of_their_run_on_the_path(
                 "Path",
                 r"C:\Windows\system32;C:\Users\dev\AppData\Roaming\npm"
             ),
+        ])
+    );
+}
+
+/// S15; the rule itself: `crates/process/tests/app_image.rs`.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "Linux only: AppImages")]
+fn an_appimage_leaves_nothing_of_its_own_and_the_user_s_stays() {
+    let variables = cleaned(&[
+        ("HOME", "/home/dev"),
+        ("APPDIR", "/tmp/.mount_Tack-IAbCdE"),
+        ("APPIMAGE", "/home/dev/Applications/Tack-IDE.AppImage"),
+        ("ARGV0", "Tack-IDE.AppImage"),
+        ("OWD", "/home/dev"),
+        ("PYTHONHOME", "/tmp/.mount_Tack-IAbCdE/usr/"),
+        ("PYTHONPATH", "/tmp/.mount_Tack-IAbCdE/usr/share/pyshared/:"),
+        (
+            "LD_LIBRARY_PATH",
+            "/tmp/.mount_Tack-IAbCdE/usr/lib/:/opt/cuda/lib",
+        ),
+        ("PATH", "/tmp/.mount_Tack-IAbCdE/usr/bin/:/usr/bin"),
+    ]);
+
+    assert_eq!(
+        variables,
+        owned(&[
+            ("HOME", "/home/dev"),
+            ("LD_LIBRARY_PATH", "/opt/cuda/lib"),
+            ("PATH", "/usr/bin"),
         ])
     );
 }

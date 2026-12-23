@@ -7,6 +7,7 @@ use crate::application::mappers::file_version_view::FileVersionView;
 use crate::application::ports::file_system::FileSystem;
 use crate::application::services::path_guard::PathGuard;
 use crate::domain::model::file_version::FileVersion;
+use crate::domain::types::file_limits::MAX_TEXT_FILE_BYTES;
 use crate::domain::types::files_error::FilesError;
 
 /// Saves a file the editor opened. The file on disk is read first and the save is refused with
@@ -41,7 +42,8 @@ impl WriteFileHandler {
         let file = self.guard.existing_file(&root, &command.path)?;
         let _changing = self.changes.lock_unpoisoned();
         if !command.overwrite {
-            let current = self.file_system.read(&file.path)?;
+            // A larger one is no longer what the editor read, whatever the rest of it is.
+            let current = self.file_system.read(&file.path, MAX_TEXT_FILE_BYTES)?;
             let on_disk = FileVersion::of(&current.bytes, current.modified_ms);
             if !on_disk.has_content_hash(&command.expected_hash) {
                 return Err(FilesError::FileChangedSinceRead(command.path));

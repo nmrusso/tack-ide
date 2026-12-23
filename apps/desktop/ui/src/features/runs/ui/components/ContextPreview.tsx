@@ -50,7 +50,7 @@ function PickingBanner({ preview }: { preview: PreviewState | undefined }) {
   const { t } = useTranslation();
   if (!preview?.picking) return null;
   return (
-    <div role="status" className="flex shrink-0 items-center justify-between gap-2 bg-sky-500/15 px-2 py-1 text-[11px] text-sky-500">
+    <div role="status" className="flex shrink-0 items-center justify-between gap-2 bg-info/15 px-2 py-1 text-[11px] text-info">
       <span>{t(`runs.preview.picking.${preview.picking}`)}</span>
       <Button variant="ghost" size="xs" onClick={() => { void stopPicking(preview.id); }}>
         {t("runs.preview.stopPicking")}

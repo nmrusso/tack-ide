@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetChangesApiFake, useChangesEvents } from "@/features/changes/testing";
+import { resetDocumentsApiFake, useDocumentsEvents } from "@/features/documents/testing";
 import { resetFilesApiFake, useFilesEvents } from "@/features/files/testing";
 import { resetProjectsApiFake, resetWorktreesApiFake, useProjectsEvents } from "@/features/projects/testing";
 import { useReviewsEvents } from "@/features/reviews/testing";
@@ -12,6 +13,9 @@ import { flushPromises } from "@/shared/testing/settle";
 
 vi.mock("@/features/changes/adapters/changesApi", async (importOriginal) =>
   (await import("@/features/changes/adapters/changesApi.fake")).mockChangesApi(importOriginal),
+);
+vi.mock("@/features/documents/adapters/documentsApi", async (importOriginal) =>
+  (await import("@/features/documents/adapters/documentsApi.fake")).mockDocumentsApi(importOriginal),
 );
 vi.mock("@/features/files/adapters/filesApi", async (importOriginal) => (await import("@/features/files/adapters/filesApi.fake")).mockFilesApi(importOriginal));
 vi.mock("@/features/projects/adapters/projectsApi", async (importOriginal) =>
@@ -39,6 +43,7 @@ vi.mock("@/features/workflows/adapters/workflowsApi", async (importOriginal) => 
 
 // Other features' adapters: as the mocks made them (to stub and inspect their calls), or as they are.
 const changesApi = await vi.importMock<typeof import("@/features/changes/adapters/changesApi")>("@/features/changes/adapters/changesApi");
+const documentsApi = await vi.importMock<typeof import("@/features/documents/adapters/documentsApi")>("@/features/documents/adapters/documentsApi");
 const filesApi = await vi.importMock<typeof import("@/features/files/adapters/filesApi")>("@/features/files/adapters/filesApi");
 const worktreesApi = await vi.importMock<typeof import("@/features/projects/adapters/worktreesApi")>("@/features/projects/adapters/worktreesApi");
 const reviewsApi = await vi.importMock<typeof import("@/features/reviews/adapters/reviewsApi")>("@/features/reviews/adapters/reviewsApi");
@@ -71,6 +76,7 @@ const listens = {
 
 beforeEach(() => {
   resetChangesApiFake();
+  resetDocumentsApiFake();
   resetFilesApiFake();
   resetProjectsApiFake();
   resetWorktreesApiFake();
@@ -79,6 +85,7 @@ beforeEach(() => {
   listens.active = 0;
   const listen = () => listens.listen();
   vi.mocked(changesApi.onChangesUpdated).mockImplementation(listen);
+  vi.mocked(documentsApi.onDocumentsChanged).mockImplementation(listen);
   vi.mocked(filesApi.onFilesChanged).mockImplementation(listen);
   vi.mocked(filesApi.watchRoot).mockResolvedValue("/work/app");
   vi.mocked(worktreesApi.onProjectWorktreesChanged).mockImplementation(listen);
@@ -91,6 +98,7 @@ beforeEach(() => {
 
 const FEATURE_EVENTS: [string, () => void][] = [
   ["useChangesEvents", useChangesEvents],
+  ["useDocumentsEvents", useDocumentsEvents],
   ["useFilesEvents", () => {
     useFilesEvents("/work/app");
   }],

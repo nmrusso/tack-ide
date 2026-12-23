@@ -5,7 +5,6 @@ import type { sessionsEn } from "./en";
 export const sessionsEs: Translated<typeof sessionsEn> = {
   checkPrompt: "Revisá si Codex necesita una respuesta",
   previousPrompt: "Ver solicitud anterior",
-  localOnly: "Solo se pueden abrir archivos dentro del proyecto.",
   status: {
     starting: "Iniciando",
     running: "En ejecución",
@@ -50,8 +49,6 @@ export const sessionsEs: Translated<typeof sessionsEn> = {
     noneAvailable: "No se encontró Claude Code ni Codex en tu PATH.",
     notInstalled: "No instalado",
     unresponsive: "No responde",
-    name: "Nombre",
-    namePlaceholder: "Opcional, p. ej. arreglar login",
     project: "Proyecto",
     create: "Crear",
     creating: "Iniciando…",

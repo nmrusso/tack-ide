@@ -1,4 +1,4 @@
-import { Eye, EyeOff, FilePlus, FolderPlus, ListFilter, ListX } from "lucide-react";
+import { Eye, EyeOff, FilePlus, FolderPlus, GitCompareArrows, ListFilter, ListX } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { baseName } from "@/shared/lib/paths";
 import { useShortcutTitle } from "@/shared/shortcuts";
@@ -11,13 +11,14 @@ interface FileTreeToolbarProps {
   onCreate: (mode: "newFile" | "newFolder") => void;
 }
 
-/** The tree's header: the root's name, New file, New folder and the hidden / ignored toggles. */
+/** The tree's header: the root's name, New file, New folder, the hidden / ignored toggles and Only changes. */
 export function FileTreeToolbar({ root, onCreate }: FileTreeToolbarProps) {
   const { t } = useTranslation();
   const newFileTitle = useShortcutTitle(t("files.menu.newFile"), "files.newFile");
   const newFolderTitle = useShortcutTitle(t("files.menu.newFolder"), "files.newFolder");
   const showHidden = useFileTreeStore((s) => s.showHidden);
   const showIgnored = useFileTreeStore((s) => s.showIgnored);
+  const onlyChanges = useFileTreeStore((s) => s.onlyChanges);
   const store = useFileTreeStore.getState;
 
   const visibilityButton = (
@@ -35,6 +36,8 @@ export function FileTreeToolbar({ root, onCreate }: FileTreeToolbarProps) {
         aria-label={label}
         aria-pressed={show}
         title={label}
+        // Changed files are shown whatever they are: these two do not apply meanwhile.
+        disabled={onlyChanges}
         onClick={() => void toggle(!show)}
       >
         <Icon aria-hidden />
@@ -84,6 +87,19 @@ export function FileTreeToolbar({ root, onCreate }: FileTreeToolbarProps) {
         { show: t("files.tree.showIgnored"), hide: t("files.tree.hideIgnored") },
         { shown: ListFilter, hidden: ListX },
       )}
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-label={t("files.tree.onlyChanges")}
+        aria-pressed={onlyChanges}
+        title={onlyChanges ? t("files.tree.showAll") : t("files.tree.showOnlyChanges")}
+        className="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+        onClick={() => {
+          store().setOnlyChanges(!onlyChanges);
+        }}
+      >
+        <GitCompareArrows aria-hidden />
+      </Button>
     </div>
   );
 }

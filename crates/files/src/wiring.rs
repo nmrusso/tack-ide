@@ -30,8 +30,11 @@ use crate::application::handlers::create_file_handler::CreateFileHandler;
 use crate::application::handlers::delete_entry_handler::DeleteEntryHandler;
 use crate::application::handlers::duplicate_entry_handler::DuplicateEntryHandler;
 use crate::application::handlers::find_files_handler::FindFilesHandler;
+use crate::application::handlers::hold_root_handler::HoldRootHandler;
+use crate::application::handlers::let_go_root_handler::LetGoRootHandler;
 use crate::application::handlers::list_directory_handler::ListDirectoryHandler;
 use crate::application::handlers::move_entry_handler::MoveEntryHandler;
+use crate::application::handlers::read_exact_file_handler::ReadExactFileHandler;
 use crate::application::handlers::read_file_handler::ReadFileHandler;
 use crate::application::handlers::rename_entry_handler::RenameEntryHandler;
 use crate::application::handlers::reveal_in_system_handler::RevealInSystemHandler;
@@ -82,9 +85,12 @@ pub const FILE_WATCH_DEBOUNCE: DebounceWindows =
     DebounceWindows::new(Duration::from_millis(150), Duration::from_millis(750));
 
 /// The module's use cases, ready to call from entry points (Tauri commands).
+#[derive(Clone)]
 pub struct FileHandlers {
     pub list_directory: ListDirectoryHandler,
     pub read_file: ReadFileHandler,
+    /// A file outside every root, for the module that vouches for it.
+    pub read_exact_file: ReadExactFileHandler,
     pub write_file: WriteFileHandler,
     pub find_files: FindFilesHandler,
     pub create_file: CreateFileHandler,
@@ -95,7 +101,10 @@ pub struct FileHandlers {
     pub delete_entry: DeleteEntryHandler,
     pub watch_root: WatchRootHandler,
     pub unwatch_root: UnwatchRootHandler,
-    /// The app's exit stops every watcher.
+    /// Other modules follow a root through these, whatever the page does.
+    pub hold_root: HoldRootHandler,
+    pub let_go_root: LetGoRootHandler,
+    /// A page that goes ends its watches.
     pub unwatch_all_roots: UnwatchAllRootsHandler,
     pub reveal_in_system: RevealInSystemHandler,
     roots: RootAllowList,
@@ -192,6 +201,7 @@ impl FileHandlers {
         Self {
             list_directory: ListDirectoryHandler::new(guard.clone(), file_system.clone()),
             read_file: ReadFileHandler::new(guard.clone(), file_system.clone()),
+            read_exact_file: ReadExactFileHandler::new(file_system.clone()),
             write_file: WriteFileHandler::new(guard.clone(), file_system.clone(), changes.clone()),
             find_files: FindFilesHandler::new(guard.clone(), file_system.clone()),
             create_file: CreateFileHandler::new(guard.clone(), operations.clone(), changes.clone()),
@@ -215,6 +225,8 @@ impl FileHandlers {
             delete_entry: DeleteEntryHandler::new(guard.clone(), operations, changes),
             watch_root: WatchRootHandler::new(guard.clone(), watcher.clone(), watched.clone()),
             unwatch_root: UnwatchRootHandler::new(guard.clone(), watcher.clone(), watched.clone()),
+            hold_root: HoldRootHandler::new(guard.clone(), watcher.clone(), watched.clone()),
+            let_go_root: LetGoRootHandler::new(watcher.clone(), watched.clone()),
             unwatch_all_roots: UnwatchAllRootsHandler::new(watcher, watched),
             reveal_in_system: RevealInSystemHandler::new(guard, revealer),
             roots,
@@ -239,15 +251,16 @@ impl FileHandlers {
         tracing::info!(roots, "file roots unwatched");
     }
 
-    /// The app's exit: no root stays watched.
+    /// The app's exit: the page watches no root any more (a module lets go of its own).
     pub fn shutdown(&self) {
         self.release_page();
     }
 }
 
 /// The desktop's file manager: Finder (`open -R`) on macOS, File Explorer
-/// (`explorer.exe /select,"<path>"`) on Windows, the freedesktop one elsewhere.
-fn system_revealer() -> Arc<dyn SystemRevealer> {
+/// (`explorer.exe /select,"<path>"`) on Windows, the freedesktop one elsewhere. Also for the
+/// modules that show a file through this module's contract.
+pub fn system_revealer() -> Arc<dyn SystemRevealer> {
     #[cfg(target_os = "macos")]
     let revealer = FinderSystemRevealer::new();
     #[cfg(windows)]

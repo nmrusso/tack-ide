@@ -14,6 +14,10 @@ fn at(minutes: i64) -> Timestamp {
     Timestamp::from_millis(5_000_000 + minutes * MINUTE)
 }
 
+fn at_ms(millis: i64) -> Timestamp {
+    Timestamp::from_millis(5_000_000 + millis)
+}
+
 fn id(raw: &str) -> AgentId {
     AgentId::parse(raw).expect("id")
 }
@@ -317,6 +321,8 @@ fn launches_that_never_started_are_dropped() {
     agents.record(
         AgentSignal::LaunchEnded {
             tool_use_id: "t1".to_owned(),
+            agent_id: None,
+            completed: false,
         },
         at(1),
         &T,
@@ -482,7 +488,7 @@ fn review_flags_stalls_and_silences_once() {
         &T,
     );
 
-    let no_writes = |_: &Path| None;
+    let no_writes = |_: &Path| TranscriptRecord::default();
     assert_eq!(kinds(&agents.review(at(3), &T, no_writes)), ["stalled"]);
     assert!(agents.run(&id("quiet")).is_some_and(AgentRun::is_silent));
 
@@ -496,7 +502,10 @@ fn review_flags_stalls_and_silences_once() {
 fn review_reads_the_transcript_writes() {
     let mut agents = SessionAgents::new(SessionId::new());
     agents.record(AgentSignal::Started(agent("a", None)), at(0), &T);
-    let written = |path: &Path| (path == Path::new("/t/agent-a.jsonl")).then_some(at(2));
+    let written = |path: &Path| TranscriptRecord {
+        last_write: (path == Path::new("/t/agent-a.jsonl")).then_some(at(2)),
+        finished_at: None,
+    };
 
     assert!(agents.review(at(4), &T, written).is_empty());
     assert_eq!(
@@ -512,8 +521,8 @@ fn review_reads_the_transcript_writes() {
 fn activity_after_a_silence_is_an_update() {
     let mut agents = SessionAgents::new(SessionId::new());
     agents.record(AgentSignal::Started(agent("a", None)), at(0), &T);
-    agents.review(at(3), &T, |_| None);
-    let events = agents.review(at(4), &T, |_| Some(at(4)));
+    agents.review(at(3), &T, |_| TranscriptRecord::default());
+    let events = agents.review(at(4), &T, |_| written(at(4)));
     assert_eq!(kinds(&events), ["updated"]);
     assert_eq!(
         agents.run(&id("a")).map(AgentRun::status),
@@ -778,14 +787,25 @@ fn a_waiting_subagent_is_never_stalled_and_counts_again_from_its_answer() {
 
     let asked = agents.wait_for_user(vec![waiting("a", at(0))], at(0), &T);
     assert_eq!(kinds(&asked), ["waiting"]);
-    assert!(agents.review(at(50), &T, |_| None).is_empty());
+    assert!(
+        agents
+            .review(at(50), &T, |_| TranscriptRecord::default())
+            .is_empty()
+    );
     assert_eq!(status(&agents, "a"), AgentStatus::Waiting { since: at(0) });
 
     let answered = agents.wait_for_user(Vec::new(), at(50), &T);
     assert_eq!(kinds(&answered), ["updated"]);
     assert_eq!(status(&agents, "a"), AgentStatus::Running);
-    assert!(agents.review(at(54), &T, |_| None).is_empty());
-    assert_eq!(kinds(&agents.review(at(55), &T, |_| None)), ["stalled"]);
+    assert!(
+        agents
+            .review(at(54), &T, |_| TranscriptRecord::default())
+            .is_empty()
+    );
+    assert_eq!(
+        kinds(&agents.review(at(55), &T, |_| TranscriptRecord::default())),
+        ["stalled"]
+    );
     assert!(
         matches!(status(&agents, "a"), AgentStatus::Stalled { since, .. } if since == at(50)),
         "{:?}",
@@ -799,11 +819,22 @@ fn a_waiting_subagent_without_a_tool_is_never_silent_and_counts_again_from_its_a
     agents.record(AgentSignal::Started(agent("a", None)), at(0), &T);
     agents.wait_for_user(vec![waiting("a", at(1))], at(1), &T);
 
-    assert!(agents.review(at(50), &T, |_| None).is_empty());
+    assert!(
+        agents
+            .review(at(50), &T, |_| TranscriptRecord::default())
+            .is_empty()
+    );
     agents.wait_for_user(Vec::new(), at(50), &T);
 
-    assert!(agents.review(at(52), &T, |_| None).is_empty());
-    assert_eq!(kinds(&agents.review(at(53), &T, |_| None)), ["stalled"]);
+    assert!(
+        agents
+            .review(at(52), &T, |_| TranscriptRecord::default())
+            .is_empty()
+    );
+    assert_eq!(
+        kinds(&agents.review(at(53), &T, |_| TranscriptRecord::default())),
+        ["stalled"]
+    );
     assert_eq!(status(&agents, "a"), AgentStatus::Silent { since: at(50) });
 }
 
@@ -811,7 +842,7 @@ fn a_waiting_subagent_without_a_tool_is_never_silent_and_counts_again_from_its_a
 fn a_request_wins_over_a_stall() {
     let mut agents = SessionAgents::new(SessionId::new());
     agents.record(bash_started(agent("a", None), "t1"), at(0), &T);
-    agents.review(at(6), &T, |_| None);
+    agents.review(at(6), &T, |_| TranscriptRecord::default());
 
     let events = agents.wait_for_user(vec![waiting("a", at(6))], at(6), &T);
 
@@ -878,4 +909,461 @@ fn a_resumed_subagent_whose_request_waits_is_waiting() {
 
     assert_eq!(kinds(&events), ["started", "waiting", "updated"]);
     assert_eq!(status(&agents, "a"), AgentStatus::Waiting { since: at(5) });
+}
+
+/// Its transcript was last written at `last_write`; nothing says that it finished.
+fn written(last_write: Timestamp) -> TranscriptRecord {
+    TranscriptRecord {
+        last_write: Some(last_write),
+        finished_at: None,
+    }
+}
+
+/// Claude recorded at `at` that it finished; its transcript was last written then too.
+fn finished(at: Timestamp) -> TranscriptRecord {
+    TranscriptRecord {
+        last_write: Some(at),
+        finished_at: Some(at),
+    }
+}
+
+/// `Agent` call `tool_use_id` answered.
+fn answered(tool_use_id: &str, agent_id: Option<&str>, completed: bool) -> AgentSignal {
+    AgentSignal::LaunchEnded {
+        tool_use_id: tool_use_id.to_owned(),
+        agent_id: agent_id.map(id),
+        completed,
+    }
+}
+
+fn fired(at: Timestamp) -> HookStamp {
+    HookStamp {
+        fired_at: at,
+        seq: 0,
+    }
+}
+
+fn last_message<'a>(agents: &'a SessionAgents, raw: &str) -> Option<&'a str> {
+    agents.run(&id(raw)).and_then(AgentRun::last_message)
+}
+
+/// A session whose subagent `a` started at 0 and is silent since.
+fn with_a_silent_one() -> SessionAgents {
+    let mut agents = SessionAgents::new(SessionId::new());
+    agents.record(
+        AgentSignal::Started(recorded("a", "toolu_1", "Fetch")),
+        at(0),
+        &T,
+    );
+    agents.review(at(4), &T, |_| TranscriptRecord::default());
+    assert!(agents.run(&id("a")).is_some_and(AgentRun::is_silent));
+    agents
+}
+
+#[test]
+fn an_agent_call_that_completed_ends_the_subagent_it_names() {
+    let mut agents = SessionAgents::new(SessionId::new());
+    agents.record(
+        AgentSignal::Started(recorded("a", "toolu_1", "First")),
+        at(0),
+        &T,
+    );
+    agents.record(
+        AgentSignal::Started(recorded("b", "toolu_2", "Second")),
+        at(0),
+        &T,
+    );
+
+    let events = agents.record(answered("toolu_1", Some("b"), true), at(1), &T);
+
+    assert_eq!(kinds(&events), ["finished"]);
+    assert_eq!(status(&agents, "a"), AgentStatus::Running);
+    assert_eq!(status(&agents, "b"), AgentStatus::Done);
+    assert_eq!(
+        agents.run(&id("b")).and_then(AgentRun::finished_at),
+        Some(at(1))
+    );
+}
+
+#[test]
+fn a_completed_agent_call_that_names_no_subagent_ends_the_one_it_launched() {
+    let mut agents = SessionAgents::new(SessionId::new());
+    agents.record(
+        AgentSignal::Started(recorded("a", "toolu_1", "First")),
+        at(0),
+        &T,
+    );
+    agents.record(
+        AgentSignal::Started(recorded("b", "toolu_2", "Second")),
+        at(0),
+        &T,
+    );
+
+    let events = agents.record(answered("toolu_2", None, true), at(1), &T);
+
+    assert_eq!(kinds(&events), ["finished"]);
+    assert_eq!(status(&agents, "a"), AgentStatus::Running);
+    assert_eq!(status(&agents, "b"), AgentStatus::Done);
+}
+
+#[test]
+fn an_agent_call_that_did_not_complete_or_names_an_unknown_subagent_ends_none() {
+    let mut agents = SessionAgents::new(SessionId::new());
+    agents.record(
+        AgentSignal::Started(recorded("a", "toolu_1", "First")),
+        at(0),
+        &T,
+    );
+
+    for answer in [
+        answered("toolu_1", Some("a"), false),
+        answered("toolu_1", None, false),
+        answered("toolu_1", Some("unknown"), true),
+    ] {
+        let events = agents.record(answer.clone(), at(1), &T);
+        assert!(events.is_empty(), "{answer:?}: {events:?}");
+    }
+    assert_eq!(status(&agents, "a"), AgentStatus::Running);
+    assert_eq!(agents.runs().len(), 1);
+}
+
+#[test]
+fn a_stop_after_the_agent_call_only_adds_the_missing_last_message() {
+    let mut agents = SessionAgents::new(SessionId::new());
+    agents.record(
+        AgentSignal::Started(recorded("a", "toolu_1", "First")),
+        at(0),
+        &T,
+    );
+    agents.record(answered("toolu_1", Some("a"), true), at(1), &T);
+
+    let first = agents.record(stopped(agent("a", None)), at(2), &T);
+    let again = agents.record(stopped(agent("a", None)), at(3), &T);
+
+    assert_eq!(kinds(&first), ["updated"], "not reported as ended twice");
+    assert!(again.is_empty(), "{again:?}");
+    assert_eq!(last_message(&agents, "a"), Some("Summary"));
+    assert_eq!(
+        agents.run(&id("a")).and_then(AgentRun::finished_at),
+        Some(at(1))
+    );
+}
+
+#[test]
+fn a_stop_adds_no_message_to_a_subagent_that_failed() {
+    let mut agents = SessionAgents::new(SessionId::new());
+    agents.record(AgentSignal::Started(agent("a", None)), at(0), &T);
+    agents.record(AgentSignal::SessionEnded, at(1), &T);
+
+    assert!(
+        agents
+            .record(stopped(agent("a", None)), at(2), &T)
+            .is_empty()
+    );
+    assert_eq!(last_message(&agents, "a"), None);
+}
+
+#[test]
+fn a_late_end_still_ends_a_subagent_that_did_not_work_after_it() {
+    for end in [
+        stopped(agent("a", None)),
+        answered("toolu_1", Some("a"), true),
+        answered("toolu_1", None, true),
+    ] {
+        let mut agents = SessionAgents::new(SessionId::new());
+        assert!(agents.takes_report(fired(at_ms(0))));
+        agents.record(
+            AgentSignal::Started(recorded("a", "toolu_1", "First")),
+            at_ms(0),
+            &T,
+        );
+        // Another subagent's hook, fired after the end, was applied first.
+        assert!(agents.takes_report(fired(at_ms(500))));
+        agents.record(AgentSignal::Started(agent("b", None)), at_ms(500), &T);
+        assert!(!agents.takes_report(fired(at_ms(400))));
+
+        let events = agents.record_late(end.clone(), fired(at_ms(400)), at_ms(501), &T);
+
+        assert_eq!(kinds(&events), ["finished"], "{end:?}");
+        assert_eq!(status(&agents, "a"), AgentStatus::Done, "{end:?}");
+    }
+}
+
+#[test]
+fn a_late_end_does_not_end_a_subagent_that_worked_after_it() {
+    let mut agents = SessionAgents::new(SessionId::new());
+    agents.takes_report(fired(at_ms(500)));
+    agents.record(
+        AgentSignal::Started(recorded("a", "toolu_1", "First")),
+        at_ms(500),
+        &T,
+    );
+
+    for end in [
+        stopped(agent("a", None)),
+        answered("toolu_1", Some("a"), true),
+        stopped(agent("unknown", Some("Explore"))),
+    ] {
+        let events = agents.record_late(end.clone(), fired(at_ms(400)), at_ms(501), &T);
+        assert!(events.is_empty(), "{end:?}: {events:?}");
+    }
+    assert_eq!(status(&agents, "a"), AgentStatus::Running);
+    assert_eq!(agents.runs().len(), 1);
+}
+
+#[test]
+fn a_late_report_of_anything_but_an_end_changes_nothing() {
+    let mut agents = with_a_silent_one();
+    let before = agents.clone();
+
+    for late in [
+        AgentSignal::Started(agent("a", None)),
+        bash_started(agent("a", None), "t1"),
+        launch("toolu_9", "Late", None),
+        answered("toolu_1", Some("a"), false),
+        AgentSignal::TurnEnded,
+    ] {
+        assert!(
+            agents
+                .record_late(late.clone(), fired(at(1)), at(5), &T)
+                .is_empty(),
+            "{late:?}"
+        );
+    }
+    assert_eq!(agents, before);
+}
+
+#[test]
+fn a_stuck_subagent_claude_recorded_as_finished_is_done_since_its_last_write() {
+    let mut agents = with_a_silent_one();
+
+    let events = agents.review(at(200), &T, |_| TranscriptRecord {
+        last_write: Some(at(2)),
+        finished_at: Some(at(1)),
+    });
+
+    assert_eq!(kinds(&events), ["finished"]);
+    assert_eq!(status(&agents, "a"), AgentStatus::Done);
+    assert_eq!(
+        agents.run(&id("a")).and_then(AgentRun::finished_at),
+        Some(at(2))
+    );
+}
+
+#[test]
+fn a_subagent_about_to_be_flagged_that_finished_is_never_reported_as_stuck() {
+    let mut agents = SessionAgents::new(SessionId::new());
+    agents.record(AgentSignal::Started(agent("quiet", None)), at(0), &T);
+    agents.record(bash_started(agent("tool", None), "t1"), at(0), &T);
+
+    let events = agents.review(at(60), &T, |_| TranscriptRecord {
+        last_write: None,
+        finished_at: Some(at(1)),
+    });
+
+    assert_eq!(kinds(&events), ["finished", "finished"]);
+    for raw in ["quiet", "tool"] {
+        assert_eq!(
+            agents.run(&id(raw)).and_then(AgentRun::finished_at),
+            Some(at(1)),
+            "without its transcript, when it was recorded"
+        );
+    }
+}
+
+#[test]
+fn a_subagent_at_work_or_waiting_is_not_ended_by_the_record() {
+    let mut agents = SessionAgents::new(SessionId::new());
+    agents.record(AgentSignal::Started(agent("a", None)), at(0), &T);
+    agents.record(AgentSignal::Started(agent("w", None)), at(0), &T);
+    agents.wait_for_user(vec![waiting("w", at(0))], at(0), &T);
+
+    assert!(agents.review(at(1), &T, |_| finished(at(1))).is_empty());
+    agents.review(at(60), &T, |_| finished(at(1)));
+    assert_eq!(status(&agents, "w"), AgentStatus::Waiting { since: at(0) });
+}
+
+#[test]
+fn a_record_older_than_its_last_work_does_not_end_a_resumed_subagent() {
+    let mut agents = with_a_silent_one();
+    agents.review(at(5), &T, |_| finished(at(1)));
+    assert_eq!(status(&agents, "a"), AgentStatus::Done);
+
+    agents.record(AgentSignal::Started(agent("a", None)), at(10), &T);
+    let events = agents.review(at(20), &T, |_| finished(at(1)));
+
+    assert_eq!(
+        kinds(&events),
+        ["stalled"],
+        "the record is of its first round"
+    );
+    assert_eq!(
+        kinds(&agents.review(at(21), &T, |_| finished(at(12)))),
+        ["finished"]
+    );
+}
+
+#[test]
+fn a_stuck_subagent_can_be_cleared_and_is_no_longer_reported() {
+    let mut agents = with_a_silent_one();
+    agents.record(bash_started(agent("tool", None), "t1"), at(4), &T);
+    agents.review(at(10), &T, |_| TranscriptRecord::default());
+    assert!(agents.run(&id("tool")).is_some_and(AgentRun::is_stalled));
+
+    for raw in ["a", "tool"] {
+        let events = agents.dismiss(&id(raw), at(10)).expect("cleared");
+        assert_eq!(kinds(&events), ["dismissed"], "{raw}");
+    }
+
+    assert!(listed(&agents).is_empty());
+    assert!(
+        agents
+            .review(at(20), &T, |_| TranscriptRecord::default())
+            .is_empty()
+    );
+    assert!(agents.review(at(21), &T, |_| finished(at(5))).is_empty());
+    assert!(listed(&agents).is_empty(), "ended, and still cleared");
+}
+
+#[test]
+fn a_waiting_subagent_cannot_be_cleared() {
+    let mut agents = SessionAgents::new(SessionId::new());
+    agents.record(AgentSignal::Started(agent("a", None)), at(0), &T);
+    agents.wait_for_user(vec![waiting("a", at(0))], at(0), &T);
+    agents.review(at(60), &T, |_| TranscriptRecord::default());
+
+    assert!(matches!(
+        agents.dismiss(&id("a"), at(60)),
+        Err(AgentError::AgentStillRunning { .. })
+    ));
+}
+
+#[test]
+fn a_cleared_stuck_subagent_that_works_again_is_listed_again() {
+    let cleared = || {
+        let mut agents = with_a_silent_one();
+        agents.dismiss(&id("a"), at(5)).expect("cleared");
+        agents
+    };
+
+    for work in [
+        AgentSignal::Started(agent("a", None)),
+        bash_started(agent("a", None), "t1"),
+    ] {
+        let mut agents = cleared();
+        let events = agents.record(work.clone(), at(6), &T);
+        assert_eq!(kinds(&events), ["updated"], "{work:?}");
+        assert_eq!(listed(&agents), ["a"], "{work:?}");
+        assert_eq!(status(&agents, "a"), AgentStatus::Running, "{work:?}");
+    }
+
+    let mut agents = cleared();
+    let events = agents.review(at(6), &T, |_| written(at(6)));
+    assert_eq!(kinds(&events), ["updated"], "it writes its transcript");
+    assert_eq!(listed(&agents), ["a"]);
+
+    let mut agents = cleared();
+    let events = agents.wait_for_user(vec![waiting("a", at(6))], at(6), &T);
+    assert_eq!(kinds(&events), ["waiting"], "it asks for the user");
+    assert_eq!(listed(&agents), ["a"]);
+}
+
+#[test]
+fn clearing_the_finished_ones_keeps_the_stuck_ones() {
+    let mut agents = with_a_silent_one();
+
+    assert!(agents.dismiss_finished(at(5)).is_empty());
+    assert_eq!(listed(&agents), ["a"]);
+}
+
+/// Two subagents launched together, each with a launch that is only a guess.
+fn with_two_guesses() -> SessionAgents {
+    let mut agents = SessionAgents::new(SessionId::new());
+    for (tool_use_id, description) in [("toolu_1", "First"), ("toolu_2", "Second")] {
+        agents.record(launch(tool_use_id, description, Some("Explore")), at(0), &T);
+    }
+    for raw in ["a", "b"] {
+        agents.record(AgentSignal::Started(agent(raw, Some("Explore"))), at(0), &T);
+    }
+    agents
+}
+
+fn failed(tool_use_id: &str, interrupted: bool) -> AgentSignal {
+    AgentSignal::LaunchFailed {
+        tool_use_id: tool_use_id.to_owned(),
+        error: Some("boom".to_owned()),
+        interrupted,
+    }
+}
+
+#[test]
+fn an_answer_that_names_no_subagent_does_not_end_one_whose_launch_is_a_guess() {
+    for end in [answered("toolu_1", None, true), failed("toolu_1", false)] {
+        let mut agents = with_two_guesses();
+        assert!(
+            agents.record(end.clone(), at(1), &T).is_empty(),
+            "either could be the one: {end:?}"
+        );
+
+        let mut agents = with_two_guesses();
+        agents.takes_report(fired(at(2)));
+        assert!(
+            agents
+                .record_late(end.clone(), fired(at(1)), at(2), &T)
+                .is_empty(),
+            "nor late: {end:?}"
+        );
+        assert_eq!(status(&agents, "a"), AgentStatus::Running);
+        assert_eq!(status(&agents, "b"), AgentStatus::Running);
+    }
+}
+
+#[test]
+fn a_failed_agent_call_fails_the_only_subagent_it_can_have_launched() {
+    let mut agents = SessionAgents::new(SessionId::new());
+    agents.record(launch("toolu_1", "First", Some("Explore")), at(0), &T);
+    agents.record(launch("toolu_2", "Second", Some("Plan")), at(0), &T);
+    agents.record(AgentSignal::Started(agent("a", Some("Explore"))), at(0), &T);
+    agents.record(
+        AgentSignal::Started(recorded("b", "toolu_3", "Third")),
+        at(0),
+        &T,
+    );
+
+    let events = agents.record(failed("toolu_1", false), at(1), &T);
+
+    assert_eq!(kinds(&events), ["finished"]);
+    assert!(matches!(status(&agents, "a"), AgentStatus::Failed { .. }));
+    assert_eq!(status(&agents, "b"), AgentStatus::Running);
+}
+
+#[test]
+fn a_failed_agent_call_fails_no_guess_while_another_launch_waits_for_its_subagent() {
+    let mut agents = SessionAgents::new(SessionId::new());
+    agents.record(launch("toolu_1", "First", Some("Explore")), at(0), &T);
+    agents.record(launch("toolu_2", "Second", Some("Explore")), at(0), &T);
+    agents.record(AgentSignal::Started(agent("a", Some("Explore"))), at(0), &T);
+
+    assert!(
+        agents
+            .record(failed("toolu_1", false), at(1), &T)
+            .is_empty()
+    );
+    assert_eq!(status(&agents, "a"), AgentStatus::Running);
+}
+
+#[test]
+fn an_interrupted_turn_ends_its_subagents_even_with_guessed_launches() {
+    let mut agents = with_two_guesses();
+    agents.record(failed("toolu_1", true), at(1), &T);
+    agents.record(failed("toolu_2", true), at(1), &T);
+
+    for raw in ["a", "b"] {
+        assert_eq!(
+            status(&agents, raw),
+            AgentStatus::Failed {
+                reason: SessionAgents::INTERRUPTED.to_owned()
+            }
+        );
+    }
 }

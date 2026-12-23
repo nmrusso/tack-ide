@@ -305,7 +305,7 @@ fn waiting_requests_do_not_hold_other_hooks() {
     let ProviderActivity::Claude(stop) = next_event(&mut on.events).activity else {
         panic!("not Claude");
     };
-    assert_eq!(stop.hook, ClaudeHook::Stop);
+    assert!(matches!(stop.hook, ClaudeHook::Stop { .. }));
 
     on.listener
         .decisions()
@@ -348,7 +348,7 @@ fn only_a_permission_request_with_a_valid_id_waits() {
     let ProviderActivity::Claude(event) = next_event(&mut on.events).activity else {
         panic!("not Claude");
     };
-    assert_eq!(event.hook, ClaudeHook::Stop);
+    assert!(matches!(event.hook, ClaudeHook::Stop { .. }));
     assert_eq!(awaiting_of(&next_event(&mut on.events).activity), None);
     assert_closed(&mut stop_hook);
     assert_closed(&mut odd_hook);

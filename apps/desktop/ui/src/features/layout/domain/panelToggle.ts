@@ -2,7 +2,7 @@ import type { TranslationKey } from "@/shared/i18n";
 import type { ShortcutId } from "@/shared/shortcuts";
 import type { PanelSide } from "./panelLayout";
 
-/** Element id of each side panel (what its splitter, rail and toggle buttons control). */
+/** Element id of each side panel (what its splitter and toggle buttons control). */
 export const PANEL_ID: Readonly<Record<PanelSide, string>> = { left: "app-panel-left", right: "app-panel-right" };
 
 /** The shortcut that shows or hides each side panel (`files.toggle` predates the right panel's). */

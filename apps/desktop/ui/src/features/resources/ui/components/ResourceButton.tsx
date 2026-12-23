@@ -53,7 +53,7 @@ export function ResourceButton() {
           aria-label={label}
           title={shortcutTitle(t, label, keys)}
           className={cn(
-            "inline-flex h-6 min-w-0 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted-foreground tabular-nums hover:bg-accent hover:text-foreground",
+            "inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted-foreground tabular-nums hover:bg-accent hover:text-foreground",
             isOpen && "bg-accent text-foreground",
             levelClass(level),
           )}

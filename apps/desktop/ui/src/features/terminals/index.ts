@@ -9,7 +9,7 @@
  *   `terminalSelection`, `selectAllInTerminal`.
  * - Copying: `copyTerminalSelection`, `copyTerminalText`, and `useTerminalCopyShortcut()` (mount once).
  * - Appearance: `useTerminalAppearance(appearance)` (mount once), `TerminalPreview` (Settings →
- *   Terminal), `APP_THEME`, `paletteColor`, `withMonospaceFallback`.
+ *   Terminal), `APP_THEMES`, `terminalScheme`, `paletteColor`, `withMonospaceFallback`.
  */
 export { TerminalView } from "./ui/components/TerminalView";
 export {
@@ -33,4 +33,4 @@ export { copyTerminalSelection, copyTerminalText } from "./ui/actions/terminalCl
 export { useTerminalCopyShortcut } from "./ui/hooks/useTerminalCopyShortcut";
 export { useTerminalAppearance } from "./ui/hooks/useTerminalAppearance";
 export { TerminalPreview } from "./ui/components/TerminalPreview";
-export { APP_THEME, paletteColor, withMonospaceFallback } from "./domain/terminalAppearance";
+export { APP_THEMES, paletteColor, terminalScheme, withMonospaceFallback } from "./domain/terminalAppearance";

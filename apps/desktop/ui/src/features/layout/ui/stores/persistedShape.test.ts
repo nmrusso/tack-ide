@@ -62,13 +62,31 @@ describe("layout stores keep their persisted shape", () => {
     expect({ left, right, sidebarSplit }).toEqual(savedPanels);
   });
 
-  it("restores the appearance preferences and saves them back in the same shape", async () => {
+  it("restores the appearance preferences saved before there were a theme and an interface size (Dark, Automatic), and adds them on the next save", async () => {
     localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ version: 1, value: { compactPanelTabs: "on" } }));
     const { appearance } = await freshLayout();
 
-    expect(appearance.useAppearanceStore.getState().compactPanelTabs).toBe("on");
+    expect(appearance.useAppearanceStore.getState()).toMatchObject({ theme: "dark", compactPanelTabs: "on", interfaceSize: "auto" });
     appearance.useAppearanceStore.getState().setCompactPanelTabs("off");
-    expect(stored(APPEARANCE_KEY)).toEqual({ version: 1, value: { compactPanelTabs: "off" } });
+    expect(stored(APPEARANCE_KEY)).toEqual({ version: 1, value: { theme: "dark", compactPanelTabs: "off", interfaceSize: "auto" } });
+  });
+
+  it("restores a chosen interface size; one that is not a size reads as 100 % and leaves the rest", async () => {
+    localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ version: 1, value: { compactPanelTabs: "on", interfaceSize: 150 } }));
+    expect((await freshLayout()).appearance.useAppearanceStore.getState().interfaceSize).toBe(150);
+
+    localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ version: 1, value: { compactPanelTabs: "on", interfaceSize: 5000 } }));
+    const { appearance } = await freshLayout();
+    expect(appearance.useAppearanceStore.getState()).toMatchObject({ compactPanelTabs: "on", interfaceSize: 100 });
+  });
+
+  it("restores a chosen theme; one that is not a theme reads as Dark and leaves the rest", async () => {
+    localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ version: 1, value: { compactPanelTabs: "on", interfaceSize: 150, theme: "light" } }));
+    expect((await freshLayout()).appearance.useAppearanceStore.getState().theme).toBe("light");
+
+    localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ version: 1, value: { interfaceSize: 150, theme: "sepia" } }));
+    const { appearance } = await freshLayout();
+    expect(appearance.useAppearanceStore.getState()).toMatchObject({ theme: "dark", interfaceSize: 150 });
   });
 
   it("restores a project's saved right dock and saves it back in the same shape", async () => {

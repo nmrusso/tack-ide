@@ -1,8 +1,8 @@
 /**
  * The preview pane's geometry (TECHNICAL.md §5, Runs and preview), pure: the minimum size its pane
  * asks of the grid while the page shows at a device width (so the sash stops there instead of
- * squeezing the page), the native view's bounds clamped to the boxes that contain it, and the
- * height of the annotations area below the page.
+ * squeezing the page), the native view's bounds clamped to the boxes that contain it, clear of the
+ * window's edge handles and put in the window's pixels, and the height of the annotations area below the page.
  */
 
 export const PREVIEW_LAYOUT = {
@@ -57,6 +57,21 @@ export interface Rect {
   height: number;
 }
 
+/**
+ * How far `area` reaches into the strips kept free at the window's edges (`room`, for the handles of
+ * hidden side panels), on each side: what a native view laid over it has to leave.
+ */
+export function edgeInsets(
+  area: Rect,
+  room: { readonly left: number; readonly right: number },
+  windowWidth: number,
+): { left: number; right: number } {
+  return {
+    left: room.left === 0 ? 0 : Math.max(0, room.left - area.x),
+    right: room.right === 0 ? 0 : Math.max(0, area.x + area.width - (windowWidth - room.right)),
+  };
+}
+
 /** `rect` cut to what lies inside every one of `bounds` (no area left: zero width and height). */
 export function clampRect(rect: Rect, bounds: readonly Rect[]): Rect {
   let left = rect.x;
@@ -71,6 +86,22 @@ export function clampRect(rect: Rect, bounds: readonly Rect[]): Rect {
   }
   if (right <= left || bottom <= top) return { x: rect.x, y: rect.y, width: 0, height: 0 };
   return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/**
+ * `rect` (CSS pixels of the page) in the window's pixels, whole ones: `scale` window pixels per CSS
+ * pixel (the interface size). The size is rounded by itself, so a device width stays exact, and the
+ * far edges never pass the pixel they end in.
+ */
+export function windowRect(rect: Rect, scale: number): Rect {
+  // An edge meant to be whole may come out a hair past it.
+  const HAIR = 0.01;
+  const along = (start: number, size: number) => {
+    const from = Math.round(start * scale);
+    return { from, length: Math.max(0, Math.min(Math.round(size * scale), Math.ceil((start + size) * scale - HAIR) - from)) };
+  };
+  const [x, y] = [along(rect.x, rect.width), along(rect.y, rect.height)];
+  return { x: x.from, y: y.from, width: x.length, height: y.length };
 }
 
 /** The annotations area's height for `wanted`, within the room the pane's body has (`0`: unknown). */

@@ -2,16 +2,18 @@
 //! the app's runs (TECHNICAL.md §3.5 Session sets, §6 `session_sets`). Terminals are fakes;
 //! projects are the real module on the same database.
 
+use projects::ProjectId;
 use serde_json::json;
 use sessions::{
-    DeleteSessionSetCommand, ListSessionSetsQuery, RenameSessionSetCommand,
-    RestoreSessionSetCommand, SaveSessionForLaterCommand, SaveSessionSetCommand, SessionError,
-    SessionSetEntryRestoreView, SessionSetKindView, SessionSetView,
+    CloseSessionCommand, DeleteSessionSetCommand, IsSessionGoneQuery, ListSessionSetsQuery,
+    RenameSessionSetCommand, RestoreSessionSetCommand, SaveSessionForLaterCommand,
+    SaveSessionSetCommand, SessionActivity, SessionError, SessionId, SessionSetEntryRestoreView,
+    SessionSetKindView, SessionSetView,
 };
 use storage::{Database, block_on_storage};
 use test_support::{close_database, open_migrated_database, reopen_newer_than_app};
 
-use crate::sqlite_sessions::{Fixture, Run};
+use crate::sqlite_sessions::{Fixture, Run, report};
 
 const LAYOUT: &str = r#"{"panes":["a","b"]}"#;
 
@@ -146,6 +148,48 @@ fn a_session_that_cannot_be_closed_is_not_left_listed_as_saved_for_later() {
     assert!(matches!(refused, Err(SessionError::Storage(_))));
     assert_eq!(run.open_sessions().len(), 1);
     assert!(run.sets(&project_id).is_empty());
+}
+
+#[test]
+fn a_saved_session_keeps_whether_its_conversation_was_seen() {
+    let fixture = Fixture::new();
+    let database = open_migrated_database(fixture.data_dir());
+    let run = Run::start(&database, 1_000);
+    let project_id = run.open_project(fixture.root.path());
+    let written = run.create(&project_id, "Written").expect("created");
+    run.create(&project_id, "Empty").expect("created");
+    report(
+        &run,
+        &written.id,
+        written.provider_session_id.as_deref(),
+        SessionActivity::Working,
+    );
+    let parked = run.park(&project_id, "Billing").expect("parked");
+    // An entry of an older app says nothing about it.
+    insert_set(
+        &database,
+        "0192f0c0-0000-7000-8000-000000000002",
+        &project_id,
+        r#"{"schema_version": 1, "entries": [{"provider": "claude", "cwd": "/work/app",
+            "conversation_id": "01890a5d-ac96-774b-bcce-b302099a8057", "layout_slot": "slot"}]}"#,
+    );
+    drop(run);
+
+    let run = Run::start(&database, 90_000);
+    for set_id in [parked.id, "0192f0c0-0000-7000-8000-000000000002".to_owned()] {
+        run.sessions
+            .restore_session_set
+            .handle(RestoreSessionSetCommand {
+                set_id,
+                forget: true,
+            })
+            .expect("restored");
+    }
+    for session in run.open_sessions() {
+        run.restore(&session).expect("resumed");
+    }
+
+    assert_eq!(run.seen_at_launch(), [true, false, false]);
 }
 
 #[test]
@@ -427,4 +471,63 @@ fn an_entry_stores_its_launch_options_as_the_versioned_record_and_an_older_ones_
         json!({ "provider": "claude", "permissionMode": "plan", "model": "opus", "effort": "high",
                 "extraArgs": ["--verbose"] })
     );
+}
+
+impl Run {
+    fn is_gone(&self, session_id: &str, project_id: &str) -> bool {
+        self.sessions.is_session_gone.handle(IsSessionGoneQuery {
+            session_id: SessionId::parse(session_id).expect("id"),
+            project_id: ProjectId::parse(project_id).expect("id"),
+        })
+    }
+}
+
+#[test]
+fn a_session_that_could_not_be_loaded_is_not_gone_and_one_a_previous_run_closed_is() {
+    for damage in [
+        // Every session fails to load.
+        "UPDATE sessions SET name = CAST(x'ff' AS TEXT)",
+        // Each is skipped.
+        "UPDATE sessions SET tab_order = -1",
+    ] {
+        let fixture = Fixture::new();
+        let database = open_migrated_database(fixture.data_dir());
+        let run = Run::start(&database, 1_000);
+        let project_id = run.open_project(fixture.root.path());
+        let open = run.create(&project_id, "open").expect("created");
+        let closed = run.create(&project_id, "closed").expect("created");
+        run.sessions
+            .close_session
+            .handle(CloseSessionCommand {
+                session_id: closed.id.clone(),
+            })
+            .expect("closed");
+        execute(&database, damage);
+
+        let run = Run::start(&database, 90_000);
+
+        assert!(run.open_sessions().is_empty(), "{damage}");
+        assert!(!run.is_gone(&open.id, &project_id), "{damage}");
+        assert!(run.is_gone(&closed.id, &project_id), "{damage}");
+    }
+}
+
+#[test]
+fn a_closed_session_is_not_gone_while_a_set_of_its_project_cannot_be_read() {
+    let fixture = Fixture::new();
+    let database = open_migrated_database(fixture.data_dir());
+    let run = Run::start(&database, 1_000);
+    let project_id = run.open_project(fixture.root.path());
+    let session = run.create(&project_id, "later").expect("created");
+    run.save_for_later(&session.id).expect("saved for later");
+    for damage in [
+        "UPDATE session_sets SET kind = 'workspace'",
+        "UPDATE session_sets SET name = CAST(x'ff' AS TEXT)",
+    ] {
+        execute(&database, damage);
+        assert!(!run.is_gone(&session.id, &project_id), "{damage}");
+    }
+
+    execute(&database, "DELETE FROM session_sets");
+    assert!(run.is_gone(&session.id, &project_id));
 }

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, X } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -7,6 +7,7 @@ import {
   AgentWorktree,
   agentLabel,
   agentStatusText,
+  ClearSubagentButton,
   isAgentActive,
   isAgentFlagged,
   showSubagent,
@@ -19,7 +20,6 @@ import { PullRequestBadge } from "@/features/pulls";
 import { readableNameStyle, useSessionsStore } from "@/features/sessions";
 import { useNow } from "@/shared/hooks/useNow";
 import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/atoms/button";
 import { RowDetails } from "./RowDetails";
 import { useSessionSidebarSlots } from "./sidebarSlots";
 
@@ -38,7 +38,8 @@ interface SubagentRowProps {
  * "Subagent"), the requests it has waiting in the inbox and, when not the main one, the worktree it
  * works in, then its branch's pull request (when it has one), below the name when they do not fit beside
  * it. One that waits for the user says so, and what for, under its name. A click selects it (see
- * `showSubagent`). A finished one has a clear button over the row's end (on hover or focus).
+ * `showSubagent`). A finished one has a clear button over the row's end (on hover or focus); a stalled
+ * or silent one keeps it in sight, in room of its own.
  */
 function SubagentRow({ run, depth, selected, now }: SubagentRowProps) {
   const { t, i18n } = useTranslation();
@@ -48,14 +49,13 @@ function SubagentRow({ run, depth, selected, now }: SubagentRowProps) {
   const status = agentStatusText(t, i18n.language, run, now);
   const waiting = state === "waiting" ? (asks ?? status) : null;
   const projectId = useSessionsStore((s) => s.sessions.find((x) => x.id === run.sessionId)?.projectId);
-  const clearLabel = t("agents.sidebar.clear", { name });
   const { RowMark } = useSessionSidebarSlots();
   return (
     <li
       data-agent-id={run.id}
       style={depth > 0 ? { paddingLeft: `${depth * 0.75}rem` } : undefined}
       // Beside a name with its request below, the details stay by the name.
-      className={cn("group/subagent relative flex min-w-0 flex-wrap gap-x-1", waiting === null ? "items-center" : "items-start")}
+      className={cn("group/subagent relative flex min-w-0 flex-wrap gap-x-1", waiting === null ? "items-center" : "items-start", isAgentFlagged(run) && "pr-5")}
     >
       <button
         type="button"
@@ -83,21 +83,8 @@ function SubagentRow({ run, depth, selected, now }: SubagentRowProps) {
         {RowMark && <RowMark sessionId={run.sessionId} subagentId={run.id} className="px-0.5" />}
         {run.activeWorktree && <PullRequestBadge projectId={projectId} path={run.activeWorktree} className="shrink-0" />}
       </RowDetails>
-      {!isAgentActive(run) && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={clearLabel}
-          title={clearLabel}
-          onClick={() => {
-            void useAgentsStore.getState().dismiss(run.sessionId, run.id);
-          }}
-          // Over the row's end, so it takes no room from the name while hidden.
-          className="absolute top-px right-0 size-4 bg-sidebar opacity-0 group-hover/subagent:opacity-100 focus-visible:opacity-100"
-        >
-          <X aria-hidden />
-        </Button>
-      )}
+      {/* Over the row's end, so a finished one's takes no room from the name while hidden. */}
+      <ClearSubagentButton run={run} inRow className="absolute top-px right-0 size-4 bg-sidebar" />
     </li>
   );
 }

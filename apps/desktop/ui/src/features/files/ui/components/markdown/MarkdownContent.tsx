@@ -9,8 +9,9 @@ interface MarkdownContentProps {
   source: string;
   /** The document's own path: relative links and images resolve against its folder. */
   documentPath: string;
-  root: string;
-  /** A relative link to a file under the root was followed. */
+  /** Only links to files under it are followed; `null`: every file, and `onOpenFile` says which may open. */
+  root: string | null;
+  /** A relative link to such a file was followed. */
   onOpenFile: (path: string) => void;
   /** Actions shown under each fenced code block, given its code (the code assistant's answers). */
   codeBlockActions?: (code: string) => ReactNode;
@@ -31,7 +32,7 @@ export const MarkdownContent = memo(function MarkdownContent({
   const resolve = useCallback((href: string) => resolveLink(documentPath, href), [documentPath]);
   const open = useCallback(
     (link: MarkdownLink) => {
-      if (link.kind === "file" && isInside(root, link.path)) onOpenFile(link.path);
+      if (link.kind === "file" && (root === null || isInside(root, link.path))) onOpenFile(link.path);
       else if (link.kind === "external") void openExternal(link.href);
     },
     [root, onOpenFile],

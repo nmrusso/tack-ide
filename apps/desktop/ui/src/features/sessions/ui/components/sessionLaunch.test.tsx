@@ -348,7 +348,8 @@ describe("new-session dialog: launch options", () => {
     );
     expect(extras).toHaveAccessibleDescription(/-r is passed by the app itself/);
     expect(create).toBeDisabled();
-    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "{Enter}");
+    within(dialog).getByRole("radio", { name: "Claude" }).focus();
+    await user.keyboard("{Enter}");
     expect(api.createSession).not.toHaveBeenCalled();
 
     await user.clear(extras);
@@ -400,8 +401,7 @@ describe("new-session dialog: launch options", () => {
     await user.click(await screen.findByRole("menuitem", { name: "New session…" }));
     await settle();
 
-    const dialog = screen.getByRole("dialog", { name: "New session" });
-    expect(within(dialog).getByRole("combobox", { name: "Project" })).toHaveTextContent("beta");
+    const dialog = screen.getByRole("dialog", { name: "New session in beta" });
     expect(within(dialog).getByRole("combobox", { name: "Permission mode" })).toHaveTextContent("Don't ask");
   });
 
@@ -435,7 +435,7 @@ describe("new-session dialog: launch options", () => {
     await user.click(await screen.findByRole("menuitem", { name: "New Claude session" }));
     await settle();
 
-    const dialog = screen.getByRole("dialog", { name: "New session" });
+    const dialog = screen.getByRole("dialog", { name: "New session in beta" });
     expect(within(dialog).getByRole("alert")).toHaveTextContent("/work/beta/.claude is a link");
 
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));

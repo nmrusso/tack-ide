@@ -2,7 +2,7 @@ import { CsvTable } from "../CsvTable";
 import { Code, Eye } from "lucide-react";
 import { useCallback, useEffect, useRef, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { isDirty } from "../../../domain/openFile";
+import { isDirty, isTable } from "../../../domain/openFile";
 import { openFile, useEditorStore } from "@/features/files/ui/stores/editorStore";
 import { cn } from "@/shared/lib/utils";
 import { scopedShortcutFor, useShortcutTitle } from "@/shared/shortcuts";
@@ -96,7 +96,7 @@ export function MarkdownViewer({ root, path, extraExtensions, onEscape, classNam
           onKeyDown={onKeyDown}
           className="min-h-0 flex-1 overflow-auto px-6 py-4 outline-none"
         >
-          {/\.csv$/i.test(path) ? <CsvTable source={file.content.buffer} /> : <MarkdownContent
+          {isTable(path) ? <CsvTable source={file.content.buffer} /> : <MarkdownContent
             source={file.content.buffer}
             documentPath={path}
             root={root}

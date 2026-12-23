@@ -12,6 +12,12 @@ export const filesEn = {
     hideHidden: "Hide hidden files",
     showIgnored: "Show ignored files",
     hideIgnored: "Hide ignored files",
+    onlyChanges: "Only changes",
+    showOnlyChanges: "Show only the changed files",
+    showAll: "Show all the files",
+    noChanges: "No changed files to show",
+    changesUnavailable: "Git has no status for this folder. Turn off “Only changes” to see its files.",
+    changesTruncated: "Too many changes: some files are not shown.",
     newFileName: "New file name",
     newFolderName: "New folder name",
     renameTo: "New name for {{name}}",
@@ -34,8 +40,7 @@ export const filesEn = {
     cancel: "Cancel",
   },
   editor: {
-    recent: "Recent session files",
-    csvLimit: "Preview limited to 200 rows and 50 columns. Open source to see all data.",
+    csvLimit: "Only the first 200 rows and 50 columns are shown.",
     label: "Editor",
     tabs: "Open files",
     close: "Close {{name}}",
@@ -68,6 +73,13 @@ export const filesEn = {
     image: "Image: {{alt}}",
     imageUnavailable: "Images are not shown yet ({{src}})",
     externalLink: "Opens in the browser: {{href}}",
+  },
+  image: {
+    fit: "Fit to the pane",
+    actual: "Real size",
+    failed: "This image could not be shown.",
+    /** `{{limit}}` is in megapixels. */
+    tooLarge: "This image is too large to show: {{width}} × {{height}} pixels. The limit is {{limit}} megapixels.",
   },
   finder: {
     title: "Find file by name",

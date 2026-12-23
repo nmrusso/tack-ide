@@ -124,6 +124,17 @@ fn a_missing_file_or_a_folder_is_not_read() {
 }
 
 #[test]
+fn a_whole_read_stops_a_byte_past_its_cap() {
+    let scratch = Scratch::new();
+    scratch.write("grown.log", "0123456789");
+    let path = scratch.root().join("grown.log");
+    let read = |max| file_system().read(&path, max).expect("read").bytes;
+
+    assert_eq!(read(4), b"01234", "enough to know that it is larger");
+    assert_eq!(read(10), b"0123456789");
+}
+
+#[test]
 fn the_head_of_a_file_is_at_most_the_cap() {
     let scratch = Scratch::new();
     scratch.write("long.md", "0123456789");

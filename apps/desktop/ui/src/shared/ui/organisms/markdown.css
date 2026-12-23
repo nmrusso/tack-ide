@@ -26,7 +26,7 @@
 .markdown-body li + li { margin-top: 0.25em; }
 .markdown-body li.task-list-item { list-style: none; margin-left: -1.4em; }
 .markdown-body li.task-list-item input { margin-right: 0.4em; vertical-align: middle; }
-.markdown-body a { color: #67e8f9; text-decoration: underline; cursor: pointer; }
+.markdown-body a { color: var(--code-link); text-decoration: underline; cursor: pointer; }
 .markdown-body blockquote { padding: 0 1em; color: var(--muted-foreground); border-left: 3px solid var(--border); }
 .markdown-body code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;

@@ -6,7 +6,8 @@ use crate::application::commands::unwatch_all_roots_command::UnwatchAllRootsComm
 use crate::application::ports::file_watcher::FileWatcher;
 use crate::domain::model::watched_roots::WatchedRoots;
 
-/// Stops every watcher at once (the app is exiting); returns how many roots were watched.
+/// Ends every watch of the page at once (it reloaded, or the app is exiting); returns how many
+/// roots are not watched any more. A root another module holds stays watched for it.
 #[derive(Clone)]
 pub struct UnwatchAllRootsHandler {
     watcher: Arc<dyn FileWatcher>,
@@ -25,7 +26,7 @@ impl UnwatchAllRootsHandler {
             self.watcher.unwatch(root);
         }
         if !roots.is_empty() {
-            tracing::info!(roots = roots.len(), "stopped watching every root");
+            tracing::info!(roots = roots.len(), "stopped watching the page's roots");
         }
         roots.len()
     }

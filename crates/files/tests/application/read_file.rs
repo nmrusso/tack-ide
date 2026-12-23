@@ -63,6 +63,51 @@ fn a_file_over_the_limit_is_not_read() {
     let json = serde_json::to_value(&view).expect("json");
     assert_eq!(json["kind"], json!("tooLarge"));
     assert_eq!(json["limit"], json!(5 * 1024 * 1024));
+    assert!(fixture.fs.read_whole.lock().expect("lock").is_empty());
+}
+
+/// `size` bytes that start as a PNG.
+fn png(size: usize) -> Vec<u8> {
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    bytes.resize(size, 0);
+    bytes
+}
+
+#[test]
+fn an_image_has_a_limit_of_its_own_whatever_its_name() {
+    const MIB: usize = 1024 * 1024;
+    let fixture = fixture();
+    fixture.fs.bytes(&at("screen"), png(32 * MIB));
+    fixture.fs.bytes(&at("poster.png"), png(32 * MIB + 1));
+    fixture.fs.bytes(&at("fake.png"), vec![b'a'; 5 * MIB + 1]);
+    let json = |path: &str| {
+        let view = fixture.handlers.read_file.handle(read(path));
+        serde_json::to_value(view.expect("read")).expect("json")
+    };
+
+    let screen = json("screen");
+    assert_eq!(screen["kind"], json!("image"));
+    assert!(
+        screen["data"]
+            .as_str()
+            .expect("data")
+            .starts_with("data:image/png;base64,")
+    );
+    fixture.fs.read_whole.lock().expect("lock").clear();
+
+    assert_eq!(
+        json("poster.png"),
+        json!({ "kind": "tooLarge", "size": 32 * MIB + 1, "limit": 32 * MIB })
+    );
+    assert_eq!(
+        json("fake.png"),
+        json!({ "kind": "tooLarge", "size": 5 * MIB + 1, "limit": 5 * MIB }),
+        "told by its first bytes"
+    );
+    assert!(
+        fixture.fs.read_whole.lock().expect("lock").is_empty(),
+        "neither was read whole to find out"
+    );
 }
 
 #[test]

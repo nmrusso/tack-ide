@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { annotationsHeightWithin, clampRect, PREVIEW_LAYOUT, previewMinimumSize } from "./previewLayout";
+import { annotationsHeightWithin, clampRect, edgeInsets, PREVIEW_LAYOUT, previewMinimumSize, windowRect } from "./previewLayout";
 
 const { chrome, toolbar, minViewport, splitter } = PREVIEW_LAYOUT;
 const roomy = { width: 2000, height: 1200 };
@@ -41,5 +41,40 @@ describe("the native view's bounds", () => {
     expect(annotationsHeightWithin(250, 800)).toBe(250);
     // No room measured yet: only the minimum applies.
     expect(annotationsHeightWithin(250, 0)).toBe(250);
+  });
+});
+
+describe("the strips the page leaves free at the window's edges (S11)", () => {
+  const page = { x: 200, y: 30, width: 800, height: 600 };
+
+  it("are only as deep as the page reaches into them", () => {
+    expect(edgeInsets(page, { left: 6, right: 6 }, 1000)).toEqual({ left: 0, right: 6 });
+    // One pixel short of the edge (the pane's border).
+    expect(edgeInsets(page, { left: 6, right: 6 }, 1001)).toEqual({ left: 0, right: 5 });
+    expect(edgeInsets({ ...page, x: 1 }, { left: 6, right: 6 }, 1400)).toEqual({ left: 5, right: 0 });
+  });
+
+  it("are none where no strip is kept, whatever the window's width says", () => {
+    expect(edgeInsets(page, { left: 0, right: 0 }, 900)).toEqual({ left: 0, right: 0 });
+  });
+});
+
+describe("a slot's rect in the window's pixels (S3)", () => {
+  it("is the rect times the interface size, in whole pixels", () => {
+    const slot = { x: 257, y: 61, width: 501, height: 333 };
+    expect(windowRect(slot, 1)).toEqual(slot);
+    expect(windowRect(slot, 2)).toEqual({ x: 514, y: 122, width: 1002, height: 666 });
+    expect(windowRect(slot, 0.8)).toEqual({ x: 206, y: 49, width: 401, height: 266 });
+  });
+
+  it("keeps a device width exact and never passes the pixel the slot ends in", () => {
+    for (const scale of [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]) {
+      for (let x = 0; x < 40; x += 0.37) {
+        expect(windowRect({ x, y: 0, width: 375 / scale, height: 10 }, scale).width).toBe(375);
+        const filled = windowRect({ x, y: 0, width: 500.3, height: 10 }, scale);
+        expect(filled.x + filled.width).toBeLessThanOrEqual(Math.ceil((x + 500.3) * scale));
+        expect(Math.abs(filled.x - x * scale)).toBeLessThanOrEqual(0.5);
+      }
+    }
   });
 });

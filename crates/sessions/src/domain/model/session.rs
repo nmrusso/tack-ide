@@ -102,6 +102,8 @@ pub struct Session {
     /// The linked worktree of its project its main agent last moved into; saved.
     work_worktree: Option<PathBuf>,
     provider_session_id: Option<ProviderSessionId>,
+    /// Whether the app saw a conversation in `provider_session_id`; saved.
+    conversation_seen: bool,
     /// The CLI options it was created with; reused when it restarts or resumes.
     launch_options: LaunchOptions,
     status: SessionStatus,
@@ -154,6 +156,7 @@ impl Session {
             placement: SessionPlacement::launched(cwd, at),
             work_worktree: None,
             provider_session_id: ProviderSessionId::for_new_session(provider),
+            conversation_seen: false,
             launch_options,
             status: SessionStatus::Starting,
             status_since: at,
@@ -195,6 +198,7 @@ impl Session {
                 .work_worktree
                 .filter(|_| snapshot.closed_at.is_none()),
             provider_session_id: snapshot.provider_session_id,
+            conversation_seen: snapshot.conversation_seen,
             launch_options: snapshot.launch_options,
             status,
             status_since: snapshot.last_active_at,
@@ -233,6 +237,7 @@ impl Session {
             name: entry.name.clone(),
             cwd,
             provider_session_id: entry.conversation_id.clone(),
+            conversation_seen: entry.conversation_seen,
             launch_options: entry.launch_options.clone(),
             status: SessionStatus::Interrupted,
             tab_order,
@@ -307,6 +312,13 @@ impl Session {
         self.provider_session_id.as_ref()
     }
 
+    /// Whether the app saw a conversation in the CLI session it resumes (`provider_session_id`): a
+    /// turn started in it, or its CLI resumed it. `false` proves nothing: its CLI may not report
+    /// (no hooks), or an older app saved it.
+    pub fn conversation_seen(&self) -> bool {
+        self.conversation_seen
+    }
+
     /// The CLI options it is launched with.
     pub fn launch_options(&self) -> &LaunchOptions {
         &self.launch_options
@@ -359,6 +371,7 @@ impl Session {
             name: self.name.clone(),
             cwd: self.cwd().to_path_buf(),
             provider_session_id: self.provider_session_id.clone(),
+            conversation_seen: self.conversation_seen,
             launch_options: self.launch_options.clone(),
             status: self.status.clone(),
             tab_order: self.tab_order,
@@ -501,6 +514,7 @@ impl Session {
                 .provider_session_id
                 .as_ref()
                 .map(|id| id.as_str().to_owned()),
+            conversation_seen: self.conversation_seen,
             name: self.name.as_ref().map(|name| name.as_str().to_owned()),
             options: self.launch_options.clone(),
             cols,
@@ -615,7 +629,7 @@ impl Session {
         if let Some(previous) = &previous {
             self.retired_terminals.push(previous.clone());
         }
-        self.provider_session_id = ProviderSessionId::for_new_session(self.provider);
+        self.follow(ProviderSessionId::for_new_session(self.provider));
         self.status = SessionStatus::Starting;
         self.status_since = at;
         self.last_active_at = at;
@@ -708,7 +722,7 @@ impl Session {
                 self.id.to_string(),
             )),
             None => {
-                self.provider_session_id = Some(id.clone());
+                self.follow(Some(id.clone()));
                 Ok(Some(ProviderSessionBound {
                     session_id: self.id,
                     provider_session_id: id,
@@ -778,13 +792,16 @@ impl Session {
             self.work_in(cwd, source, report.at)
         });
         let bound = self.follow_cli_session(report);
+        self.see_conversation(report);
         let status = match report.activity {
             SessionActivity::Working => SessionStatus::Working,
             SessionActivity::Waiting(reason) => SessionStatus::Waiting { reason },
             SessionActivity::Prompted => SessionStatus::Waiting {
                 reason: WaitReason::Permission,
             },
-            SessionActivity::Idle | SessionActivity::Started => SessionStatus::Idle,
+            SessionActivity::Idle | SessionActivity::Started | SessionActivity::Resumed => {
+                SessionStatus::Idle
+            }
             SessionActivity::Ended
                 if self.is_its_cli_session(report.provider_session_id.as_deref()) =>
             {
@@ -949,7 +966,7 @@ impl Session {
     /// later resume refer to that one. `None` when nothing changes (no id named, or the same).
     fn follow_cli_session(&mut self, report: &ReportedActivity) -> Option<ProviderSessionBound> {
         let names_its_conversation = match self.provider {
-            ProviderKind::Claude => report.activity == SessionActivity::Started,
+            ProviderKind::Claude => report.activity.starts_conversation(),
             ProviderKind::Codex => true,
         };
         let reported = report
@@ -960,11 +977,32 @@ impl Session {
         if self.provider_session_id.as_ref() == Some(&reported) {
             return None;
         }
-        self.provider_session_id = Some(reported.clone());
+        self.follow(Some(reported.clone()));
         Some(ProviderSessionBound {
             session_id: self.id,
             provider_session_id: reported,
         })
+    }
+
+    /// Its CLI session is another one now, with no conversation seen in it yet.
+    fn follow(&mut self, provider_session_id: Option<ProviderSessionId>) {
+        self.provider_session_id = provider_session_id;
+        self.conversation_seen = false;
+    }
+
+    /// Remembers that its CLI session has a conversation when `report`, which must name that very
+    /// session, shows it.
+    fn see_conversation(&mut self, report: &ReportedActivity) {
+        let own = self
+            .provider_session_id
+            .as_ref()
+            .map(ProviderSessionId::as_str);
+        if report.activity.shows_a_conversation()
+            && own.is_some()
+            && report.provider_session_id.as_deref() == own
+        {
+            self.conversation_seen = true;
+        }
     }
 
     /// Sets an activity status; the change asks for attention when it waits for the user, or

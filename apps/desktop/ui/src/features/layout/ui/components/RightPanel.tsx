@@ -13,6 +13,8 @@ export interface RightPanelTab {
   id: string;
   labelKey: TranslationKey;
   icon: LucideIcon;
+  /** What the tab says besides its name (how many are new); part of its accessible name. */
+  badge?: ReactNode;
   /** Without it, the tab shows a placeholder. */
   content?: ReactNode;
 }
@@ -54,7 +56,7 @@ export function RightPanel({ tabs, layoutKey = null }: { tabs: readonly RightPan
     useRightPanelStore.getState().switchTo(layoutKey);
   }, [layoutKey]);
 
-  const dockTabs: DockPanelTab[] = tabs.map(({ id, labelKey, icon, content }) => ({ id, label: t(labelKey), icon, content }));
+  const dockTabs: DockPanelTab[] = tabs.map(({ labelKey, ...tab }) => ({ ...tab, label: t(labelKey) }));
   const labels: DockPanelLabels = {
     panel: t("layout.rightPanel.label"),
     tabs: t("layout.rightPanel.tabsLabel"),

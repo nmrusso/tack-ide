@@ -5,7 +5,8 @@
 use std::path::PathBuf;
 
 use providers::{
-    ClaudeHook, ClaudeHookEvent, ClaudePermissionRequest, ClaudeSubagent, ProviderActivity,
+    ClaudeAgentAnswer, ClaudeHook, ClaudeHookEvent, ClaudePermissionRequest, ClaudeSubagent,
+    ProviderActivity,
 };
 use serde_json::{Value, json};
 
@@ -103,7 +104,10 @@ fn tools_inside_a_subagent_name_it() {
     assert!(pre.tool_input["command"].is_string());
 
     let post = decode(fixture("post_tool_use_in_subagent")).hook;
-    let ClaudeHook::PostToolUse { tool, duration_ms } = post else {
+    let ClaudeHook::PostToolUse {
+        tool, duration_ms, ..
+    } = post
+    else {
         panic!("not PostToolUse");
     };
     assert_eq!(
@@ -206,12 +210,75 @@ fn subagent_stop_points_at_its_transcript() {
 
 #[test]
 fn post_tool_use_of_the_agent_tool_ends_the_launch() {
-    let ClaudeHook::PostToolUse { tool, .. } = decode(fixture("post_tool_use_agent")).hook else {
+    let ClaudeHook::PostToolUse { tool, agent, .. } = decode(fixture("post_tool_use_agent")).hook
+    else {
         panic!("not PostToolUse");
     };
 
     assert!(tool.launches_subagent());
     assert_eq!(tool.subagent, None);
+    let agent = agent.expect("the call's answer");
+    assert!(agent.is_completed());
+    assert_eq!(agent.agent_id.as_deref(), Some(SUBAGENT_ID));
+}
+
+/// The `Agent` call's `PostToolUse` with another `tool_response` (`None`: without one).
+fn agent_answer(response: Option<Value>) -> Option<ClaudeAgentAnswer> {
+    let mut payload = fixture("post_tool_use_agent");
+    let fields = payload.as_object_mut().expect("an object");
+    fields.remove("tool_response");
+    if let Some(response) = response {
+        fields.insert("tool_response".to_owned(), response);
+    }
+    let ClaudeHook::PostToolUse { agent, .. } = decode(payload).hook else {
+        panic!("not PostToolUse");
+    };
+    agent
+}
+
+#[test]
+fn an_agent_call_that_only_launched_its_subagent_is_not_completed() {
+    // The shape of a background launch in real transcripts (`toolUseResult`).
+    let launched = agent_answer(Some(json!({
+        "isAsync": true,
+        "status": "async_launched",
+        "agentId": SUBAGENT_ID,
+        "outputFile": "/tmp/tasks/a.output"
+    })))
+    .expect("an answer");
+
+    assert!(!launched.is_completed());
+    assert_eq!(launched.agent_id.as_deref(), Some(SUBAGENT_ID));
+}
+
+#[test]
+fn an_agent_answer_of_another_shape_is_read_as_far_as_it_goes() {
+    for unreadable in [
+        None,
+        Some(json!("done")),
+        Some(json!([1])),
+        Some(Value::Null),
+    ] {
+        assert_eq!(agent_answer(unreadable.clone()), None, "{unreadable:?}");
+    }
+    let partial = agent_answer(Some(json!({ "status": "completed", "agentId": 7 })));
+    assert_eq!(
+        partial,
+        Some(ClaudeAgentAnswer {
+            status: Some("completed".to_owned()),
+            agent_id: None,
+        })
+    );
+}
+
+#[test]
+fn only_an_agent_call_has_an_agent_answer() {
+    let mut payload = fixture("post_tool_use_agent");
+    payload["tool_name"] = json!("Bash");
+    let ClaudeHook::PostToolUse { agent, .. } = decode(payload).hook else {
+        panic!("not PostToolUse");
+    };
+    assert_eq!(agent, None);
 }
 
 #[test]
@@ -227,7 +294,13 @@ fn notification_of_a_permission_prompt() {
 
 #[test]
 fn stop_and_session_end() {
-    assert_eq!(decode(fixture("stop")).hook, ClaudeHook::Stop);
+    let ClaudeHook::Stop {
+        last_assistant_message: Some(answer),
+    } = decode(fixture("stop")).hook
+    else {
+        panic!("not a Stop with its answer");
+    };
+    assert!(answer.starts_with("Hay 2 archivos .txt"), "{answer}");
     assert_eq!(
         decode(fixture("session_end")).hook,
         ClaudeHook::SessionEnd {

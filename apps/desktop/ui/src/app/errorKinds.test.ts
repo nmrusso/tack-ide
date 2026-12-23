@@ -8,6 +8,9 @@ const { isCatalogCommandError } = await vi.importActual<typeof import("@/feature
 const { isChangesCommandError } = await vi.importActual<typeof import("@/features/changes/adapters/changesApi")>(
   "@/features/changes/adapters/changesApi",
 );
+const { isDocumentCommandError } = await vi.importActual<typeof import("@/features/documents/adapters/documentsApi")>(
+  "@/features/documents/adapters/documentsApi",
+);
 const { isFilesCommandError } = await vi.importActual<typeof import("@/features/files/adapters/filesApi")>("@/features/files/adapters/filesApi");
 const { isLanguageCommandError } = await vi.importActual<typeof import("@/features/language/adapters/languageApi")>(
   "@/features/language/adapters/languageApi",
@@ -46,6 +49,9 @@ const cases = [
   ["workflows", "internal", isWorkflowCommandError, "workflows.errors.internal"],
   ["files", "internal", isFilesCommandError, "files.errors.internal"],
   ["language", "internal", isLanguageCommandError, null],
+  // A session's documents.
+  ["documents", "notRecorded", isDocumentCommandError, "documents.errors.notRecorded"],
+  ["documents", "executable", isDocumentCommandError, "documents.errors.executable"],
 ] as const;
 
 describe("new backend error kinds", () => {

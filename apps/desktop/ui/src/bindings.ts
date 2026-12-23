@@ -19,6 +19,12 @@ export const commands = {
 	 */
 	setNotificationTexts: (command: AppNotificationTexts, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_notification_texts", { command }, options),
 	/**
+	 * The app shows dark or light from now on: the calling window takes that background (what shows
+	 * behind the page, while it is resized), and the next start opens in it. The page colors itself.
+	 * A failure is only logged: the theme the page shows does not depend on it.
+	 */
+	setWindowTheme: (theme: WindowTheme, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_window_theme", { theme }, options),
+	/**
 	 * Asks the release endpoint for a newer signed version: `null` when the app is up to date or
 	 * in-app updates are off (a `.deb`, or a build without the updater key). The release found is
 	 * the one `install_update` installs.
@@ -37,6 +43,12 @@ export const commands = {
 	 * one to be gone before taking over. The UI hears nothing back: the app exits.
 	 */
 	restartApp: (options?: InvokeOptions) => __TAURI_INVOKE<void>("restart_app", undefined, options),
+	/**
+	 * Opens an `http` or `https` address in the user's browser; `false` when it is anything else or
+	 * the browser could not be asked to (logged). The app's own command rather than the opener
+	 * plugin's: in an AppImage that one starts the browser with the AppImage's libraries.
+	 */
+	openWebPage: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_web_page", { url }, options),
 	/**
 	 * The page has shown (or dropped) the messages of an output channel up to here: a terminal's,
 	 * session's or run's output, or a language server's messages. Until it says so, whatever
@@ -243,8 +255,8 @@ export const commands = {
 	/** The subagents of a session, in the order they started; changes arrive as `agentsChanged`. */
 	listSessionAgents: (query: ListSessionAgentsQuery, options?: InvokeOptions) => __TAURI_INVOKE<AgentRunView_Serialize[]>("list_session_agents", { query }, options),
 	/**
-	 * Clears an ended subagent from its session's lists; `agentsChanged` reports it as `dismissed`.
-	 * A running one is rejected (`stillRunning`).
+	 * Clears an ended, stalled or silent subagent from its session's lists; `agentsChanged` reports
+	 * it as `dismissed`. One that runs or waits for the user is rejected (`stillRunning`).
 	 */
 	dismissAgent: (command: DismissAgentCommand, options?: InvokeOptions) => __TAURI_INVOKE<null>("dismiss_agent", { command }, options),
 	/**
@@ -297,6 +309,22 @@ export const commands = {
 	unwatchRoot: (command: UnwatchRootCommand, options?: InvokeOptions) => __TAURI_INVOKE<null>("unwatch_root", { command }, options),
 	/** Shows an entry (or the root) in the desktop file manager. */
 	revealInSystem: (command: RevealInSystemCommand, options?: InvokeOptions) => __TAURI_INVOKE<null>("reveal_in_system", { command }, options),
+	/**
+	 * The documents of a session (written, named in an answer, printed and clicked), the most recent
+	 * first.
+	 */
+	listDocuments: (query: ListDocumentsQuery, options?: InvokeOptions) => __TAURI_INVOKE<DocumentView[]>("list_documents", { query }, options),
+	/**
+	 * The content of a document of a session, read only: its text, an image as a data URL, or
+	 * `binary` / `tooLarge`. Refused for a path the session does not have.
+	 */
+	readDocument: (query: ReadDocumentQuery, options?: InvokeOptions) => __TAURI_INVOKE<FileContentView>("read_document", { query }, options),
+	/** The user clicked a path in the terminal of a session: records it and answers what it is. */
+	recordPrintedPath: (command: RecordPrintedPathCommand, options?: InvokeOptions) => __TAURI_INVOKE<DocumentView>("record_printed_path", { command }, options),
+	/** Opens a document of a session with the system's program for it; never something that would run. */
+	openDocument: (command: OpenDocumentCommand, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_document", { command }, options),
+	/** Shows a document of a session in the system's file manager. */
+	revealDocument: (command: RevealDocumentCommand, options?: InvokeOptions) => __TAURI_INVOKE<null>("reveal_document", { command }, options),
 	/**
 	 * What changed in the worktree `directory` is in: uncommitted (working tree vs `HEAD`,
 	 * untracked included) and on the branch (`HEAD` vs its merge-base with the base branch).
@@ -517,7 +545,7 @@ export const commands = {
 	openPreview: (command: OpenPreviewCommand_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PreviewView_Serialize>("open_preview", { command }, options),
 	/** Closes a preview. */
 	closePreview: (command: ClosePreviewCommand, options?: InvokeOptions) => __TAURI_INVOKE<null>("close_preview", { command }, options),
-	/** Moves a preview to its slot's rect (CSS pixels of the window). */
+	/** Moves a preview to its slot's rect (logical pixels of the window). */
 	setPreviewBounds: (command: SetPreviewBoundsCommand, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_preview_bounds", { command }, options),
 	/** Shows or hides a preview. */
 	setPreviewVisible: (command: SetPreviewVisibleCommand, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_preview_visible", { command }, options),
@@ -556,6 +584,7 @@ export const events = {
 	assistProgress: makeEvent<AssistProgressEvent_Serialize, AssistProgressEvent_Deserialize>("assist-progress"),
 	catalogChangedEvent: makeEvent<CatalogChangedEvent_Serialize, CatalogChangedEvent_Deserialize>("catalog-changed-event"),
 	changesUpdated: makeEvent<ChangesUpdatedEvent, ChangesUpdatedEvent>("changes-updated"),
+	documentsChanged: makeEvent<DocumentsChangedEvent, DocumentsChangedEvent>("documents-changed"),
 	filesChangedEvent: makeEvent<FilesChangedEvent, FilesChangedEvent>("files-changed-event"),
 	focusSession: makeEvent<FocusSessionEvent, FocusSessionEvent>("focus-session"),
 	pendingRequestsChanged: makeEvent<PendingRequestsChangedEvent_Serialize, PendingRequestsChangedEvent_Deserialize>("pending-requests-changed"),
@@ -1741,7 +1770,7 @@ export type DiscardRestorableSessionsCommand = {
 	sessionIds: string[],
 };
 
-/**  Clear an ended subagent from the session's lists (sidebar and Subagents tab). */
+/**  Clear an ended, stalled or silent subagent from the session's lists (sidebar and Subagents tab). */
 export type DismissAgentCommand = {
 	sessionId: string,
 	agentId: string,
@@ -1750,6 +1779,81 @@ export type DismissAgentCommand = {
 /**  Clear every ended subagent of a session from its lists; running ones stay. */
 export type DismissFinishedAgentsCommand = {
 	sessionId: string,
+};
+
+/**  What a document command rejects with, for the UI: `{ kind, message }`. */
+export type DocumentCommandError = {
+	kind: DocumentErrorKind,
+	message: string,
+};
+
+export type DocumentErrorKind = 
+/**  The request itself is wrong (an id, or a text that is no path). */
+"invalidInput" | 
+/**  The session is not open. */
+"sessionNotFound" | 
+/**  A path of another machine: never touched. */
+"networkPath" | 
+/**  Nothing is there (any more). */
+"notFound" | 
+/**  A folder, a device, or something else in the place of the recorded file. */
+"notAFile" | 
+/**  The session does not have it. */
+"notRecorded" | 
+/**  A program, a script or a shortcut: not opened with the system. */
+"executable" | 
+/**  The file could not be read. */
+"unreadable" | 
+/**  The system could not be asked to open it. */
+"openFailed" | 
+/**  The file manager could not be asked to show it. */
+"revealFailed" | 
+/**  The database only accepts reads: nothing can be saved on this run. */
+"storageReadOnly" | 
+/**  The change could not be saved. */
+"storage" | 
+/**  The command's background task broke. */
+"internal";
+
+/**
+ *  How a document is shown: `"image"`, `"markdown"`, `"table"` (csv, tsv), `"text"`, or
+ *  `"system"` (only the system can open it: PDF, office, HTML…).
+ */
+export type DocumentKindView = "image" | "markdown" | "table" | "text" | "system";
+
+/**
+ *  Why a session has a document: its agent (or a subagent) `"written"` it, an answer `"named"`
+ *  it, or it was `"printed"` in the terminal and the user clicked it.
+ */
+export type DocumentOriginView = "written" | "named" | "printed";
+
+/**  A document of a session, as the UI lists it. Times are ms since the Unix epoch. */
+export type DocumentView = {
+	/**  Absolute and resolved: what the other document commands take. */
+	path: string,
+	name: string,
+	/**  The folder it is in. */
+	folder: string,
+	kind: DocumentKindView,
+	origin: DocumentOriginView,
+	firstAt: number | null,
+	lastAt: number | null,
+	/**  It is no longer there (or a link took its place): it cannot be opened. */
+	missing: boolean,
+};
+
+/**
+ *  `DocumentsChanged` as a typed Tauri event for the UI (`documents-changed`): list the documents
+ *  of `sessionId` again.
+ */
+export type DocumentsChangedEvent = {
+	sessionId: string,
+	/**
+	 *  The paths its agents wrote or named that it did not have, the most recent first: what a
+	 *  count of new documents adds. Empty for any other change (a known one again, one that is
+	 *  gone, one the user clicked).
+	 */
+	added: string[],
 };
 
 /**  Copy a file or folder next to itself as `name copy`, `name copy 2`… */
@@ -2392,6 +2496,11 @@ export type ListDirectoryQuery = {
 	showIgnored: boolean,
 };
 
+/**  The documents of a session, the most recent first. */
+export type ListDocumentsQuery = {
+	sessionId: string,
+};
+
 /**  Every pending request of every session, oldest first. */
 export type ListPendingRequestsQuery = Record<string, never>;
 
@@ -2631,6 +2740,16 @@ export type NotebookEditModeView =
 "insert" | "delete";
 
 /**
+ *  Open a document of a session with the system's program for it. Never a program, a script or a
+ *  shortcut, whoever recorded it.
+ */
+export type OpenDocumentCommand = {
+	sessionId: string,
+	/**  As the list gives it. */
+	path: string,
+};
+
+/**
  *  The editor opened a document: make sure the server for its language runs in the root
  *  (start it if needed) and register the document on it.
  */
@@ -2644,13 +2763,13 @@ export type OpenLanguageDocumentCommand = {
 };
 
 /**
- *  Open a preview at `bounds` (the pane slot's rect, CSS pixels of the window) on run `runId`'s
+ *  Open a preview at `bounds` (the pane slot's rect, logical pixels of the window) on run `runId`'s
  *  URL, or on `url` (a loopback page). Its profile (cookies, storage) is `worktree`'s.
  */
 export type OpenPreviewCommand = OpenPreviewCommand_Serialize | OpenPreviewCommand_Deserialize;
 
 /**
- *  Open a preview at `bounds` (the pane slot's rect, CSS pixels of the window) on run `runId`'s
+ *  Open a preview at `bounds` (the pane slot's rect, logical pixels of the window) on run `runId`'s
  *  URL, or on `url` (a loopback page). Its profile (cookies, storage) is `worktree`'s.
  */
 export type OpenPreviewCommand_Deserialize = {
@@ -2662,7 +2781,7 @@ export type OpenPreviewCommand_Deserialize = {
 };
 
 /**
- *  Open a preview at `bounds` (the pane slot's rect, CSS pixels of the window) on run `runId`'s
+ *  Open a preview at `bounds` (the pane slot's rect, logical pixels of the window) on run `runId`'s
  *  URL, or on `url` (a loopback page). Its profile (cookies, storage) is `worktree`'s.
  */
 export type OpenPreviewCommand_Serialize = {
@@ -3742,6 +3861,13 @@ export type ReadCatalogItemQuery = {
 	path: string,
 };
 
+/**  The content of a document of a session, to show it: read only. */
+export type ReadDocumentQuery = {
+	sessionId: string,
+	/**  As the list gives it. */
+	path: string,
+};
+
 /**  One side of a file diff: the file at a revision, or on disk. */
 export type ReadFileAtRevisionQuery = ReadFileAtRevisionQuery_Serialize | ReadFileAtRevisionQuery_Deserialize;
 
@@ -3867,6 +3993,19 @@ export type RecentProjectView = {
 	 *  (exact: milliseconds stay far below 2^53).
 	 */
 	lastOpenedAt: number,
+};
+
+/**
+ *  The user clicked a path in the terminal of a session: any regular file, a document or not, is
+ *  the session's from now on.
+ */
+export type RecordPrintedPathCommand = {
+	sessionId: string,
+	/**
+	 *  As printed: absolute, `~/…`, a `file://` address or relative to where the session works,
+	 *  with or without the line it points at.
+	 */
+	path: string,
 };
 
 /**
@@ -4349,6 +4488,13 @@ export type RestoreSessionCommand = {
 export type RestoreSessionSetCommand = {
 	setId: string,
 	forget: boolean,
+};
+
+/**  Show a document of a session in the system's file manager. */
+export type RevealDocumentCommand = {
+	sessionId: string,
+	/**  As the list gives it. */
+	path: string,
 };
 
 /**  Show an entry in the desktop file manager. */
@@ -6567,6 +6713,11 @@ export type WatchRootCommand = {
 	/**  Absolute path of the tree root; nothing outside it can be touched. */
 	root: string,
 };
+
+/**  What the app shows: the theme chosen in Settings → Appearance, or the system's on System. */
+export type WindowTheme = 
+/**  Until another is chosen. */
+"dark" | "light";
 
 /**  What a workflow command rejects with, for the UI: `{ kind, message }`. */
 export type WorkflowCommandError = {

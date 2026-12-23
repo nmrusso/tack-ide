@@ -50,7 +50,7 @@ describe("SessionStatusBadge", () => {
   it("draws work in the background as a ring, told apart from the main agent's dot by its shape", () => {
     const { container } = render(<SessionStatusBadge status={{ state: "idle" }} subagents="working" variant="dot" />);
 
-    expect(container.querySelector(".border-sky-500.bg-transparent")).toBeInTheDocument();
+    expect(container.querySelector(".border-info.bg-transparent")).toBeInTheDocument();
   });
 
   it.each(cases)("maps %o to its label and tone", (status, label, tone) => {

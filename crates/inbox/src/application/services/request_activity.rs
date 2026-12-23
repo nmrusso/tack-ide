@@ -74,7 +74,7 @@ impl RequestActivity {
             ClaudeHook::PostToolUse { tool, .. } | ClaudeHook::PostToolUseFailure { tool, .. } => {
                 finished(tool)
             }
-            ClaudeHook::Stop => Self::Signal(RequestSignal::TurnEnded),
+            ClaudeHook::Stop { .. } => Self::Signal(RequestSignal::TurnEnded),
             ClaudeHook::SubagentStop { subagent, .. } => {
                 Self::Signal(RequestSignal::SubagentStopped {
                     agent_id: subagent.agent_id.clone(),

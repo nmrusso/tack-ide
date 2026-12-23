@@ -1,12 +1,15 @@
 //! Translates a provider's activity into subagent signals (TECHNICAL.md §3.5 Agents, the hook
-//! table): `PreToolUse(Agent)` → a launch request; `PostToolUseFailure(Agent)` → that launch
-//! failed; `SubagentStart` → started; tool hooks carrying an `agent_id` (a failed tool too) →
+//! table): `PreToolUse(Agent)` → a launch request; `PostToolUse(Agent)` → that launch ended,
+//! and its subagent too when the answer says `completed`; `PostToolUseFailure(Agent)` → that
+//! launch failed; `SubagentStart` → started; tool hooks carrying an `agent_id` (a failed tool too) →
 //! that subagent's tools; `SubagentStop` → stopped; `Stop` → the main agent's
 //! turn ended; `SessionEnd` → the session ended. Anything else says nothing about subagents.
 
 use std::path::{Path, PathBuf};
 
-use providers::{ClaudeHook, ClaudeHookEvent, ClaudeSubagent, ClaudeToolUse, ProviderActivity};
+use providers::{
+    ClaudeAgentAnswer, ClaudeHook, ClaudeHookEvent, ClaudeSubagent, ClaudeToolUse, ProviderActivity,
+};
 use serde_json::Value;
 
 use crate::domain::model::agent_id::AgentId;
@@ -53,7 +56,11 @@ fn of_claude(event: &ClaudeHookEvent) -> Vec<AgentSignal> {
                 signals.push(launch_requested(tool));
             }
         }
-        ClaudeHook::PostToolUse { tool, .. } => {
+        ClaudeHook::PostToolUse {
+            tool,
+            agent: answer,
+            ..
+        } => {
             if let Some(agent) = tool.subagent.as_ref().and_then(agent) {
                 signals.push(AgentSignal::ToolFinished {
                     agent,
@@ -64,6 +71,11 @@ fn of_claude(event: &ClaudeHookEvent) -> Vec<AgentSignal> {
             if let (true, Some(tool_use_id)) = (tool.launches_subagent(), &tool.tool_use_id) {
                 signals.push(AgentSignal::LaunchEnded {
                     tool_use_id: tool_use_id.clone(),
+                    agent_id: answer
+                        .as_ref()
+                        .and_then(|answer| answer.agent_id.as_deref())
+                        .and_then(|id| AgentId::parse(id).ok()),
+                    completed: answer.as_ref().is_some_and(ClaudeAgentAnswer::is_completed),
                 });
             }
         }
@@ -105,7 +117,7 @@ fn of_claude(event: &ClaudeHookEvent) -> Vec<AgentSignal> {
                 last_message: last_assistant_message.clone(),
             }));
         }
-        ClaudeHook::Stop => signals.push(AgentSignal::TurnEnded),
+        ClaudeHook::Stop { .. } => signals.push(AgentSignal::TurnEnded),
         ClaudeHook::SessionEnd { .. } => signals.push(AgentSignal::SessionEnded),
         _ => {}
     }

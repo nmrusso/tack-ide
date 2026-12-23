@@ -156,6 +156,28 @@ describe("ResizeHandle", () => {
     expect(changes).not.toHaveBeenCalled();
   });
 
+  it("tells the start of a press, and a press released where it began from a drag", async () => {
+    const onDragStart = vi.fn();
+    const onPress = vi.fn();
+    await mount(200, { onDragStart, onPress }).rendered;
+
+    fireEvent.pointerDown(handle(), { button: 0, pointerId: 1, clientX: 500 });
+    expect(onDragStart).toHaveBeenCalledTimes(1);
+    fireEvent.pointerMove(handle(), { pointerId: 1, clientX: 502 });
+    fireEvent.pointerUp(handle(), { pointerId: 1, clientX: 502 });
+    expect(onPress).toHaveBeenCalledTimes(1);
+
+    // Dragged away and back: a drag, not a press.
+    fireEvent.pointerDown(handle(), { button: 0, pointerId: 1, clientX: 500 });
+    fireEvent.pointerMove(handle(), { pointerId: 1, clientX: 530 });
+    fireEvent.pointerMove(handle(), { pointerId: 1, clientX: 500 });
+    fireEvent.pointerUp(handle(), { pointerId: 1, clientX: 500 });
+    // Cancelled: neither.
+    fireEvent.pointerDown(handle(), { button: 0, pointerId: 1, clientX: 500 });
+    fireEvent.pointerCancel(handle(), { pointerId: 1, clientX: 500 });
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores other buttons and other pointers", async () => {
     const { changes, rendered } = mount(200);
     await rendered;

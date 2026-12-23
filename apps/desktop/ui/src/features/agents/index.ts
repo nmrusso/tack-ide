@@ -9,6 +9,7 @@
  *   named, described and marked.
  * - `SessionActivityBadge`: a session's dot or badge, with what its subagents do (use it wherever a session is
  *   drawn); `subagentsActivity(runs)`, `useSubagentsActivity(sessionId)`: that part alone.
+ * - `ClearSubagentButton`: takes an ended, stalled or silent run out of the lists.
  * - `SubagentCounter`, `AgentWorktree`: a session's active subagents, and the worktree a run works in.
  * - `SubagentsPanel`: the right panel's Subagents tab, for the work context it is given (`RequestNotice`: what
  *   shows the request a waiting one has, handed in by the workbench).
@@ -18,6 +19,7 @@
  */
 export type { AgentRun } from "./domain/types";
 export { AgentWorktree } from "./ui/components/AgentWorktree";
+export { ClearSubagentButton } from "./ui/components/ClearSubagentButton";
 export { AgentStatusMark } from "./ui/components/AgentStatusMark";
 export { SessionActivityBadge } from "./ui/components/SessionActivityBadge";
 export { agentLabel, agentStatusText } from "./domain/describeAgentRun";

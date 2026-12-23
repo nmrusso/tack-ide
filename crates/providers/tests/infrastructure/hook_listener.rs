@@ -40,7 +40,7 @@ fn a_hook_frame_becomes_activity_of_its_session() {
     let ProviderActivity::Claude(claude) = event.activity else {
         panic!("not a Claude activity");
     };
-    assert_eq!(claude.hook, ClaudeHook::Stop);
+    assert!(matches!(claude.hook, ClaudeHook::Stop { .. }));
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn bad_frames_are_dropped_and_the_listener_keeps_serving() {
     let ProviderActivity::Claude(claude) = event.activity else {
         panic!("not a Claude activity");
     };
-    assert_eq!(claude.hook, ClaudeHook::Stop);
+    assert!(matches!(claude.hook, ClaudeHook::Stop { .. }));
     assert_no_more_events(&mut on.events);
 }
 

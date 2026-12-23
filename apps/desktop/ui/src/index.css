@@ -4,7 +4,10 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  /* Native controls and scroll bars. */
+  color-scheme: light;
   --radius: 0.5rem;
+  /* Light surfaces, from the page (white) to a chosen row: each step shows on the one before. */
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -13,46 +16,67 @@
   --popover-foreground: oklch(0.145 0 0);
   --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
+  --secondary: oklch(0.94 0 0);
   --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
+  --muted: oklch(0.955 0 0);
+  --muted-foreground: oklch(0.485 0 0);
+  --accent: oklch(0.93 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --sidebar: oklch(0.985 0 0);
+  --destructive: oklch(0.485 0.21 27.3);
+  --border: oklch(0.88 0 0);
+  --input: oklch(0.8 0 0);
+  --ring: oklch(0.6 0 0);
+  --sidebar: oklch(0.975 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-border: oklch(0.88 0 0);
   /* Git status (file tree colors, editor gutter): new, modified, conflicted, deleted. */
-  --git-added: oklch(0.56 0.15 145);
-  --git-modified: oklch(0.62 0.14 70);
-  --git-conflicted: oklch(0.58 0.22 27);
-  --git-deleted: oklch(0.58 0.22 27);
+  --git-added: oklch(0.47 0.13 145);
+  --git-modified: oklch(0.51 0.11 70);
+  --git-conflicted: oklch(0.485 0.2 27);
+  --git-deleted: oklch(0.485 0.2 27);
   /* Resources: a figure worth a look (high) and one to act on (critical). */
-  --usage-high: oklch(0.6 0.15 65);
-  --usage-critical: oklch(0.58 0.22 27);
-  /* Status: something to look at (warning) and something that went well (success). Text in them stays
-     AA (4.5:1) on every surface and on a chip tinted with them up to 25 %; danger is `--destructive`. */
-  --warning: oklch(0.47 0.14 50);
-  --success: oklch(0.45 0.1 165);
+  --usage-high: oklch(0.515 0.12 60);
+  --usage-critical: oklch(0.53 0.2 27);
+  /* Status: something to look at (warning), something that went well (success) and something going on
+     or worth knowing (info). Text in them stays AA (4.5:1) on every surface and on a chip tinted with
+     them (warning and success up to 25 %, info 15 %); danger is `--destructive`. */
+  --warning: oklch(0.445 0.12 50);
+  --success: oklch(0.42 0.1 165);
+  --info: oklch(0.47 0.13 242);
+  /* A merged pull request; the mark of each provider. */
+  --merged: oklch(0.525 0.2 293);
+  --provider-claude: oklch(0.62 0.17 45);
+  --provider-codex: oklch(0.55 0.14 240);
   /* Side panels: the tab in front of a strip (underline, background), striped list rows, and the
      accent of each section kind (headings tinted with it; text stays the foreground, AA). */
   --tab-indicator: oklch(0.55 0.18 255);
   --tab-active: oklch(0 0 0 / 7%);
   --row-alt: oklch(0 0 0 / 3.5%);
-  --section-amber: oklch(0.66 0.15 70);
-  --section-blue: oklch(0.58 0.16 255);
+  --section-amber: oklch(0.63 0.14 70);
+  --section-blue: oklch(0.51 0.17 255);
   --section-violet: oklch(0.56 0.18 295);
   --section-green: oklch(0.58 0.14 150);
   --section-teal: oklch(0.6 0.1 195);
   --section-rose: oklch(0.6 0.2 15);
   --section-slate: oklch(0.55 0.02 260);
+  /* Code (shared/lib/codemirror/tokens.css): the editor, code blocks, and the diff in light. */
+  --code-keyword: oklch(0.525 0.22 303);
+  --code-string: oklch(0.485 0.13 150);
+  --code-number: oklch(0.51 0.14 45);
+  --code-comment: oklch(0.495 0 0);
+  --code-function: oklch(0.505 0.19 262);
+  --code-type: oklch(0.5 0.11 75);
+  --code-property: oklch(0.485 0.1 215);
+  --code-tag: oklch(0.52 0.2 27);
+  --code-escape: oklch(0.52 0.19 355);
+  --code-link: oklch(0.495 0.15 250);
+  --code-punctuation: oklch(0.4 0 0);
+  --code-selection: oklch(0.94 0.035 250);
+  --code-match: oklch(0.94 0.13 100);
 }
 
 .dark {
+  color-scheme: dark;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -82,6 +106,10 @@
   --usage-critical: oklch(0.7 0.19 24);
   --warning: oklch(0.769 0.188 70.08);
   --success: oklch(0.696 0.17 162.48);
+  --info: oklch(0.685 0.169 237.323);
+  --merged: oklch(0.606 0.25 292.717);
+  --provider-claude: oklch(0.75 0.183 55.934);
+  --provider-codex: oklch(0.746 0.16 232.661);
   --tab-indicator: oklch(0.72 0.15 250);
   --tab-active: oklch(1 0 0 / 9%);
   --row-alt: oklch(1 0 0 / 4%);
@@ -92,6 +120,19 @@
   --section-teal: oklch(0.76 0.11 195);
   --section-rose: oklch(0.72 0.17 15);
   --section-slate: oklch(0.7 0.02 260);
+  --code-keyword: #c084fc;
+  --code-string: #86efac;
+  --code-number: #fdba74;
+  --code-comment: #737373;
+  --code-function: #93c5fd;
+  --code-type: #fde047;
+  --code-property: #67e8f9;
+  --code-tag: #f87171;
+  --code-escape: #f9a8d4;
+  --code-link: #67e8f9;
+  --code-punctuation: #d4d4d4;
+  --code-selection: color-mix(in oklch, var(--ring) 40%, transparent);
+  --code-match: color-mix(in oklch, var(--ring) 35%, transparent);
 }
 
 @theme inline {
@@ -128,6 +169,10 @@
   --color-usage-critical: var(--usage-critical);
   --color-warning: var(--warning);
   --color-success: var(--success);
+  --color-info: var(--info);
+  --color-merged: var(--merged);
+  --color-provider-claude: var(--provider-claude);
+  --color-provider-codex: var(--provider-codex);
   --color-tab-indicator: var(--tab-indicator);
   --color-tab-active: var(--tab-active);
   --color-row-alt: var(--row-alt);
@@ -161,7 +206,6 @@
 /* Pane grid (dockview) in the app's colors: slim pane headers, thin separators, and the
    drop zone highlighted while a pane header is dragged. */
 .dockview-theme-app {
-  color-scheme: dark;
   --dv-paneview-active-outline-color: var(--ring);
   --dv-tabs-and-actions-container-font-size: 12px;
   --dv-tabs-and-actions-container-height: 26px;

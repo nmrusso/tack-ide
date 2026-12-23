@@ -10,7 +10,7 @@ export type PanelSide = "left" | "right";
 export interface SidePanelLayout {
   /** Width the user chose, in CSS pixels. */
   width: number;
-  /** Hidden behind a thin rail. */
+  /** Hidden completely; `width` is then its last width. */
   collapsed: boolean;
 }
 
@@ -24,15 +24,20 @@ export interface PanelLayout {
 /** What the widths depend on. */
 export type SidePanels = Pick<PanelLayout, PanelSide>;
 
-// The right panel fits its five tab names (English and Spanish) by default.
+// The right panel shows its six tabs as icons by default: their names need about 475 px (Compact tabs, Auto).
 export const DEFAULT_PANEL_WIDTH: Readonly<Record<PanelSide, number>> = { left: 256, right: 392 };
 export const MIN_PANEL_WIDTH = 180;
 /** A side panel never takes more than this share of the window. */
 const MAX_PANEL_SHARE = 0.5;
 /** Room the pane grid keeps in the center, whatever the panels ask for. */
 export const MIN_CENTER_WIDTH = 320;
-/** Width of a collapsed panel's rail. */
-export const RAIL_WIDTH = 28;
+/** Dragged narrower than this, a panel hides. */
+const HIDE_BELOW_WIDTH = MIN_PANEL_WIDTH / 2;
+/**
+ * Width of the strip at the window's edge that brings a hidden panel back. It lies over the center
+ * pane's edge (a scroll bar on the right), so it stays narrower than a scroll bar.
+ */
+export const EDGE_HANDLE_WIDTH = 6;
 
 export const DEFAULT_SIDEBAR_SPLIT = 0.4;
 /** Smallest share either section of the left sidebar can get. */
@@ -50,11 +55,11 @@ const clamp = (value: number, min: number, max: number) => Math.min(Math.max(val
 
 export const clampSidebarSplit = (ratio: number) => clamp(ratio, MIN_SIDEBAR_SPLIT, 1 - MIN_SIDEBAR_SPLIT);
 
-/** Width each side takes in a window `windowWidth` wide (a collapsed one, its rail). */
+/** Width each side takes in a window `windowWidth` wide (a hidden one, none). */
 export function effectivePanelWidths(layout: SidePanels, windowWidth: number): Record<PanelSide, number> {
   const half = Math.floor(windowWidth * MAX_PANEL_SHARE);
   const wanted = (side: PanelSide) =>
-    layout[side].collapsed ? RAIL_WIDTH : clamp(layout[side].width, MIN_PANEL_WIDTH, half);
+    layout[side].collapsed ? 0 : clamp(layout[side].width, MIN_PANEL_WIDTH, half);
   const widths = { left: wanted("left"), right: wanted("right") };
   const overflow = widths.left + widths.right + MIN_CENTER_WIDTH - windowWidth;
   if (overflow <= 0) return widths;
@@ -76,6 +81,21 @@ export function maxPanelWidth(side: PanelSide, layout: SidePanels, windowWidth: 
   const otherWidth = effectivePanelWidths(layout, windowWidth)[other(side)];
   const room = windowWidth - MIN_CENTER_WIDTH - otherWidth;
   return Math.max(MIN_PANEL_WIDTH, Math.min(Math.floor(windowWidth * MAX_PANEL_SHARE), room));
+}
+
+/**
+ * What a drag that asks for `wanted` pixels makes of a panel: within its limits, or hidden once well
+ * below the minimum. Hidden, it keeps the width it had before the drag (`lastWidth`).
+ */
+export function draggedPanel(wanted: number, lastWidth: number, maxWidth: number): SidePanelLayout {
+  if (wanted < HIDE_BELOW_WIDTH) return { width: lastWidth, collapsed: true };
+  return { width: clamp(Math.round(wanted), MIN_PANEL_WIDTH, maxWidth), collapsed: false };
+}
+
+/** The strip each edge of the window keeps for its handle: only a hidden panel's, none while a pane is maximized. */
+export function edgeHandleRoom(layout: SidePanels, maximized: boolean): Record<PanelSide, number> {
+  const room = (side: PanelSide) => (layout[side].collapsed && !maximized ? EDGE_HANDLE_WIDTH : 0);
+  return { left: room("left"), right: room("right") };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;

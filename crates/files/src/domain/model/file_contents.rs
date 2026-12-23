@@ -18,16 +18,9 @@ pub enum FileContents {
 }
 
 impl FileContents {
-    /// A file of `size` bytes is not read at all: it is too large for the editor.
+    /// A file of `size` bytes is too large for the editor.
     pub fn exceeds_text_limit(size: u64) -> bool {
         size > MAX_TEXT_FILE_BYTES
-    }
-
-    pub fn too_large(size: u64) -> Self {
-        Self::TooLarge {
-            size,
-            limit: MAX_TEXT_FILE_BYTES,
-        }
     }
 
     /// Text when the bytes are UTF-8 with no NUL in the first KiBs; binary otherwise.
@@ -75,13 +68,6 @@ mod tests {
     fn files_over_the_limit_are_too_large() {
         assert!(!FileContents::exceeds_text_limit(MAX_TEXT_FILE_BYTES));
         assert!(FileContents::exceeds_text_limit(MAX_TEXT_FILE_BYTES + 1));
-        assert_eq!(
-            FileContents::too_large(MAX_TEXT_FILE_BYTES + 1),
-            FileContents::TooLarge {
-                size: MAX_TEXT_FILE_BYTES + 1,
-                limit: MAX_TEXT_FILE_BYTES
-            }
-        );
     }
 
     #[test]

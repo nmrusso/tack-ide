@@ -11,7 +11,7 @@
  * - `SessionWorkspace`: the center of the window (mounted while a project is open).
  * - `SessionSidebar`: the left sidebar (the work context's files, the sessions by project with their
  *   subagents); `slots` (`SessionSidebarSlots`) is what the composition root adds to it.
- * - `RIGHT_PANEL_TABS`: Changes, PRs, Subagents, Artifacts and Skills, each following the work context.
+ * - `RIGHT_PANEL_TABS`: Changes, PRs, Subagents, Artifacts, Documents and Skills, each following the work context.
  * - `ProjectSettingsDialog`: Project settings; `pages` (`ProjectSettingsPages`) are its Artifacts and
  *   Run pages, which the composition root passes.
  * - `ActiveSessionStatus`: the status bar's part about the active session.

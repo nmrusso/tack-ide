@@ -39,7 +39,7 @@ function AnnotationItem({ runId, annotation, index }: { runId: string; annotatio
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex items-center gap-1">
-            <span className="shrink-0 rounded-sm bg-sky-500/15 px-1 text-[10px] font-medium text-sky-500">
+            <span className="shrink-0 rounded-sm bg-info/15 px-1 text-[10px] font-medium text-info">
               {t("runs.annotations.badge", { index: index + 1, kind })}
             </span>
             {size !== null && <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{size}</span>}

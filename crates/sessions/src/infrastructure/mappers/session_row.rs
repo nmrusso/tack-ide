@@ -32,7 +32,7 @@ const INTERRUPTED: &str = "interrupted";
 /// the lifecycle as text with its detail in `exit_code` (exited) or `failure_message` (failed:
 /// a `LaunchFailureRecord`). `launch_options` is a `LaunchOptionsRecord` (NULL: the provider's
 /// defaults). `work_worktree` is the worktree it works in (NULL: none, or a row of an older
-/// app). Paths are stored as text: one that is not UTF-8 is refused (`NonUtf8Path`).
+/// app). `conversation_seen` is 0 for a row of an older app. Paths are stored as text: one that is not UTF-8 is refused (`NonUtf8Path`).
 /// What the agent was doing (`working`, `waiting`, `idle`) is saved as its state only: the
 /// reason of a wait is not, since nothing runs the CLI when the row is read again.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +52,7 @@ pub(crate) struct SessionRow {
     pub(crate) closed_at: Option<i64>,
     pub(crate) launch_options: Option<String>,
     pub(crate) work_worktree: Option<String>,
+    pub(crate) conversation_seen: bool,
 }
 
 impl SessionRow {
@@ -72,6 +73,7 @@ impl SessionRow {
             closed_at: row.try_get("closed_at")?,
             launch_options: row.try_get("launch_options")?,
             work_worktree: row.try_get("work_worktree")?,
+            conversation_seen: row.try_get("conversation_seen")?,
         })
     }
 
@@ -105,6 +107,7 @@ impl SessionRow {
                 .and_then(|name| SessionName::new(name).ok()),
             cwd: PathBuf::from(self.cwd),
             provider_session_id: self.provider_session_id.map(ProviderSessionId::existing),
+            conversation_seen: self.conversation_seen,
             status: status_of(&self.status, self.exit_code, self.failure_message),
             tab_order: u32::try_from(self.tab_order).map_err(|source| {
                 SessionRowError::TabOrder {
@@ -193,6 +196,7 @@ impl TryFrom<&Session> for SessionRow {
                 .map(NonUtf8Path::text_of)
                 .transpose()?
                 .map(ToOwned::to_owned),
+            conversation_seen: session.conversation_seen(),
         })
     }
 }

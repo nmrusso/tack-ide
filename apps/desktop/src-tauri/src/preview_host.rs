@@ -32,8 +32,9 @@ use shared::{EventBus, FailureCause};
 use storage::{app_data_dir_in, create_own_private_dir};
 use tauri::webview::{NewWindowResponse, WebviewBuilder};
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Rect, Url, Webview, WebviewUrl, Wry,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Rect, Runtime, Url, Webview, WebviewUrl, Wry,
 };
+#[cfg(not(target_os = "linux"))]
 use tauri_plugin_opener::OpenerExt;
 
 /// The label of the app's own window and webview.
@@ -259,11 +260,29 @@ fn open_elsewhere(app: &AppHandle<Wry>, label: &str, guard: &NavigationGuard, ur
                 tracing::warn!(%error, "a preview's new window could not open in it");
             }
         });
-    } else if is_page_elsewhere(&url)
-        && let Err(error) = app.opener().open_url(url.as_str(), None::<&str>)
-    {
-        tracing::warn!(%error, "a preview's link could not open in the browser");
+    } else if is_page_elsewhere(&url) {
+        open_in_browser(app, &url);
     }
+}
+
+/// Opens a web page (`http` or `https`, nothing else) in the system's browser; `false` when it
+/// could not be asked to. On Linux not through the opener plugin, which starts the browser with
+/// the app's own environment: the AppImage's libraries, in an AppImage.
+pub fn open_in_browser<R: Runtime>(app: &AppHandle<R>, url: &Url) -> bool {
+    if !matches!(url.scheme(), "http" | "https") {
+        tracing::warn!(scheme = url.scheme(), "not a web page: not opened");
+        return false;
+    }
+    #[cfg(target_os = "linux")]
+    let opened = {
+        let _ = app;
+        process::open_with_desktop(url.as_str())
+    };
+    #[cfg(not(target_os = "linux"))]
+    let opened = app.opener().open_url(url.as_str(), None::<&str>);
+    opened
+        .inspect_err(|error| tracing::warn!(%error, "a link could not open in the browser"))
+        .is_ok()
 }
 
 /// A key as `KeyboardEvent.key` names it, from GDK's keyval name and its character.

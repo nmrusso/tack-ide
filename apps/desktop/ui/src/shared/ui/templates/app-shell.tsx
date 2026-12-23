@@ -1,30 +1,18 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/shared/lib/utils";
-import { PanelResizeHandle } from "./panel-resize-handle";
+import { PanelResizeHandle, type PanelResizeHandleProps } from "./panel-resize-handle";
 
-/** One side panel as the owner keeps it: what it holds, its size and state, its rail and splitter. */
+/** One side panel as the owner keeps it: what it holds, its size and state, its splitter. */
 export interface AppShellPanel {
-  /** Element id of the panel (what its splitter, rail and toggle buttons control). */
+  /** Element id of the panel (what its splitter and toggle buttons control). */
   id: string;
   content: ReactNode;
-  /** Its width on screen, in CSS pixels. */
+  /** Its width on screen, in CSS pixels (`0` while hidden). */
   width: number;
-  /** Hidden behind its rail (still mounted, so it keeps its state). */
+  /** Hidden (still mounted, so it keeps its state): it takes no room. */
   collapsed: boolean;
-  /** What the hidden panel leaves: something that shows it again (a thin full-height button). */
-  rail: ReactNode;
-  /** The splitter on its inner border. */
-  splitter: {
-    /** Accessible name. */
-    label: string;
-    min: number;
-    max: number;
-    onResize: (width: number) => void;
-    /** Double-click: back to the default width. */
-    onReset: () => void;
-    /** `Enter`: hide the panel. */
-    onCollapse: () => void;
-  };
+  /** The splitter on its inner border; at the window's edge while the panel is hidden. */
+  splitter: Omit<PanelResizeHandleProps, "side" | "panelId" | "collapsed" | "width" | "onGrow">;
 }
 
 export interface AppShellProps {
@@ -32,11 +20,11 @@ export interface AppShellProps {
   main: ReactNode;
   right: AppShellPanel;
   statusBar: ReactNode;
-  /** A center pane takes the window: both panels step aside (hidden, still mounted, no rail). */
+  /** A center pane takes the window: both panels step aside (hidden, still mounted, no splitter). */
   aside?: boolean;
   /**
-   * Hiding or showing a panel took the keyboard away (it was in the panel, on its splitter or on its
-   * rail): the owner gives it back.
+   * A panel hid or showed with the keyboard in it or on its splitter: the owner gives it back to what
+   * the user works in. Not when an arrow on the splitter showed it: the next ones resize it.
    */
   onFocusLost?: (() => void) | undefined;
 }
@@ -50,17 +38,23 @@ interface SidePanelProps {
 
 /**
  * One side panel's column: the panel (kept mounted while hidden, so it keeps its state) with its
- * splitter on the inner border, or the rail when it is hidden.
+ * splitter on the inner border. Hidden, the column has no width and the splitter lies over the
+ * center's edge: the same element, so a drag goes on across both.
  */
 function SidePanel({ side, panel, aside, onFocusLost }: SidePanelProps) {
-  const { id, content, width, collapsed, rail, splitter } = panel;
+  const { id, content, width, collapsed, splitter } = panel;
   const columnRef = useRef<HTMLDivElement>(null);
   const previous = useRef(collapsed);
+  /** An arrow on the splitter is showing the panel: a held one must not end up typed elsewhere. */
+  const growing = useRef(false);
 
-  // The keyboard was in what just hid (the panel, its splitter) or on what just went (the rail).
+  // The keyboard was in what just hid, or on the splitter that hid or showed it.
   useLayoutEffect(() => {
     if (previous.current === collapsed) return;
     previous.current = collapsed;
+    const keepsKeyboard = growing.current;
+    growing.current = false;
+    if (keepsKeyboard) return;
     const active = document.activeElement;
     if (!active || active === document.body || columnRef.current?.contains(active)) onFocusLost?.();
   }, [collapsed, onFocusLost]);
@@ -76,19 +70,17 @@ function SidePanel({ side, panel, aside, onFocusLost }: SidePanelProps) {
       >
         {content}
       </div>
-      {aside ? null : collapsed ? (
-        rail
-      ) : (
+      {!aside && (
         <PanelResizeHandle
+          {...splitter}
           side={side}
-          label={splitter.label}
           panelId={id}
+          collapsed={collapsed}
           width={width}
-          min={splitter.min}
-          max={splitter.max}
-          onResize={splitter.onResize}
-          onReset={splitter.onReset}
-          onCollapse={splitter.onCollapse}
+          onGrow={() => {
+            growing.current = true;
+            splitter.onExpand();
+          }}
         />
       )}
     </div>
@@ -97,7 +89,7 @@ function SidePanel({ side, panel, aside, onFocusLost }: SidePanelProps) {
 
 /**
  * Window layout: left panel | main | right panel, with the status bar along the bottom. Each side
- * panel is resizable from its inner border and can hide behind its rail; while `aside`, both step
+ * panel is resizable from its inner border and can hide completely; while `aside`, both step
  * aside and the center takes the window. The center only gets a new size: what it holds refits on
  * its own (each part watches its container).
  */

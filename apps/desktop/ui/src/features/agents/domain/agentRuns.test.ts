@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { agentRun } from "./agentRuns.fixtures";
-import { activeRuns, buildAgentTree, subagentsActivity, type AgentNode } from "./agentRuns";
+import { activeRuns, buildAgentTree, isAgentClearable, subagentsActivity, type AgentNode } from "./agentRuns";
 import type { AgentRun } from "./types";
 
 const WAITING: AgentRun["status"] = { state: "waiting", since: 0 };
@@ -19,6 +19,19 @@ describe("what a session's subagents do", () => {
     ["one waiting among working ones", [{ state: "running" }, WAITING, STALLED], "waiting"],
   ])("%s", (_, statuses, expected) => {
     expect(subagentsActivity(statuses.map((status, i) => agentRun({ id: `a${String(i)}`, status })))).toBe(expected);
+  });
+});
+
+describe("which subagents the user can clear from the lists (S24)", () => {
+  it.each<[AgentRun["status"], boolean]>([
+    [{ state: "running" }, false],
+    [WAITING, false],
+    [STALLED, true],
+    [{ state: "silent", since: 0 }, true],
+    [DONE, true],
+    [{ state: "failed", reason: "x" }, true],
+  ])("%o: %s", (status, expected) => {
+    expect(isAgentClearable(agentRun({ id: "a", status }))).toBe(expected);
   });
 });
 

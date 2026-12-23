@@ -27,6 +27,19 @@ export const settingsEs: Translated<typeof settingsEn> = {
     assistant: "Asistente",
   },
   appearance: {
+    theme: "Tema",
+    themeHint:
+      "Toda la aplicación, incluidas las terminales abiertas. Sistema sigue a tu sistema operativo. Los colores que definas en Terminal se mantienen en todos los temas. Se guarda en esta computadora.",
+    themes: {
+      dark: "Oscuro",
+      light: "Claro",
+      system: "Sistema",
+    },
+    interfaceSize: "Tamaño de la interfaz",
+    interfaceSizeHint:
+      "Todo lo que hay en la ventana: textos, íconos, paneles, editor y terminales. Automático la agranda en un monitor grande que tu sistema no escala. Se guarda en esta computadora.",
+    interfaceSizeAuto: "Automático ({{percent}} % en este monitor)",
+    interfaceSizePercent: "{{percent}} %",
     compactTabs: "Pestañas compactas en los paneles",
     compactTabsHint:
       "Muestra las pestañas del panel lateral solo con íconos (el nombre queda como descripción emergente). Automático lo hace cuando un grupo es demasiado angosto para los nombres. Se guarda en esta computadora.",

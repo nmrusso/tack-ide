@@ -1,6 +1,7 @@
 import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { PAGE_BACKGROUND, shownColorScheme } from "@/shared/lib/colorScheme";
 import type { DiffWindowState } from "../domain/types";
 
 /**
@@ -41,6 +42,8 @@ export async function openDiffWindow(title: string): Promise<void> {
     height: 760,
     minWidth: 480,
     minHeight: 320,
+    // Its page starts in the same theme: nothing else shows before it.
+    backgroundColor: PAGE_BACKGROUND[shownColorScheme()],
   });
   await new Promise<void>((resolve, reject) => {
     void created.once("tauri://created", () => {

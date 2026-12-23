@@ -3,6 +3,7 @@ import { useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, t
 import { useTranslation } from "react-i18next";
 import { ContextMenu } from "radix-ui";
 import type { DirectoryEntryView } from "@/bindings";
+import { changedRows } from "../../domain/changedRows";
 import { displayRows, folderOf, visibleRows } from "../../domain/fileTree";
 import { NO_DECORATIONS, type GitDecorations } from "../../domain/treeDecorations";
 import { useTreeMenu } from "../hooks/useTreeMenu";
@@ -35,10 +36,18 @@ interface FileTreeProps extends FileTreeCallbacks {
   decorations?: GitDecorations;
 }
 
+/** What the tree says when it shows only changes and has no row. */
+const NO_CHANGES_TEXT = {
+  pending: "files.tree.loading",
+  read: "files.tree.noChanges",
+  unavailable: "files.tree.changesUnavailable",
+} as const satisfies Record<GitDecorations["state"], string>;
+
 /**
- * The virtualized file tree: lazy folders, inline create/rename, context menu (`useTreeMenu`), drag &
- * drop move and the tree-scoped shortcuts (`F2`, `Del`, `Ctrl+N`, `Ctrl+Shift+N`, `Ctrl+D`), which only
- * apply while the tree has the focus. The tree keeps the focus itself and marks the selected row as active.
+ * The virtualized file tree: lazy folders (or, showing only changes, the rows of the git status),
+ * inline create/rename, context menu (`useTreeMenu`), drag & drop move and the tree-scoped shortcuts
+ * (`F2`, `Del`, `Ctrl+N`, `Ctrl+Shift+N`, `Ctrl+D`), which only apply while the tree has the focus. The
+ * tree keeps the focus itself and marks the selected row as active.
  */
 export function FileTree({ root, decorations = NO_DECORATIONS, onOpenFile, onPathMoved, onEscape }: FileTreeProps) {
   const { t } = useTranslation();
@@ -51,7 +60,13 @@ export function FileTree({ root, decorations = NO_DECORATIONS, onOpenFile, onPat
   const [dropFolder, setDropFolder] = useState<string | null>(null);
   const dragged = useRef<string | null>(null);
 
-  const rows = useMemo(() => visibleRows({ root, children, expanded }), [root, children, expanded]);
+  const onlyChanges = useFileTreeStore((s) => s.onlyChanges);
+  const changesCollapsed = useFileTreeStore((s) => s.changesCollapsed);
+  const rows = useMemo(
+    () =>
+      onlyChanges ? changedRows(root, decorations, changesCollapsed) : visibleRows({ root, children, expanded }),
+    [root, children, expanded, onlyChanges, decorations, changesCollapsed],
+  );
   const entryAt = (path: string | null) => rows.find((r) => r.entry.path === path)?.entry ?? null;
   const focusTree = () => {
     scrollRef.current?.focus();
@@ -181,9 +196,19 @@ export function FileTree({ root, decorations = NO_DECORATIONS, onOpenFile, onPat
     return folder ? { decoration: folder, label: t("changes.fileStatus.folder") } : null;
   };
 
+  const emptyText = onlyChanges
+    ? NO_CHANGES_TEXT[decorations.state]
+    : rootLoaded
+      ? "files.tree.emptyFolder"
+      : "files.tree.loading";
+  const saysEmpty = display.length === 0 || (!onlyChanges && !rootLoaded);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <FileTreeToolbar root={root} onCreate={(mode) => void menu.startCreate(mode, entryAt(selected))} />
+      {onlyChanges && decorations.truncated && (
+        <p className="px-2 pb-1 text-xs text-muted-foreground">{t("files.tree.changesTruncated")}</p>
+      )}
 
       <ContextMenu.Root>
         <ContextMenu.Trigger asChild>
@@ -205,11 +230,7 @@ export function FileTree({ root, decorations = NO_DECORATIONS, onOpenFile, onPat
               dropFolder === root && "bg-accent/40",
             )}
           >
-            {!rootLoaded ? (
-              <p className="px-2 py-1 text-xs text-muted-foreground">{t("files.tree.loading")}</p>
-            ) : display.length === 0 ? (
-              <p className="px-2 py-1 text-xs text-muted-foreground">{t("files.tree.emptyFolder")}</p>
-            ) : null}
+            {saysEmpty && <p className="px-2 py-1 text-xs text-muted-foreground">{t(emptyText)}</p>}
             <div role="none" className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
               {virtualizer.getVirtualItems().map((item) => {
                 const row = display[item.index];

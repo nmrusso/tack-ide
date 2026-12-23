@@ -20,5 +20,6 @@ mod notify_silent_agent;
 mod read_agent_transcript;
 mod record_agent_activity;
 mod resumed_agents;
+mod unreported_ends;
 mod watch_agent_transcript;
 mod worktree_attribution;

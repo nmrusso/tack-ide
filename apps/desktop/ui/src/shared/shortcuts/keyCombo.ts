@@ -1,7 +1,7 @@
 import { keyPlatform, type KeyPlatform } from "./keyPlatform";
 
 export interface KeyCombo {
-  /** Display-normalized key: `"K"`, `"Tab"`, `"F2"`, `"Esc"`, `"/"`, `"1"`. */
+  /** Display-normalized key: `"K"`, `"Tab"`, `"F2"`, `"Esc"`, `"/"`, `"1"`, `"Plus"` (`+` separates a combo's parts). */
   key: string;
   ctrl: boolean;
   alt: boolean;
@@ -34,6 +34,7 @@ const MAC_KEY_LABELS: Readonly<Record<string, string>> = {
   Del: "⌦",
   Esc: "⎋",
   Tab: "⇥",
+  Plus: "+",
 };
 
 /** Other names of a modifier a combo may use: the Mac's `Cmd` is `Meta`. */
@@ -45,6 +46,8 @@ const KEY_ALIASES: Record<string, string> = {
   tab: "Tab",
   enter: "Enter",
   space: "Space",
+  plus: "Plus",
+  "+": "Plus",
   delete: "Del",
   del: "Del",
   backspace: "Backspace",
@@ -106,7 +109,7 @@ export function parseKeyCombo(text: string): KeyCombo {
 
 /**
  * Hint parts in a fixed order, ready for `<kbd>` elements: `Ctrl`, `Alt`, `Shift`, `Meta`, key on
- * Linux; `⌃`, `⌥`, `⇧`, `⌘`, key on macOS (`↩`, `⌫`, `⌦`, `⎋`, `⇥` for its named keys).
+ * Linux; `⌃`, `⌥`, `⇧`, `⌘`, key on macOS (`↩`, `⌫`, `⌦`, `⎋`, `⇥`, `+` for its named keys).
  */
 export function keyComboParts(combo: KeyCombo, platform: KeyPlatform = keyPlatform()): string[] {
   const mac = platform === "mac";
@@ -203,7 +206,5 @@ export function keyComboFromEvent(event: KeyboardEvent): KeyCombo | null {
   } catch {
     return null;
   }
-  // `+` cannot be named: it separates the parts of a combo.
-  if (key === "+") return null;
   return { key, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey };
 }

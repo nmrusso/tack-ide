@@ -61,6 +61,11 @@ impl SessionChanges {
             .ok_or_else(|| SessionError::SessionNotFound(id))
     }
 
+    /// It is not open and never will be by itself (`SessionRepository::is_known_closed`).
+    pub(crate) fn is_known_closed(&self, id: SessionId) -> bool {
+        self.repository.is_known_closed(id)
+    }
+
     /// Every session this run knows (open and closed), in no particular order.
     pub(crate) fn all(&self) -> Vec<Session> {
         self.repository.all()

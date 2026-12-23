@@ -13,6 +13,7 @@ use crate::domain::types::agent_ref::AgentRef;
 use crate::domain::types::agent_signal::AgentSignal;
 use crate::domain::types::pending_launch::PendingLaunch;
 use crate::domain::types::stall_thresholds::StallThresholds;
+use crate::domain::types::transcript_record::TranscriptRecord;
 use crate::domain::types::waiting_agent::WaitingAgent;
 
 /// The subagents of one session, and the `Agent` calls whose subagent has not started yet.
@@ -23,6 +24,11 @@ use crate::domain::types::waiting_agent::WaitingAgent;
 /// the oldest pending launch of its type (a launch without a type is the default
 /// `general-purpose`), then the oldest untyped one, a guess the record corrects later. Pending launches end when their `Agent` call
 /// returns, when the main agent ends its turn (for the ones it requested) or with the session.
+///
+/// Ends: a subagent ends with its `SubagentStop`, with the answer of its `Agent` call when that
+/// says it completed (and names it, or its launch is the recorded one: never by a guess), or with
+/// what Claude recorded on the disk (`review`); whichever comes first, it is reported once. Each is told only once, so one that arrives late (stale) still counts
+/// (`record_late`), unless the subagent worked after it.
 ///
 /// An ended subagent that starts again or starts a tool works again (the CLI resumed it with the
 /// same id), even if the user had cleared it. Late reports of its past never do that: they are
@@ -59,7 +65,7 @@ impl SessionAgents {
     }
 
     /// Whether a report fired at `order` comes after the last one applied (then it is the last
-    /// one); `false` for a stale report, which must change nothing. One fired long before the
+    /// one); `false` for a stale report, which must change nothing but an end (`record_late`). One fired long before the
     /// last (the clock stepped back, `HookStamp::is_stale_after`) is taken as the newest.
     pub fn takes_report(&mut self, order: HookStamp) -> bool {
         if self
@@ -94,6 +100,126 @@ impl SessionAgents {
         self.runs.iter().any(AgentRun::is_active)
     }
 
+    /// Applies a stale report (`takes_report`), fired at `order`: only the end of a subagent that
+    /// did not work after it. Anything else in it is old news.
+    pub fn record_late(
+        &mut self,
+        signal: AgentSignal,
+        order: HookStamp,
+        at: Timestamp,
+        thresholds: &StallThresholds,
+    ) -> Vec<AgentEvent> {
+        let ended = match &signal {
+            AgentSignal::Stopped { agent, .. } => self.run(&agent.id),
+            AgentSignal::LaunchEnded {
+                tool_use_id,
+                agent_id,
+                completed: true,
+            } => self.launched_run(tool_use_id, agent_id.as_ref()),
+            AgentSignal::LaunchFailed {
+                tool_use_id,
+                interrupted,
+                ..
+            } => self.failed_run(tool_use_id, *interrupted),
+            _ => None,
+        };
+        if ended.is_some_and(|run| run.ended_by(order)) {
+            self.record(signal, at, thresholds)
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// The subagent `Agent` call `tool_use_id` launched: the one its answer names (`agent_id`),
+    /// else the one Claude recorded that launch for. A guess is not enough to end one: of two
+    /// launched together, it could be the one still at work.
+    fn launched_run(&self, tool_use_id: &str, agent_id: Option<&AgentId>) -> Option<&AgentRun> {
+        self.runs.iter().find(|run| match agent_id {
+            Some(id) => run.id() == id,
+            None => run.knows_its_launch() && run.launched_by() == Some(tool_use_id),
+        })
+    }
+
+    /// The subagent `Agent` call `tool_use_id`, which failed, had launched. No answer names it and
+    /// nothing else may tell its end, so a guess counts when it cannot be another's, or when the
+    /// user interrupted: that ends every call of the turn (one that goes on after all works
+    /// again with its next tool).
+    fn failed_run(&self, tool_use_id: &str, interrupted: bool) -> Option<&AgentRun> {
+        self.runs
+            .iter()
+            .find(|run| run.launched_by() == Some(tool_use_id))
+            .filter(|run| {
+                interrupted || run.knows_its_launch() || !self.is_confusable(run, tool_use_id)
+            })
+    }
+
+    /// The launch `tool_use_id` that `guessed` has could be of another subagent at work, or
+    /// `guessed` be the subagent of another launch.
+    fn is_confusable(&self, guessed: &AgentRun, tool_use_id: &str) -> bool {
+        let alike = |agent_type: Option<&str>| {
+            agent_type.is_none()
+                || guessed.agent_type().is_none()
+                || agent_type == guessed.agent_type()
+        };
+        self.runs.iter().any(|run| {
+            run.id() != guessed.id()
+                && run.is_active()
+                && !run.knows_its_launch()
+                && alike(run.agent_type())
+        }) || self.pending.iter().any(|launch| {
+            launch.tool_use_id.as_deref() != Some(tool_use_id)
+                && alike(launch.agent_type.as_deref())
+        })
+    }
+
+    /// `Agent` call `tool_use_id` returned: it launches nothing more.
+    fn drop_launch(&mut self, tool_use_id: &str) {
+        self.pending
+            .retain(|launch| launch.tool_use_id.as_deref() != Some(tool_use_id));
+    }
+
+    /// The subagent `Agent` call `tool_use_id` launched (`launched_run`) finished.
+    fn end_launched(
+        &mut self,
+        tool_use_id: &str,
+        agent_id: Option<&AgentId>,
+        at: Timestamp,
+        events: &mut Vec<AgentEvent>,
+    ) {
+        let launched = self
+            .launched_run(tool_use_id, agent_id)
+            .filter(|run| run.is_active())
+            .map(|run| run.id().clone());
+        for run in &mut self.runs {
+            if Some(run.id()) == launched.as_ref() {
+                run.finish(None, at);
+                events.push(AgentEvent::finished(run));
+            }
+        }
+    }
+
+    /// The subagent `Agent` call `tool_use_id` launched (`failed_run`) is gone, because of
+    /// `reason`.
+    fn fail_launched(
+        &mut self,
+        tool_use_id: &str,
+        interrupted: bool,
+        reason: &str,
+        at: Timestamp,
+        events: &mut Vec<AgentEvent>,
+    ) {
+        let failed = self
+            .failed_run(tool_use_id, interrupted)
+            .filter(|run| run.is_active())
+            .map(|run| run.id().clone());
+        for run in &mut self.runs {
+            if Some(run.id()) == failed.as_ref() {
+                run.fail(reason, at);
+                events.push(AgentEvent::finished(run));
+            }
+        }
+    }
+
     /// Applies what the CLI reported at `at`; returns the events of what changed, in order.
     pub fn record(
         &mut self,
@@ -115,30 +241,35 @@ impl SessionAgents {
                 parent: by.map_or(AgentParent::Session, AgentParent::Agent),
                 requested_at: at,
             }),
-            AgentSignal::LaunchEnded { tool_use_id } => self
-                .pending
-                .retain(|launch| launch.tool_use_id.as_deref() != Some(tool_use_id.as_str())),
+            AgentSignal::LaunchEnded {
+                tool_use_id,
+                agent_id,
+                completed,
+            } => {
+                self.drop_launch(&tool_use_id);
+                if completed {
+                    self.end_launched(&tool_use_id, agent_id.as_ref(), at, &mut events);
+                }
+            }
             AgentSignal::LaunchFailed {
                 tool_use_id,
                 error,
                 interrupted,
             } => {
-                self.pending
-                    .retain(|launch| launch.tool_use_id.as_deref() != Some(tool_use_id.as_str()));
+                self.drop_launch(&tool_use_id);
                 let reason = match (interrupted, error) {
                     (true, _) => Self::INTERRUPTED.to_owned(),
                     (false, Some(error)) => error,
                     (false, None) => Self::LAUNCH_FAILED.to_owned(),
                 };
-                for run in self.runs.iter_mut().filter(|run| {
-                    run.is_active() && run.launched_by() == Some(tool_use_id.as_str())
-                }) {
-                    run.fail(reason.clone(), at);
-                    events.push(AgentEvent::finished(run));
-                }
+                self.fail_launched(&tool_use_id, interrupted, &reason, at, &mut events);
             }
             AgentSignal::Started(agent) => {
-                self.working_run_of(&agent, at, &mut events);
+                let index = self.working_run_of(&agent, at, &mut events);
+                let run = &mut self.runs[index];
+                if run.start_again(at, thresholds) {
+                    events.push(AgentEvent::updated(run));
+                }
             }
             AgentSignal::ToolStarted {
                 agent,
@@ -178,6 +309,8 @@ impl SessionAgents {
                 if run.is_active() {
                     run.finish(last_message, at);
                     events.push(AgentEvent::finished(run));
+                } else if run.add_last_message(last_message) {
+                    events.push(AgentEvent::updated(run));
                 }
             }
             AgentSignal::TurnEnded => self
@@ -248,7 +381,8 @@ impl SessionAgents {
     }
 
     /// The user clears subagent `id` from the lists at `at` (`AgentDismissed`; nothing when it
-    /// was cleared already). A running one cannot be (`AgentStillRunning`).
+    /// was cleared already): an ended one, or one stalled or silent, which is listed again if it
+    /// works again. One that runs or waits for the user cannot be (`AgentStillRunning`).
     pub fn dismiss(&mut self, id: &AgentId, at: Timestamp) -> Result<Vec<AgentEvent>, AgentError> {
         let session_id = self.session_id;
         let run = self
@@ -266,8 +400,8 @@ impl SessionAgents {
         })
     }
 
-    /// The user clears every ended subagent not cleared yet (`AgentDismissed` each); running
-    /// ones stay.
+    /// The user clears every ended subagent not cleared yet (`AgentDismissed` each); the ones
+    /// that did not end stay, stalled and silent ones too.
     pub fn dismiss_finished(&mut self, at: Timestamp) -> Vec<AgentEvent> {
         self.runs
             .iter_mut()
@@ -288,27 +422,39 @@ impl SessionAgents {
         agent.agent_type.is_none() && agent.launch.is_none() && self.run(&agent.id).is_none()
     }
 
-    /// Re-evaluates every active subagent at `now`, with the last write of each transcript
-    /// (`last_write`, by path); returns the events of the ones that changed state.
+    /// Re-evaluates every active subagent at `now`, with what the disk says of each (`record_of`,
+    /// by its transcript); returns the events of the ones that changed state. One stalled or
+    /// silent that Claude recorded as finished ended without telling: it is done since the last
+    /// write of its transcript.
     pub fn review(
         &mut self,
         now: Timestamp,
         thresholds: &StallThresholds,
-        last_write: impl Fn(&Path) -> Option<Timestamp>,
+        record_of: impl Fn(&Path) -> TranscriptRecord,
     ) -> Vec<AgentEvent> {
         let mut events = Vec::new();
         for run in self.runs.iter_mut().filter(|run| run.is_active()) {
-            if let Some(written) = run.transcript().and_then(&last_write) {
+            let record = run.transcript().map(&record_of).unwrap_or_default();
+            if let Some(written) = record.last_write {
                 run.transcript_written_at(written);
             }
-            if run.review(now, thresholds) {
-                events.push(if run.is_stalled() || run.is_silent() {
+            let changed = run.review(now, thresholds);
+            if let Some(finished) = record
+                .finished_at
+                .filter(|&finished| run.is_flagged() && run.ended_by_record_of(finished))
+            {
+                run.finish(None, record.last_write.unwrap_or(finished));
+                events.push(AgentEvent::finished(run));
+            } else if changed {
+                events.push(if run.is_flagged() {
                     AgentEvent::stalled(run)
                 } else {
                     AgentEvent::updated(run)
                 });
             }
         }
+        // A cleared subagent is no longer reported.
+        events.retain(|event| !event.run().is_dismissed());
         events
     }
 
@@ -331,7 +477,17 @@ impl SessionAgents {
             events.push(AgentEvent::started(&self.runs[index]));
             self.hold_if_waiting(index, events);
         }
+        let order = self.report_order(at);
+        self.runs[index].worked(order);
         index
+    }
+
+    /// When the report being applied fired (`takes_report`); one never ordered, when it arrived.
+    fn report_order(&self, at: Timestamp) -> HookStamp {
+        self.last_report.unwrap_or(HookStamp {
+            fired_at: at,
+            seq: 0,
+        })
     }
 
     /// The index of `agent`'s run; a subagent heard of for the first time starts now
@@ -364,7 +520,8 @@ impl SessionAgents {
             Some(recorded) => Some(self.recorded_launch(recorded, at)),
             None => self.take_launch(agent.agent_type.as_deref()),
         };
-        let run = AgentRun::start(self.session_id, agent.clone(), launch, at);
+        let mut run = AgentRun::start(self.session_id, agent.clone(), launch, at);
+        run.worked(self.report_order(at));
         events.push(AgentEvent::started(&run));
         self.runs.push(run);
         let index = self.runs.len() - 1;

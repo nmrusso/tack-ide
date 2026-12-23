@@ -4,7 +4,10 @@ use std::time::Duration;
 use projects::OpenProjectCommand;
 use projects::wiring::ProjectHandlers;
 use providers::ActivityHook;
-use providers::wiring::{ProviderHandlers, ProviderPorts, binary_locator, codex_session_locator};
+use providers::wiring::{
+    ProviderHandlers, ProviderPorts, binary_locator, claude_conversation_locator,
+    codex_session_locator,
+};
 use sessions::wiring::{SessionHandlers, SessionOutputTracking, SessionPorts};
 use sessions::{ActivityTimings, InterruptSessionsCommand, SessionEvent, SessionOutput};
 use shared::{EventSubscription, FixedProcessEnvironment, SystemClock};
@@ -13,6 +16,15 @@ use terminals::wiring::TerminalHandlers;
 use test_support::{
     ScratchDir, TIMEOUT, eventually_some, open_migrated_database, scratch_dir, wait_for_event,
 };
+
+/// The variable of the user's home folder, as Claude finds it.
+const HOME: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+
+/// The user's home folder of the app whose CLIs are in `bin`: the app looks for Claude's
+/// conversations in its `.claude`, which a test creates.
+fn claude_home(bin: &ScratchDir) -> std::path::PathBuf {
+    bin.path().join("home")
+}
 
 /// Everything a terminal printed, as text.
 #[derive(Default)]
@@ -102,6 +114,12 @@ impl App {
         )
     }
 
+    /// The user has Claude's folder, with no conversation in it.
+    pub fn has_no_conversations(&self) {
+        std::fs::create_dir_all(claude_home(&self.bin).join(".claude").join("projects"))
+            .expect("Claude's folder");
+    }
+
     /// Quits this app (its live sessions interrupted, its terminals killed) and starts it again
     /// on the same database, binaries and project.
     pub fn restart(self) -> Self {
@@ -134,6 +152,9 @@ impl App {
         let projects = ProjectHandlers::new(database.pool().clone(), clock.clone());
         let providers = ProviderHandlers::build(ProviderPorts {
             sessions: codex_session_locator(bin.path().join("codex-sessions"), TIMEOUT),
+            conversations: claude_conversation_locator(Arc::new(FixedProcessEnvironment::new(
+                vec![(HOME.to_owned(), claude_home(&bin).display().to_string())],
+            ))),
             hook: hook.clone(),
             ..ProviderPorts::with_defaults(binary_locator(
                 Arc::new(FixedProcessEnvironment::new(vec![(

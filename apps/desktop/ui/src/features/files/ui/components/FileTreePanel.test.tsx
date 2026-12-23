@@ -455,6 +455,212 @@ describe("file tree panel", () => {
     expect(api.moveEntry).not.toHaveBeenCalled();
   });
 
+  describe("only changes", () => {
+    const filter = () => screen.getByRole("button", { name: "Only changes" });
+    const names = () => within(tree()).queryAllByRole("treeitem").map((row) => row.textContent);
+    const status = (entries: WorktreeFileStatusView["entries"], extra: Partial<WorktreeFileStatusView> = {}) => {
+      vi.mocked(changesApi.worktreeFileStatus).mockResolvedValue({ root: ROOT, entries, truncated: false, ...extra });
+    };
+    const CHANGES: WorktreeFileStatusView["entries"] = [
+      { path: "docs/gone.md", status: "deleted", staged: false },
+      { path: "lib/deep/new.ts", status: "untracked", staged: false },
+      { path: "src/main.ts", status: "modified", staged: false },
+      { path: "z.ts", status: "conflicted", staged: false },
+    ];
+    /** The filter is on and its rows are the changes'. */
+    async function renderFiltered(props: Partial<PanelProps> = {}) {
+      status(CHANGES);
+      const rendered = await renderPanel(props);
+      fireEvent.click(filter());
+      await screen.findByRole("treeitem", { name: "new.ts" });
+      return rendered;
+    }
+
+    it("lists only the changed files with their folders, expanded and colored, without listing a folder (S6)", async () => {
+      status(CHANGES);
+      await renderPanel();
+      expect(filter()).toHaveAttribute("aria-pressed", "false");
+      expect(filter()).toHaveAttribute("title", "Show only the changed files");
+      vi.mocked(api.listDirectory).mockClear();
+
+      fireEvent.click(filter());
+
+      await screen.findByRole("treeitem", { name: "new.ts" });
+      expect(names()).toEqual(["lib", "deep", "new.ts", "src", "main.ts", "z.ts"]);
+      expect(item("new.ts")).toHaveAttribute("data-git-status", "added");
+      expect(item("new.ts")).toHaveAttribute("aria-level", "3");
+      expect(item("main.ts")).toHaveAttribute("data-git-status", "modified");
+      expect(item("z.ts")).toHaveAttribute("data-git-status", "conflicted");
+      expect(item("lib")).toHaveAttribute("aria-expanded", "true");
+      expect(filter()).toHaveAttribute("aria-pressed", "true");
+      expect(filter()).toHaveAttribute("title", "Show all the files");
+      expect(api.listDirectory).not.toHaveBeenCalled();
+    });
+
+    it("turns off the hidden and ignored toggles, which do not apply", async () => {
+      await renderFiltered();
+      expect(screen.getByRole("button", { name: "Hide hidden files" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Hide ignored files" })).toBeDisabled();
+
+      fireEvent.click(filter());
+      expect(screen.getByRole("button", { name: "Hide hidden files" })).toBeEnabled();
+    });
+
+    it("opens the normal file on click (S7)", async () => {
+      const { onOpenFile } = await renderFiltered();
+
+      fireEvent.click(item("main.ts"));
+
+      expect(onOpenFile).toHaveBeenCalledWith(`${ROOT}/src/main.ts`, { focus: false });
+    });
+
+    it("follows the status, and says when nothing is changed (S8)", async () => {
+      await renderFiltered();
+      const announce = () => {
+        act(() => {
+          emitChangesUpdated?.({ root: ROOT, repository: `${ROOT}/.git`, reasons: ["workingTree"] });
+        });
+      };
+      status([{ path: "other.ts", status: "added", staged: true }]);
+      announce();
+      await waitFor(
+        () => {
+          expect(names()).toEqual(["other.ts"]);
+        },
+        { timeout: REFRESH_DELAY_MS * 10 },
+      );
+
+      status([]);
+      announce();
+      expect(await screen.findByText("No changed files to show", {}, { timeout: REFRESH_DELAY_MS * 10 })).toBeVisible();
+      expect(names()).toEqual([]);
+    });
+
+    it("shows the changes of the worktree the context moves to (S8)", async () => {
+      const other = "/work/other";
+      vi.mocked(changesApi.worktreeFileStatus).mockImplementation((directory) =>
+        Promise.resolve({
+          root: directory,
+          entries: [{ path: directory === other ? "there.ts" : "here.ts", status: "added", staged: false }],
+          truncated: false,
+        }),
+      );
+      const { rerender } = render(<ColoredPanel root={ROOT} contextKey="s1" visibilityKey="p1" />);
+      fireEvent.click(filter());
+      await screen.findByRole("treeitem", { name: "here.ts" });
+
+      rerender(<ColoredPanel root={other} contextKey="s1" visibilityKey="p1" />);
+
+      await screen.findByRole("treeitem", { name: "there.ts" });
+      expect(names()).toEqual(["there.ts"]);
+    });
+
+    it("gives the full tree back as it was, whatever was collapsed meanwhile (S9)", async () => {
+      status(CHANGES);
+      await renderPanel();
+      fireEvent.click(item("src"));
+      await screen.findByRole("treeitem", { name: "main.ts" });
+
+      fireEvent.click(filter());
+      await screen.findByRole("treeitem", { name: "new.ts" });
+      fireEvent.click(item("src"));
+      expect(names()).toEqual(["lib", "deep", "new.ts", "src", "z.ts"]);
+      fireEvent.click(filter());
+
+      expect(names()).toEqual(["src", "main.ts", "README.md"]);
+    });
+
+    it("says it is reading until the status is read, and that there is none outside git", async () => {
+      let fail: (error: unknown) => void = () => undefined;
+      vi.mocked(changesApi.worktreeFileStatus).mockImplementation(
+        () =>
+          new Promise((_resolve, reject) => {
+            fail = reject;
+          }),
+      );
+      await renderPanel();
+      fireEvent.click(filter());
+      expect(within(tree()).getByText("Loading…")).toBeVisible();
+
+      await act(async () => {
+        fail({ kind: "notARepository", message: "not a git repository" });
+        await Promise.resolve();
+      });
+
+      expect(await within(tree()).findByText(/Git has no status for this folder/)).toBeVisible();
+      expect(screen.queryByText("No changed files to show")).toBeNull();
+      fireEvent.click(filter());
+      expect(names()).toEqual(["src", "README.md"]);
+    });
+
+    it("says when the list of changes was cut, only while it filters", async () => {
+      const cut = /Too many changes/;
+      status(CHANGES, { truncated: true });
+      await renderPanel();
+      expect(screen.queryByText(cut)).toBeNull();
+
+      fireEvent.click(filter());
+
+      expect(await screen.findByText(cut)).toBeVisible();
+    });
+
+    it("moves, collapses and expands with the arrows", async () => {
+      await renderFiltered();
+      tree().focus();
+
+      press("ArrowDown");
+      press("ArrowLeft");
+      expect(names()).toEqual(["lib", "src", "main.ts", "z.ts"]);
+      press("ArrowRight");
+      expect(names()).toContain("new.ts");
+      press("ArrowDown");
+      press("ArrowDown");
+      expect(item("new.ts")).toHaveAttribute("aria-selected", "true");
+      press("ArrowLeft");
+      expect(item("deep")).toHaveAttribute("aria-selected", "true");
+    });
+
+    it("renames, deletes, moves and creates on its rows", async () => {
+      const user = userEvent.setup();
+      const onPathMoved = vi.fn();
+      const { onOpenFile } = await renderFiltered({ onPathMoved });
+      vi.mocked(api.renameEntry).mockResolvedValue({ name: "app.ts", path: `${ROOT}/src/app.ts`, kind: "file" });
+      vi.mocked(api.deleteEntry).mockResolvedValue(undefined);
+      vi.mocked(api.moveEntry).mockResolvedValue({ name: "z.ts", path: `${ROOT}/src/z.ts`, kind: "file" });
+      vi.mocked(api.createFile).mockResolvedValue({ name: "b.ts", path: `${ROOT}/lib/deep/b.ts`, kind: "file" });
+
+      await user.click(item("main.ts"));
+      await user.keyboard("{F2}");
+      const input = await screen.findByRole("textbox", { name: "New name for main.ts" });
+      await user.clear(input);
+      await user.type(input, "app.ts{Enter}");
+      expect(api.renameEntry).toHaveBeenCalledWith(ROOT, `${ROOT}/src/main.ts`, "app.ts");
+
+      const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+      fireEvent.dragStart(item("z.ts"), { dataTransfer });
+      fireEvent.drop(item("src"), { dataTransfer });
+      expect(api.moveEntry).toHaveBeenCalledWith(ROOT, `${ROOT}/z.ts`, `${ROOT}/src`);
+
+      fireEvent.contextMenu(item("z.ts"));
+      await user.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /^Delete/ }));
+      expect(api.deleteEntry).toHaveBeenCalledWith(ROOT, `${ROOT}/z.ts`);
+
+      // Collapsed by the click: the new file's folder opens for its name.
+      await user.click(item("deep"));
+      expect(names()).not.toContain("new.ts");
+      await user.keyboard("{Control>}n{/Control}");
+      await user.type(await screen.findByRole("textbox", { name: "New file name" }), "b.ts{Enter}");
+      expect(api.createFile).toHaveBeenCalledWith(ROOT, `${ROOT}/lib/deep`, "b.ts");
+      await waitFor(() => {
+        expect(onOpenFile).toHaveBeenCalledWith(`${ROOT}/lib/deep/b.ts`, { focus: true });
+      });
+      expect(names()).toContain("new.ts");
+
+      fireEvent.click(filter());
+      expect(item("src")).toHaveAttribute("aria-expanded", "false");
+    });
+  });
+
   it("shows why an operation failed", async () => {
     const user = userEvent.setup();
     await renderPanel();

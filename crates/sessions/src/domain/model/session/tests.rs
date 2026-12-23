@@ -1531,6 +1531,7 @@ fn saved(status: SessionStatus, closed_at: Option<Timestamp>) -> SessionSnapshot
         name: Some(SessionName::new("Fix login").expect("valid")),
         cwd: PathBuf::from("/work/app"),
         provider_session_id: Some(ProviderSessionId::existing("abc")),
+        conversation_seen: false,
         launch_options: LaunchOptions::default_for(ProviderKind::Claude),
         status,
         tab_order: 4,
@@ -1985,4 +1986,101 @@ fn a_closed_session_takes_no_message() {
         closed.input_delivery(),
         Err(SessionError::SessionClosed(closed.id().to_string()))
     );
+}
+
+// --- The conversation of its CLI session ---
+
+#[test]
+fn a_turn_started_shows_its_cli_session_has_a_conversation() {
+    let mut session = running();
+    assert!(!session.conversation_seen(), "nobody wrote to it yet");
+    // Its prompt shows, and waits for the user: still empty.
+    for (seconds, activity) in [
+        SessionActivity::Started,
+        SessionActivity::Idle,
+        SessionActivity::Waiting(WaitReason::Unknown),
+        SessionActivity::Noted,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        reported(
+            &mut session,
+            activity,
+            i64::try_from(seconds).expect("small"),
+        );
+        assert!(!session.conversation_seen(), "{activity:?}");
+    }
+
+    reported(&mut session, SessionActivity::Working, 10);
+
+    assert!(session.conversation_seen());
+    assert!(session.launch(80, 24).conversation_seen);
+    assert!(session.snapshot().conversation_seen);
+    reported(&mut session, SessionActivity::Idle, 11);
+    reported(&mut session, SessionActivity::Ended, 12);
+    assert!(session.conversation_seen(), "kept once seen");
+}
+
+#[test]
+fn terminal_output_shows_no_conversation() {
+    let mut session = running();
+
+    session.observe_output(10, at(1), &timings());
+
+    assert!(session.is_working(), "its banner");
+    assert!(!session.conversation_seen());
+}
+
+#[test]
+fn a_turn_of_another_cli_session_or_of_none_shows_nothing_of_its_own() {
+    let mut session = running();
+
+    reported_by_cli(&mut session, SessionActivity::Working, "other-id", 1);
+    let nameless = ReportedActivity {
+        provider_session_id: None,
+        ..report(&session, SessionActivity::Working, 2)
+    };
+    session.report_activity(&nameless, &timings());
+
+    assert!(!session.conversation_seen());
+}
+
+#[test]
+fn a_cleared_conversation_is_empty_until_its_first_turn() {
+    let mut session = running();
+    reported(&mut session, SessionActivity::Working, 1);
+
+    reported_by_cli(&mut session, SessionActivity::Started, "after-clear", 2);
+    assert!(!session.conversation_seen());
+
+    reported_by_cli(&mut session, SessionActivity::Working, "after-clear", 3);
+    assert!(session.conversation_seen());
+}
+
+#[test]
+fn a_conversation_its_cli_resumed_is_seen_and_becomes_its_own() {
+    let mut session = running();
+
+    let resumed = reported_by_cli(&mut session, SessionActivity::Resumed, "an-old-one", 1);
+
+    assert_eq!(resumed.bound, Some(bound(&session, "an-old-one")));
+    assert!(session.is_idle());
+    assert!(session.conversation_seen());
+}
+
+#[test]
+fn a_restart_starts_an_empty_conversation_and_a_resume_keeps_the_seen_one() {
+    let seen = SessionSnapshot {
+        conversation_seen: true,
+        ..saved(SessionStatus::Running, None)
+    };
+    let mut resumed = Session::from_previous_run(seen.clone());
+    let mut restarted = Session::from_previous_run(seen);
+
+    resumed.resume(LATER).expect("resumable");
+    restarted.restart(LATER).expect("restartable");
+
+    assert!(resumed.launch(80, 24).conversation_seen);
+    assert!(!restarted.launch(80, 24).conversation_seen);
 }

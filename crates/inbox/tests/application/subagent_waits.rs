@@ -70,7 +70,12 @@ fn its_tool_finishing_its_hook_ending_or_its_own_end_ends_the_wait() {
 fn the_main_agents_turn_ending_does_not_end_it_but_closing_the_session_does() {
     let inbox = waiting_inbox();
 
-    inbox.record(hook(1_500, ClaudeHook::Stop));
+    inbox.record(hook(
+        1_500,
+        ClaudeHook::Stop {
+            last_assistant_message: None,
+        },
+    ));
     assert_eq!(inbox.waiting(), Some(vec![(SUBAGENT.to_owned(), 1_000)]));
 
     inbox

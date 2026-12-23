@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
 import type { AgentRun } from "@/features/agents/domain/types";
-import { agentTypeOf, buildAgentTree, isAgentFlagged, isAgentWaiting, type AgentNode } from "@/features/agents/domain/agentRuns";
+import { agentTypeOf, buildAgentTree, isAgentClearable, isAgentFlagged, isAgentWaiting, type AgentNode } from "@/features/agents/domain/agentRuns";
 import { useNow } from "@/shared/hooks/useNow";
 import { cn } from "@/shared/lib/utils";
 import { AgentStatusMark } from "./AgentStatusMark";
 import { AgentWorktree } from "./AgentWorktree";
+import { ClearSubagentButton } from "./ClearSubagentButton";
 import type { RequestNotice } from "./requestNotice";
 import { formatDuration } from "@/shared/lib/format";
 import { agentElapsed, agentLabel, agentStatusText } from "../../domain/describeAgentRun";
@@ -65,11 +66,12 @@ interface AgentRowProps extends Pick<AgentListProps, "now" | "onSelect" | "Reque
   run: AgentRun;
 }
 
-/** A subagent: the row selects it (its transcript); what it asks for and the worktree it works in show below. */
+/** A subagent: the row selects it (its transcript); what it asks for and the worktree it works in show below; its clear button, over the row's corner. */
 function AgentRow({ run, now, onSelect, RequestNotice }: AgentRowProps) {
   return (
-    <div className="flex flex-col">
+    <div className="group/subagent relative flex flex-col">
       <AgentRowButton run={run} now={now} onSelect={onSelect} />
+      <ClearSubagentButton run={run} inRow className="absolute top-0.5 right-0.5" />
       {RequestNotice && isAgentWaiting(run) && <RequestNotice sessionId={run.sessionId} agentId={run.id} className="my-1 ml-5" />}
       <div className="pl-5">
         <AgentWorktree run={run} className="max-w-full" />
@@ -93,6 +95,8 @@ function AgentRowButton({ run, now, onSelect }: Omit<AgentRowProps, "RequestNoti
       }}
       className={cn(
         "flex w-full flex-col gap-0.5 rounded-md border border-transparent px-2 py-1 text-left text-xs hover:bg-accent",
+        // Room for its clear button.
+        isAgentClearable(run) && "pr-8",
         STATUS_ROW[state],
       )}
     >

@@ -1,3 +1,4 @@
+pub(crate) mod claude_agent_answer;
 pub(crate) mod claude_hook;
 pub(crate) mod claude_hook_event;
 pub(crate) mod claude_permission_request;
@@ -7,6 +8,7 @@ pub(crate) mod claude_tool_use;
 pub(crate) mod cli_compatibility;
 pub(crate) mod codex_notification;
 pub(crate) mod codex_notify_event;
+pub(crate) mod conversation_presence;
 pub(crate) mod hook_decision_error;
 pub(crate) mod hook_request_id;
 pub(crate) mod hook_stamp;

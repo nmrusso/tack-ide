@@ -214,7 +214,7 @@ function ToolCall({
           {summary}
         </span>
         {item.result === null && (
-          <span className="ml-auto shrink-0 font-sans text-sky-400">{t("agents.view.running")}</span>
+          <span className="ml-auto shrink-0 font-sans text-info">{t("agents.view.running")}</span>
         )}
       </div>
       {item.result && (

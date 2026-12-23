@@ -22,6 +22,11 @@ pub(crate) trait SessionRepository: Send + Sync {
 
     fn get(&self, id: SessionId) -> Option<Session>;
 
+    /// Session `id` was closed, or there never was one. `false` for an open one and whenever it
+    /// cannot be told: one a previous run left open that could not be loaded is not in `get` nor
+    /// `all`, and is not closed. May ask the database (blocking).
+    fn is_known_closed(&self, id: SessionId) -> bool;
+
     fn all(&self) -> Vec<Session>;
 
     /// Shows `visit` every session (no copy), in no particular order. Keep it short: nothing

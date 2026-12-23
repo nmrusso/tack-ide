@@ -54,6 +54,11 @@ export const agentsEn = {
     clearFinishedOf: "Clear the finished subagents of {{session}}",
     clearFinishedMenu: "Clear finished subagents",
   },
+  clear: {
+    short: "Clear",
+    fromList: "Clear {{name}} from the list",
+    fromListHint: "Clears it from the list. This does not stop the subagent: if it works again, it comes back.",
+  },
   counter: {
     active: "Subagents running: {{count}}",
     waiting: "Waiting for you: {{count}}",

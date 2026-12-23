@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import * as api from "@/features/agents/adapters/agentsApi";
 import type { AgentRun, AgentsChange } from "@/features/agents/domain/types";
-import { isAgentActive, subagentsActivity } from "@/features/agents/domain/agentRuns";
+import { isAgentClearable, subagentsActivity } from "@/features/agents/domain/agentRuns";
 import type { SubagentsActivity } from "@/features/session-status";
 import { omitKey, upsertById } from "@/shared/lib/records";
 import { createKeyedLoader, type LoadState } from "@/shared/lib/resource";
@@ -29,12 +29,12 @@ interface AgentsState {
   dismissed: Readonly<Record<string, readonly string[]>>;
   /**
    * Follows one `agents-changed` event: the run replaces the one with its id, or is appended; a
-   * `dismissed` one is dropped.
+   * `dismissed` one is dropped, and stays out until it works again.
    */
   apply: (change: AgentsChange) => void;
   /**
-   * Clears an ended subagent from the lists (sidebar and Subagents tab), in the backend first; a
-   * running one is never cleared. If it was the selected one, the selection goes back to its
+   * Clears an ended, stalled or silent subagent from the lists (sidebar and Subagents tab), in the
+   * backend first; one at work or waiting for the user is never cleared. If it was the selected one, the selection goes back to its
    * session.
    */
   dismiss: (sessionId: string, agentId: string) => Promise<void>;
@@ -57,6 +57,12 @@ function merge(listed: readonly AgentRun[], live: readonly AgentRun[]): AgentRun
   const liveById = new Map(live.map((run) => [run.id, run]));
   const listedIds = new Set(listed.map((run) => run.id));
   return [...listed.map((run) => liveById.get(run.id) ?? run), ...live.filter((run) => !listedIds.has(run.id))];
+}
+
+/** `run` is a listed one that cannot be cleared: at work, or waiting for the user. */
+function isListedAtWork(state: AgentsState, sessionId: string, agentId: string): boolean {
+  const run = state.runs[sessionId]?.find((r) => r.id === agentId);
+  return run !== undefined && !isAgentClearable(run);
 }
 
 /** `dismissed` without one subagent: the same object when it does not hold it. */
@@ -115,17 +121,20 @@ export const useAgentsStore = create<AgentsState>()((set, get) => {
         set((state) => withoutRuns(state, sessionId, [run.id]));
         return;
       }
-      set((state) => ({
-        runs: { ...state.runs, [sessionId]: upsertById(state.runs[sessionId] ?? NO_RUNS, run) },
-        dismissed: isAgentActive(run) ? withoutId(state.dismissed, sessionId, run.id) : state.dismissed,
-      }));
+      set((state) => {
+        if (isAgentClearable(run) && state.dismissed[sessionId]?.includes(run.id)) return state;
+        return {
+          runs: { ...state.runs, [sessionId]: upsertById(state.runs[sessionId] ?? NO_RUNS, run) },
+          dismissed: withoutId(state.dismissed, sessionId, run.id),
+        };
+      });
     },
     dismiss: async (sessionId, agentId) => {
-      const run = get().runs[sessionId]?.find((r) => r.id === agentId);
-      if (run && isAgentActive(run)) return;
+      if (isListedAtWork(get(), sessionId, agentId)) return;
       try {
         await api.dismissAgent(sessionId, agentId);
-        set((state) => withoutRuns(state, sessionId, [agentId]));
+        // It may have worked again before the answer came: it is listed then.
+        set((state) => (isListedAtWork(state, sessionId, agentId) ? state : withoutRuns(state, sessionId, [agentId])));
       } catch (error) {
         console.warn("cannot clear the subagent", error);
       }

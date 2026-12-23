@@ -11,9 +11,9 @@ pub(crate) const NAME: &str = "composition-root-only-wires";
 
 /// The composition root's files that adapt the operating system for the app itself (the
 /// instance lock, moving the old build's folders, the log folder, the login-shell environment,
-/// relaunching, the updater, the preview's native webviews, locating `tack-hook`). Only they may
-/// use [`OS_ADAPTERS`].
-const ADAPTER_FILES: [&str; 10] = [
+/// relaunching, the updater, the preview's native webviews, locating `tack-hook`, the theme the
+/// window opens in). Only they may use [`OS_ADAPTERS`].
+const ADAPTER_FILES: [&str; 11] = [
     "activity.rs",
     "instance_lock.rs",
     "legacy_data.rs",
@@ -24,6 +24,7 @@ const ADAPTER_FILES: [&str; 10] = [
     "preview_host.rs",
     "relaunch.rs",
     "updater.rs",
+    "window_theme.rs",
 ];
 
 /// Besides [`super::OS_IO`]: the process kernel and the PTY.

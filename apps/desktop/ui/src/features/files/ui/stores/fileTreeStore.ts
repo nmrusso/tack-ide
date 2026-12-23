@@ -13,6 +13,7 @@ interface TreeSnapshot {
   root: string;
   children: TreeListings;
   expanded: readonly string[];
+  changesCollapsed: readonly string[];
   selected: string | null;
 }
 
@@ -27,10 +28,14 @@ interface FileTreeState {
   showHidden: boolean;
   /** Git-ignored entries are listed, dimmed (default). */
   showIgnored: boolean;
+  /** Only the files with changes are shown: `expand` and `collapse` are then about `changesCollapsed`. */
+  onlyChanges: boolean;
   /** Entries of every folder loaded so far, by folder path. Lazy: a folder loads when first expanded. */
   children: TreeListings;
   /** Expanded folders (paths). */
   expanded: readonly string[];
+  /** Folders collapsed while only changes are shown, where every folder starts expanded. */
+  changesCollapsed: readonly string[];
   /** Folders whose listing is in flight. */
   loading: readonly string[];
   selected: string | null;
@@ -49,6 +54,8 @@ interface FileTreeState {
   collapse: (path: string) => void;
   setShowHidden: (show: boolean) => Promise<void>;
   setShowIgnored: (show: boolean) => Promise<void>;
+  /** Shows only the changes, every folder expanded, or the full tree again as it was. */
+  setOnlyChanges: (only: boolean) => void;
   select: (path: string | null) => void;
   /** Re-lists the loaded folders a batch of changed paths touches (all of them when the root is one). */
   refreshPaths: (paths: readonly string[]) => Promise<void>;
@@ -69,8 +76,10 @@ const INITIAL = {
   visibilityKey: null,
   showHidden: DEFAULT_VISIBILITY.showHidden,
   showIgnored: DEFAULT_VISIBILITY.showIgnored,
+  onlyChanges: DEFAULT_VISIBILITY.onlyChanges,
   children: {},
   expanded: [],
+  changesCollapsed: [],
   loading: [],
   selected: null,
   error: null,
@@ -95,7 +104,7 @@ export const useFileTreeStore = create<FileTreeState>()((set, get) => {
   /** The toggles are remembered for the project the tree belongs to. */
   const remember = () => {
     const { visibilityKey } = get();
-    if (visibilityKey !== null) saveVisibility(visibilityKey, visibility());
+    if (visibilityKey !== null) saveVisibility(visibilityKey, { ...visibility(), onlyChanges: get().onlyChanges });
   };
 
   /** Lists one folder. A vanished folder is forgotten (with its subtree); other failures are reported. */
@@ -154,6 +163,7 @@ export const useFileTreeStore = create<FileTreeState>()((set, get) => {
       return {
         children,
         expanded: state.expanded.map((p) => renamedPath(p, from, to) ?? p),
+        changesCollapsed: state.changesCollapsed.map((p) => renamedPath(p, from, to) ?? p),
         selected: to,
       };
     });
@@ -167,12 +177,13 @@ export const useFileTreeStore = create<FileTreeState>()((set, get) => {
       const key = visibilityKey ?? current.visibilityKey;
       const visible =
         visibilityKey === undefined || visibilityKey === current.visibilityKey
-          ? { showHidden: current.showHidden, showIgnored: current.showIgnored }
+          ? { showHidden: current.showHidden, showIgnored: current.showIgnored, onlyChanges: current.onlyChanges }
           : loadVisibility(visibilityKey);
       let { snapshots } = current;
       if (current.root && current.contextKey) {
-        const { children, expanded, selected } = current;
-        snapshots = { ...snapshots, [current.contextKey]: { root: current.root, children, expanded, selected } };
+        const { children, expanded, changesCollapsed, selected } = current;
+        const left = { root: current.root, children, expanded, changesCollapsed, selected };
+        snapshots = { ...snapshots, [current.contextKey]: left };
       }
       generation += 1;
       const context = contextKey ?? null;
@@ -180,19 +191,30 @@ export const useFileTreeStore = create<FileTreeState>()((set, get) => {
       const kept = snapshot?.root === root ? snapshot : undefined;
       set({ ...INITIAL, ...visible, visibilityKey: key, root, contextKey: context, ...kept, snapshots });
       if (!root) return;
-      if (kept) await reloadLoaded();
-      else await load(root);
+      // Everything it shows, not only what had been listed: an answer still on its way when the root was
+      // set again is dropped, the root's own included.
+      await reloadLoaded([...new Set([root, ...Object.keys(kept?.children ?? {}), ...(kept?.expanded ?? [])])]);
     },
     toggleExpanded: async (path) => {
-      if (get().expanded.includes(path)) get().collapse(path);
+      const { onlyChanges, changesCollapsed, expanded } = get();
+      const isOpen = onlyChanges ? !changesCollapsed.includes(path) : expanded.includes(path);
+      if (isOpen) get().collapse(path);
       else await get().expand(path);
     },
     expand: async (path) => {
+      if (get().onlyChanges) {
+        set((state) => ({ changesCollapsed: state.changesCollapsed.filter((p) => p !== path) }));
+        return;
+      }
       if (!get().expanded.includes(path)) set((state) => ({ expanded: [...state.expanded, path] }));
       if (!(path in get().children)) await load(path);
     },
     collapse: (path) => {
-      set((state) => ({ expanded: state.expanded.filter((p) => p !== path) }));
+      set((state) =>
+        state.onlyChanges
+          ? { changesCollapsed: [...state.changesCollapsed.filter((p) => p !== path), path] }
+          : { expanded: state.expanded.filter((p) => p !== path) },
+      );
     },
     setShowHidden: async (showHidden) => {
       set({ showHidden });
@@ -203,6 +225,10 @@ export const useFileTreeStore = create<FileTreeState>()((set, get) => {
       set({ showIgnored });
       remember();
       await reloadLoaded();
+    },
+    setOnlyChanges: (onlyChanges) => {
+      set({ onlyChanges, changesCollapsed: [] });
+      remember();
     },
     select: (selected) => {
       set({ selected });
@@ -261,6 +287,7 @@ export const useFileTreeStore = create<FileTreeState>()((set, get) => {
       set((state) => ({
         children: withoutSubtree(state.children, path),
         expanded: state.expanded.filter((p) => !isInside(path, p)),
+        changesCollapsed: state.changesCollapsed.filter((p) => !isInside(path, p)),
         selected: state.selected && isInside(path, state.selected) ? null : state.selected,
       }));
       await load(parentOf(path));

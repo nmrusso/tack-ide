@@ -6,8 +6,7 @@ import type { SessionStatusView } from "@/bindings";
 import { useProjectsStore } from "@/features/projects";
 import { sessionEndText } from "@/features/session-status";
 import { Button } from "@/shared/ui/atoms/button";
-import { openFile, rememberFile, useSessionFiles } from "@/features/files";
-import { localLink } from "@/shared/lib/localLink";
+import { openPrintedPath } from "@/features/documents";
 import { TerminalView, terminalScreen, previousTerminalItem } from "@/features/terminals";
 import type { SessionView } from "../../domain/types";
 import { restartSession } from "../actions/sessionActions";
@@ -42,22 +41,15 @@ function SessionEndedNotice({ sessionId, status }: { sessionId: string; status: 
 }
 
 function SessionTerminal({ session, panel }: { session: SessionView; panel: DockviewPanelApi }) {
-  const { t } = useTranslation();
   const pane = useRef<HTMLDivElement>(null);
   const root = session.activeWorktree ?? session.cwd;
   const { id } = session;
-  const [blocked, setBlocked] = useState(false);
   useEffect(() => {
     const element = pane.current;
     function open(event: Event) {
       const uri: unknown = (event as CustomEvent<unknown>).detail;
       if (typeof uri !== "string") return;
-      const path = localLink(root, uri);
-      setBlocked(!path);
-      if (path) {
-        rememberFile(id, path);
-        void openFile(root, path, { focus: true });
-      }
+      void openPrintedPath({ id, root }, uri);
     }
     element?.addEventListener("terminal-file", open);
     return () => element?.removeEventListener("terminal-file", open);
@@ -70,13 +62,11 @@ function SessionTerminal({ session, panel }: { session: SessionView; panel: Dock
   const visible = useProjectsStore((s) => s.activeProjectId === session.projectId);
   const focused = useSessionsStore((s) => s.activeId === session.id);
   const codex = session.provider === "codex" && !!session.terminalId;
-  useSessionFiles(id, root, codex && ((visible && focused) || session.status.state === "working"));
   // Only the active session's pane follows the focus requests: activating one re-renders no other.
   const focusRequest = useSessionsStore((s) => (s.activeId === session.id ? s.focusRequest : 0));
 
   return (
     <div ref={pane} data-session-pane={session.id} className="flex h-full w-full flex-col bg-background">
-      {blocked && <button className="text-xs text-destructive" onClick={() => { setBlocked(false); }}>{t("sessions.localOnly")} ×</button>}
       <div className="relative min-h-0 flex-1">
       <TerminalView
         terminalKey={session.id}

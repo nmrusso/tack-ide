@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use providers::wiring::{ProviderHandlers, ProviderPorts};
 use providers::{
     ActivityHook, ClaudeEffort, ClaudeLaunchOptions, ClaudePermissionMode, CodexLaunchOptions,
-    CodexSandbox, LaunchMode, LaunchOptions, PlanLaunchQuery, PlannedLaunch, ProviderError,
-    ProviderKind,
+    CodexSandbox, ConversationPresence, LaunchMode, LaunchOptions, PlanLaunchQuery, PlannedLaunch,
+    ProviderError, ProviderKind,
 };
 use test_support::{abs, abs_path};
 
@@ -18,6 +18,7 @@ fn query(kind: ProviderKind, session_id: Option<&str>, name: Option<&str>) -> Pl
         kind,
         cwd: abs_path("/home/someone/project"),
         provider_session_id: session_id.map(str::to_owned),
+        conversation_seen: false,
         name: name.map(str::to_owned),
         options: None,
     }
@@ -154,6 +155,146 @@ fn plans_the_resume_of_a_claude_session_and_of_a_codex_one() {
         resume(ProviderKind::Codex, None, None),
         Err(ProviderError::MissingSessionId(ProviderKind::Codex))
     );
+}
+
+/// What Claude has of every conversation, and the ids it was asked about.
+struct FakeConversations {
+    presence: ConversationPresence,
+    asked: std::sync::Mutex<Vec<String>>,
+}
+
+impl FakeConversations {
+    fn all(presence: ConversationPresence) -> std::sync::Arc<Self> {
+        std::sync::Arc::new(Self {
+            presence,
+            asked: std::sync::Mutex::default(),
+        })
+    }
+
+    fn asked(&self) -> Vec<String> {
+        self.asked.lock().expect("lock").clone()
+    }
+}
+
+impl providers::ClaudeConversationLocator for FakeConversations {
+    fn presence(&self, session_id: &str) -> ConversationPresence {
+        self.asked.lock().expect("lock").push(session_id.to_owned());
+        self.presence
+    }
+}
+
+/// The hooked module, with `conversations` as Claude's.
+fn with_conversations(
+    fixture: &Fixture,
+    conversations: std::sync::Arc<FakeConversations>,
+) -> ProviderHandlers {
+    ProviderHandlers::build(ProviderPorts {
+        conversations,
+        hook: Some(hook()),
+        ..ProviderPorts::with_defaults(fixture.locator.clone())
+    })
+}
+
+/// A Claude session launched in `mode`, with every setting it was created with.
+fn configured_claude(mode: LaunchMode) -> PlanLaunchQuery {
+    PlanLaunchQuery {
+        mode,
+        options: Some(LaunchOptions::Claude(ClaudeLaunchOptions {
+            permission_mode: ClaudePermissionMode::Plan,
+            model: Some("opus".to_owned()),
+            effort: Some(ClaudeEffort::High),
+            extra_args: vec!["--add-dir".to_owned(), "/tmp/x y".to_owned()],
+        })),
+        ..query(ProviderKind::Claude, Some(SESSION_ID), Some("Fix login"))
+    }
+}
+
+#[test]
+fn resuming_a_missing_claude_conversation_starts_it_anew_as_it_was_created() {
+    let fixture = fixture();
+    fixture.locator.install("claude", Ok("2.1.356"));
+    let conversations = FakeConversations::all(ConversationPresence::Missing);
+    let plan_launch = with_conversations(&fixture, conversations.clone()).plan_launch;
+
+    let resumed = plan_launch
+        .handle(configured_claude(LaunchMode::Resume))
+        .expect("planned");
+    assert_eq!(conversations.asked(), [SESSION_ID]);
+
+    let created = plan_launch
+        .handle(configured_claude(LaunchMode::New))
+        .expect("planned");
+    assert_eq!(resumed, created);
+    assert_eq!(
+        resumed.args[..5],
+        [
+            "--session-id",
+            SESSION_ID,
+            "--name",
+            "Fix login",
+            "--settings"
+        ]
+    );
+    assert_eq!(resumed.args.last().map(String::as_str), Some("/tmp/x y"));
+    assert_eq!(resumed.env, [hook().env()]);
+}
+
+#[test]
+fn a_claude_conversation_that_exists_or_cannot_be_looked_up_is_resumed() {
+    for presence in [ConversationPresence::Exists, ConversationPresence::Unknown] {
+        let fixture = fixture();
+        fixture.locator.install("claude", Ok("2.1.356"));
+        let plan_launch =
+            with_conversations(&fixture, FakeConversations::all(presence)).plan_launch;
+
+        let launch = plan_launch
+            .handle(configured_claude(LaunchMode::Resume))
+            .expect("planned");
+
+        assert_eq!(launch.args[..2], ["--resume", SESSION_ID], "{presence:?}");
+    }
+}
+
+/// A `claude` wrapper that sets `CLAUDE_CONFIG_DIR` keeps its conversations where the app does not
+/// look: `--session-id` of an existing one is refused by Claude.
+#[test]
+fn a_claude_conversation_the_app_saw_is_resumed_without_looking_for_it() {
+    let fixture = fixture();
+    fixture.locator.install("claude", Ok("2.1.356"));
+    let conversations = FakeConversations::all(ConversationPresence::Missing);
+    let plan_launch = with_conversations(&fixture, conversations.clone()).plan_launch;
+
+    let launch = plan_launch
+        .handle(PlanLaunchQuery {
+            conversation_seen: true,
+            ..configured_claude(LaunchMode::Resume)
+        })
+        .expect("planned");
+
+    assert_eq!(launch.args[..2], ["--resume", SESSION_ID]);
+    assert!(conversations.asked().is_empty());
+}
+
+#[test]
+fn only_a_claude_resume_asks_for_its_conversation() {
+    let fixture = fixture();
+    fixture.locator.install("claude", Ok("2.1.356"));
+    fixture.locator.install("codex", Ok("codex-cli 0.169.0"));
+    let conversations = FakeConversations::all(ConversationPresence::Missing);
+    let plan_launch = with_conversations(&fixture, conversations.clone()).plan_launch;
+
+    plan_launch
+        .handle(configured_claude(LaunchMode::New))
+        .expect("planned");
+    let codex = plan_launch
+        .handle(PlanLaunchQuery {
+            mode: LaunchMode::Resume,
+            ..query(ProviderKind::Codex, Some(SESSION_ID), None)
+        })
+        .expect("planned");
+
+    assert!(conversations.asked().is_empty());
+    assert_eq!(codex.args[2..], ["resume", SESSION_ID]);
 }
 
 /// The module on the fixture's locator, built with an activity hook.

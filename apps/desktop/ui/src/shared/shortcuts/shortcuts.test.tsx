@@ -80,6 +80,9 @@ describe("shortcut registry", () => {
       "preview.open": "Ctrl+Shift+R",
       "preview.elementMode": "Ctrl+Shift+G",
       "preview.stopPicking": "Esc",
+      "documents.show": "Ctrl+Shift+S",
+      "document.previousImage": "←",
+      "document.nextImage": "→",
     };
     for (const [id, keys] of Object.entries(expected)) {
       expect(formatShortcut(id as Parameters<typeof formatShortcut>[0])).toBe(keys);
@@ -259,7 +262,14 @@ describe("recording a combination", () => {
     expect(press({ key: "Control", ctrlKey: true })).toBeNull();
     expect(press({ key: "Shift", shiftKey: true })).toBeNull();
     expect(press({ key: "Home" })).toBeNull();
-    expect(press({ key: "+", ctrlKey: true })).toBeNull();
+  });
+
+  it("names the + key Plus where it is a key of its own, and = where Shift makes it", () => {
+    const plus = press({ key: "+", ctrlKey: true });
+    expect(plus).toEqual(parseKeyCombo("Ctrl+Plus"));
+    if (plus) expect(formatKeyCombo(plus)).toBe("Ctrl+Plus");
+    expect(press({ key: "+", ctrlKey: true, shiftKey: true })).toEqual(parseKeyCombo("Ctrl+Shift+="));
+    expect(matchesKeyCombo(parseKeyCombo("Ctrl+Plus"), new KeyboardEvent("keydown", { key: "+", ctrlKey: true }))).toBe(true);
   });
 
   it("records combos that read back the same", () => {

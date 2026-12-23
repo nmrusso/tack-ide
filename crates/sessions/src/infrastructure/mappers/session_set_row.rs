@@ -64,6 +64,9 @@ struct EntryRecord {
     worktree: Option<String>,
     #[serde(default)]
     conversation_id: Option<String>,
+    /// `false` in what an older app saved.
+    #[serde(default)]
+    conversation_seen: bool,
     layout_slot: String,
     #[serde(default)]
     session_id: Option<String>,
@@ -139,6 +142,7 @@ impl EntryRecord {
             cwd: PathBuf::from(self.cwd),
             worktree: self.worktree.map(PathBuf::from),
             conversation_id: self.conversation_id.map(ProviderSessionId::existing),
+            conversation_seen: self.conversation_seen,
             layout_slot: self.layout_slot,
             session_id: self
                 .session_id
@@ -165,6 +169,7 @@ impl EntryRecord {
                 .conversation_id
                 .as_ref()
                 .map(|id| id.as_str().to_owned()),
+            conversation_seen: entry.conversation_seen,
             layout_slot: entry.layout_slot.clone(),
             session_id: entry.session_id.map(|id| id.to_string()),
         })

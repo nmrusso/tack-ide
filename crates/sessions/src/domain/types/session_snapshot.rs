@@ -19,6 +19,8 @@ pub struct SessionSnapshot {
     pub name: Option<SessionName>,
     pub cwd: PathBuf,
     pub provider_session_id: Option<ProviderSessionId>,
+    /// Whether the app saw a conversation in `provider_session_id` (`Session::conversation_seen`).
+    pub conversation_seen: bool,
     pub launch_options: LaunchOptions,
     /// The status it had when it was last saved.
     pub status: SessionStatus,

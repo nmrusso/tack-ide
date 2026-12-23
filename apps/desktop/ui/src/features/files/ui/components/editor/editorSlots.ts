@@ -32,6 +32,12 @@ export interface CompareProps {
   className?: string;
 }
 
+/** The file the editor does not show. */
+export interface UnshownActionProps {
+  /** Absolute path of the file. */
+  path: string;
+}
+
 /**
  * What features above files plug into the code editor (slots; TECHNICAL.md §5): the workbench fills
  * them once, before the first editor shows (the composition root sets them).
@@ -44,6 +50,8 @@ export interface EditorSlots {
   contribute?: (file: EditedFile) => EditorContribution;
   /** Shows a conflict's two versions (without it, the conflict banner offers no diff). */
   Compare?: ComponentType<CompareProps>;
+  /** What can be done with a file the editor does not show, too large or not text (without it, nothing is offered). */
+  UnshownAction?: ComponentType<UnshownActionProps>;
 }
 
 const NOTHING: EditorContribution = { extensions: [], panel: null };
@@ -75,4 +83,10 @@ export function canCompare(): boolean {
 export function ConflictCompare(props: CompareProps): ReactNode {
   const Compare = slots.Compare;
   return Compare ? createElement(Compare, props) : null;
+}
+
+/** What is offered for a file the editor does not show (nothing without a slot). */
+export function UnshownFileAction(props: UnshownActionProps): ReactNode {
+  const Action = slots.UnshownAction;
+  return Action ? createElement(Action, props) : null;
 }

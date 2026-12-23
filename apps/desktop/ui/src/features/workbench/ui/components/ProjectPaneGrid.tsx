@@ -14,7 +14,7 @@ import { PaneHeader } from "./PaneHeader";
 import { SessionPaneWithRequests } from "./SessionPaneWithRequests";
 
 /** Dockview themed with the app's tokens (index.css, `.dockview-theme-app`). */
-const THEME: DockviewTheme = { name: "app", className: "dockview-theme-app", colorScheme: "dark" };
+const THEME: DockviewTheme = { name: "app", className: "dockview-theme-app" };
 
 /** `Pane`, kept from taking the other panes with it when it cannot be drawn. */
 function contained(Pane: ComponentType<IDockviewPanelProps>): FunctionComponent<IDockviewPanelProps> {

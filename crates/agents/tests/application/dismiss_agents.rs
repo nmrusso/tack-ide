@@ -1,8 +1,11 @@
-use agents::{AgentError, DismissAgentCommand, DismissFinishedAgentsCommand};
+use agents::{
+    AgentError, DetectStalledAgentsCommand, DismissAgentCommand, DismissFinishedAgentsCommand,
+};
 use providers::ClaudeHook;
+use serde_json::json;
 use shared::SessionId;
 
-use crate::fakes::{Fixture, agent_transcript, fixture, subagent};
+use crate::fakes::{Fixture, MINUTE, agent_transcript, fixture, subagent, tool_in};
 
 fn stop(fixture: &Fixture, agent: &str) {
     fixture.hook(ClaudeHook::SubagentStop {
@@ -83,6 +86,35 @@ fn a_running_subagent_cannot_be_cleared() {
     );
     assert_eq!(listed_ids(&fixture), ["a1"]);
     assert!(fixture.event_kinds().is_empty());
+}
+
+#[test]
+fn a_silent_subagent_can_be_cleared_until_it_works_again() {
+    let mut fixture = fixture();
+    fixture.launch("t1", "a1", "One", "general-purpose");
+    fixture.advance(MINUTE * 4);
+    fixture
+        .handlers
+        .detect_stalled_agents
+        .handle(DetectStalledAgentsCommand);
+    assert!(
+        dismiss_finished(&fixture).is_empty(),
+        "it did not finish: only its own clearing takes it"
+    );
+    fixture.event_kinds();
+
+    dismiss(&fixture, "a1").expect("cleared");
+    assert!(listed_ids(&fixture).is_empty());
+    assert_eq!(fixture.event_kinds(), ["dismissed"]);
+
+    fixture.hook(ClaudeHook::PreToolUse(tool_in(
+        "a1",
+        "t2",
+        "Bash",
+        json!({ "command": "ls" }),
+    )));
+    assert_eq!(listed_ids(&fixture), ["a1"]);
+    assert_eq!(fixture.event_kinds(), ["updated"]);
 }
 
 #[test]

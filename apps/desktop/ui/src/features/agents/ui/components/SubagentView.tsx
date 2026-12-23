@@ -8,6 +8,7 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/atoms/button";
 import { AgentStatusMark } from "./AgentStatusMark";
 import { AgentWorktree } from "./AgentWorktree";
+import { ClearSubagentButton } from "./ClearSubagentButton";
 import type { RequestNotice } from "./requestNotice";
 import { formatDuration } from "@/shared/lib/format";
 import { agentElapsed, agentLabel, agentStatusText } from "../../domain/describeAgentRun";
@@ -73,6 +74,7 @@ function SubagentHeader({ run, onClose, RequestNotice }: Pick<SubagentViewProps,
             </p>
           )}
         </div>
+        <ClearSubagentButton run={run} />
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-1 text-xs text-muted-foreground">
         <span className="flex min-w-0 items-center gap-1.5" data-status={run.status.state}>

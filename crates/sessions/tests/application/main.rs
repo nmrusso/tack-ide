@@ -18,6 +18,7 @@ mod fakes;
 mod find_session_project;
 mod find_session_provider;
 mod interrupt_sessions;
+mod is_session_gone;
 mod list_open_sessions;
 mod list_session_folders;
 mod list_session_processes;

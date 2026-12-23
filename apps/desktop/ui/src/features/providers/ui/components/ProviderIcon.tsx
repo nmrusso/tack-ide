@@ -9,7 +9,7 @@ export function ProviderIcon({ provider, className }: { provider: ProviderKindVi
     <Icon
       aria-hidden
       data-provider={provider}
-      className={cn("size-3.5 shrink-0", provider === "claude" ? "text-orange-400" : "text-sky-400", className)}
+      className={cn("size-3.5 shrink-0", provider === "claude" ? "text-provider-claude" : "text-provider-codex", className)}
     />
   );
 }

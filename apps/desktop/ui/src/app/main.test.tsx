@@ -8,8 +8,11 @@ import { seedOpenSessions, session } from "@/features/sessions/testing";
 import { resetTerminalPool } from "@/features/terminals/testing";
 import { resetPaneGrids } from "@/features/workbench/testing";
 import { installFakeBackend, PLAN_PATH, progressOf, sddBackend, task } from "@/features/workflows/testing";
+import { useAppearanceStore } from "@/features/layout";
+import { setWebviewZoom } from "@/shared/adapters/webviewZoom";
 import { resetShortcutHandlers } from "@/shared/shortcuts";
 import { installFakeResizeObserver } from "@/shared/testing/fakeResizeObserver";
+import { installFakeSystemColorScheme } from "@/shared/testing/fakeSystemColorScheme";
 import { resetStores } from "@/shared/testing/resetStores";
 import { settle } from "@/shared/testing/settle";
 
@@ -20,6 +23,12 @@ import { settle } from "@/shared/testing/settle";
 
 vi.mock("@/features/changes/adapters/diffEditorFactory", async () => (await import("@/features/changes/adapters/diffEditorFactory.fake")).mockDiffEditorFactory());
 vi.mock("@/features/terminals/adapters/xtermFactory", async () => (await import("@/features/terminals/adapters/xtermFactory.fake")).mockXtermFactory());
+vi.mock("@/shared/adapters/windowTheme", () => ({ setWindowTheme: vi.fn(() => Promise.resolve()) }));
+vi.mock("@/shared/adapters/webviewZoom", () => ({ setWebviewZoom: vi.fn(() => Promise.resolve()) }));
+vi.mock("@/shared/adapters/windowMonitor", () => ({
+  readWindowMonitor: vi.fn(() => Promise.resolve(null)),
+  onWindowMonitorChange: vi.fn(() => Promise.resolve(() => undefined)),
+}));
 vi.mock("@/shared/adapters/backend", () => ({ pingBackend: vi.fn(() => new Promise<string>(() => undefined)) }));
 /** The roots `main.tsx` creates, so a test ends each one as closing the window would. */
 const roots = vi.hoisted((): { unmount: () => void }[] => []);
@@ -71,6 +80,7 @@ beforeEach(() => {
   resetAppBackend();
   for (const reset of [resetPaneGrids, resetTerminalPool, resetShortcutHandlers]) reset();
   installFakeResizeObserver();
+  installFakeSystemColorScheme("dark");
   writeTask("Fine **task**");
   installFakeBackend(workflowsApi, backend);
   vi.mocked(changesApi.listChanges).mockResolvedValue(changeSet({ uncommitted: [] }));
@@ -79,10 +89,54 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  window.location.hash = "";
   vi.unstubAllGlobals();
 });
 
 describe("main.tsx", () => {
+  it.each([
+    ["the main window", ""],
+    ["the popped-out diff", "#diff-window"],
+  ])("shows %s at the chosen interface size from its first render on (S2)", async (_, hash) => {
+    window.location.hash = hash;
+    useAppearanceStore.getState().setInterfaceSize(150);
+    let zoomed: () => void = () => undefined;
+    vi.mocked(setWebviewZoom).mockImplementationOnce(() => new Promise((resolve) => { zoomed = resolve; }));
+    const before = roots.length;
+    await start();
+    expect(setWebviewZoom).toHaveBeenLastCalledWith(1.5);
+    expect(roots).toHaveLength(before);
+
+    zoomed();
+    await settle();
+    expect(roots).toHaveLength(before + 1);
+    expect(document.querySelector("[data-diff-window]") !== null).toBe(hash !== "");
+    close();
+  });
+
+  it.each([
+    ["the main window", ""],
+    ["the popped-out diff", "#diff-window"],
+  ])("shows %s in the chosen theme before it renders anything, and follows the next one (S20)", async (_, hash) => {
+    window.location.hash = hash;
+    useAppearanceStore.getState().setTheme("light");
+    let zoomed: () => void = () => undefined;
+    vi.mocked(setWebviewZoom).mockImplementationOnce(() => new Promise((resolve) => { zoomed = resolve; }));
+    const before = roots.length;
+    await start();
+    expect(roots).toHaveLength(before);
+    expect(document.documentElement).not.toHaveClass("dark");
+
+    zoomed();
+    await settle();
+    expect(roots).toHaveLength(before + 1);
+    act(() => {
+      useAppearanceStore.getState().setTheme("dark");
+    });
+    expect(document.documentElement).toHaveClass("dark");
+    close();
+  });
+
   it("keeps the window when the task in front is rewritten with a text it cannot format, also on the next start", async () => {
     await start();
     await userEvent.click(artifactsTab());

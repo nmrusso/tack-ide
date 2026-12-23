@@ -184,12 +184,12 @@ describe("Subagents tab: tree", () => {
     ]);
     await renderPanel();
 
-    expect(row(/Stuck/)).toHaveTextContent("Stalled for 6m 00s in Bash: sleep 999");
-    expect(row(/Stuck/)).toHaveAttribute("data-status", "stalled");
-    expect(row(/Stuck/)).toHaveAttribute("data-alert", "true");
-    expect(row(/Quiet/)).toHaveTextContent("No activity for 4m 00s");
-    expect(row(/Quiet/)).toHaveAttribute("data-status", "silent");
-    expect(row(/Quiet/)).toHaveAttribute("data-alert", "true");
+    expect(row(/^Stuck/)).toHaveTextContent("Stalled for 6m 00s in Bash: sleep 999");
+    expect(row(/^Stuck/)).toHaveAttribute("data-status", "stalled");
+    expect(row(/^Stuck/)).toHaveAttribute("data-alert", "true");
+    expect(row(/^Quiet/)).toHaveTextContent("No activity for 4m 00s");
+    expect(row(/^Quiet/)).toHaveAttribute("data-status", "silent");
+    expect(row(/^Quiet/)).toHaveAttribute("data-alert", "true");
     expect(row(/Fine/)).toHaveAttribute("data-alert", "false");
   });
 
@@ -221,9 +221,90 @@ describe("Subagents tab: tree", () => {
     ]);
     await renderPanel();
 
-    expect(row(/Done one/)).toHaveTextContent("Done");
-    expect(row(/Done one/)).toHaveTextContent("Time: 1m 05s");
-    expect(row(/Broken/)).toHaveTextContent("Failed: session ended");
+    expect(row(/^Done one/)).toHaveTextContent("Done");
+    expect(row(/^Done one/)).toHaveTextContent("Time: 1m 05s");
+    expect(row(/^Broken/)).toHaveTextContent("Failed: session ended");
+  });
+});
+
+describe("Subagents tab: clearing a subagent (S24)", () => {
+  const HINT = /does not stop the subagent.*comes back/;
+  const silent = agentRun({ id: "si", description: "Map the API", status: { state: "silent", since: 0 } });
+  const runs = [
+    agentRun({ id: "ok", description: "Read the docs" }),
+    agentRun({ id: "wa", description: "Write the tests", status: { state: "waiting", since: 0 } }),
+    agentRun({ id: "st", description: "Run it", status: { state: "stalled", tool: { name: "Bash", summary: "x" }, since: 0 } }),
+    silent,
+    agentRun({ id: "d", description: "Old review", status: { state: "done" } }),
+    agentRun({ id: "f", description: "Broken run", status: { state: "failed", reason: "boom" } }),
+  ];
+  const clearButtons = () => screen.getAllByRole("button", { name: /^Clear / });
+
+  beforeEach(() => {
+    vi.mocked(api.listSessionAgents).mockResolvedValue(runs);
+    vi.mocked(api.dismissAgent).mockResolvedValue(undefined);
+    vi.mocked(api.readAgentTranscript).mockResolvedValue(transcriptPage([]));
+  });
+
+  it("every ended, stalled or silent row has a clear button, never inside the row's own; the others have none", async () => {
+    await renderPanel();
+
+    expect(clearButtons().map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Clear Run it from the list",
+      "Clear Map the API from the list",
+      "Clear Old review",
+      "Clear Broken run",
+    ]);
+    expect(document.querySelector("button button")).toBeNull();
+  });
+
+  it("a stalled or silent one's is always in sight and says it does not stop it; a finished one's shows on hover or focus", async () => {
+    await renderPanel();
+
+    const [stalled, quiet, done] = clearButtons();
+    for (const button of [stalled, quiet]) {
+      expect(button).toHaveAccessibleDescription(HINT);
+      expect(button?.className).not.toMatch(/opacity-0/);
+    }
+    expect(done?.className).toMatch(/opacity-0.*focus-visible:opacity-100/);
+  });
+
+  it("clears the row without selecting it", async () => {
+    await renderPanel();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear Map the API from the list" }));
+    await settle();
+
+    expect(api.dismissAgent).toHaveBeenCalledWith("s-1", "si");
+    expect(screen.queryByRole("button", { name: /Map the API/ })).not.toBeInTheDocument();
+    expect(tree()).toBeInTheDocument();
+  });
+
+  it("the live view of one has it too, and goes back to the list when used", async () => {
+    await renderPanel();
+    fireEvent.click(row(/^general-purpose.*Map the API/));
+    await settle();
+
+    const clear = screen.getByRole("button", { name: "Clear Map the API from the list" });
+    // In words: an × alone would read as closing the view.
+    expect(clear).toHaveTextContent("Clear");
+    fireEvent.click(clear);
+    await settle();
+
+    expect(api.dismissAgent).toHaveBeenCalledWith("s-1", "si");
+    expect(screen.queryByRole("list", { name: /^Timeline of/ })).not.toBeInTheDocument();
+    expect(tree()).toBeInTheDocument();
+  });
+
+  it("the live view of one at work has none, until it goes silent", async () => {
+    await renderPanel();
+    fireEvent.click(row(/Read the docs/));
+    await settle();
+    expect(screen.queryByRole("button", { name: /^Clear / })).not.toBeInTheDocument();
+
+    changed({ change: "stalled", sessionId: "s-1", run: agentRun({ id: "ok", description: "Read the docs", status: { state: "silent", since: 0 } }) });
+
+    expect(clearButtons()).toHaveLength(1);
   });
 });
 

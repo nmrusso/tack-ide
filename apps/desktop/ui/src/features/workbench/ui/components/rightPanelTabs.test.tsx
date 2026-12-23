@@ -36,6 +36,12 @@ vi.mock("@/features/workflows", async (importOriginal) => ({
     </section>
   ),
 }));
+vi.mock("@/features/documents", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/documents")>()),
+  DocumentsPanel: ({ session: shown }: { session: { id: string; root: string } | null }) => (
+    <p>{shown === null ? "documents: none" : `documents: ${shown.id} ${shown.root}`}</p>
+  ),
+}));
 vi.mock("@/features/pulls", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/pulls")>()),
   PullRequestsPanel: ({ context }: { context: WorkContext | null }) => <p>{contextText("pulls", context)}</p>,
@@ -77,9 +83,9 @@ beforeEach(() => {
   useSessionsStore.getState().activate("a");
 });
 
-describe("right panel tabs: Changes, PRs, Subagents, Artifacts and Skills follow the work context passed to them", () => {
-  it("are Changes, PRs, Subagents, Artifacts and Skills, each with a name in both languages", () => {
-    expect(RIGHT_PANEL_TABS.map((tab) => i18n.t(tab.labelKey))).toEqual(["Changes", "PRs", "Subagents", "Artifacts", "Skills"]);
+describe("right panel tabs: Changes, PRs, Subagents, Artifacts, Documents and Skills follow the work context passed to them", () => {
+  it("are Changes, PRs, Subagents, Artifacts, Documents and Skills, each with a name in both languages", () => {
+    expect(RIGHT_PANEL_TABS.map((tab) => i18n.t(tab.labelKey))).toEqual(["Changes", "PRs", "Subagents", "Artifacts", "Documents", "Skills"]);
     for (const tab of RIGHT_PANEL_TABS) expect(i18n.exists(tab.labelKey, { lng: "es", fallbackLng: [] })).toBe(true);
   });
 
@@ -105,6 +111,21 @@ describe("right panel tabs: Changes, PRs, Subagents, Artifacts and Skills follow
     for (const name of ["changes", "pulls", "subagents", "artifacts", "skills"]) expect(shown(name)).toBe(`${name}: a x ${FIX}`);
   });
 
+  it("keep Documents on the active session and its own folder, whatever subagent is selected", () => {
+    renderTabs();
+    expect(shown("documents")).toBe(`documents: a ${ROOT}`);
+    act(() => {
+      useAgentsStore.setState({ runs: { a: [agentRun({ id: "x", sessionId: "a", activeWorktree: FIX })] } });
+      useAgentsStore.getState().select("a", "x");
+    });
+    expect(shown("documents")).toBe(`documents: a ${ROOT}`);
+
+    act(() => {
+      useSessionsStore.getState().activate("b");
+    });
+    expect(shown("documents")).toBe(`documents: b ${FEAT}`);
+  });
+
   it("put the context selector in the Changes and Artifacts headers", () => {
     renderTabs();
 
@@ -118,6 +139,6 @@ describe("right panel tabs: Changes, PRs, Subagents, Artifacts and Skills follow
     useProjectsStore.setState({ projects: [], activeProjectId: null });
     renderTabs();
 
-    for (const name of ["changes", "pulls", "subagents", "artifacts", "skills"]) expect(shown(name)).toBe(`${name}: none`);
+    for (const name of ["changes", "pulls", "subagents", "artifacts", "documents", "skills"]) expect(shown(name)).toBe(`${name}: none`);
   });
 });

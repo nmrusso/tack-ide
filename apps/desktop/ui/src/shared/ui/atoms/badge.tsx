@@ -12,6 +12,7 @@ const badgeVariants = cva("inline-flex shrink-0 items-center gap-0.5 px-1 tabula
     },
     tone: {
       neutral: "",
+      info: "",
       success: "",
       warning: "",
       danger: "",
@@ -24,10 +25,12 @@ const badgeVariants = cva("inline-flex shrink-0 items-center gap-0.5 px-1 tabula
   },
   compoundVariants: [
     { variant: "soft", tone: "neutral", className: "text-muted-foreground" },
+    { variant: "soft", tone: "info", className: "bg-info/15 font-medium text-info" },
     { variant: "soft", tone: "success", className: "bg-success/15 font-medium text-success" },
     { variant: "soft", tone: "warning", className: "bg-warning/15 font-medium text-warning" },
     { variant: "soft", tone: "danger", className: "bg-destructive/15 font-semibold text-destructive" },
     { variant: "outline", tone: "neutral", className: "border-border text-muted-foreground" },
+    { variant: "outline", tone: "info", className: "border-info/40 text-info" },
     { variant: "outline", tone: "success", className: "border-success/40 text-success" },
     { variant: "outline", tone: "warning", className: "border-warning/50 text-warning" },
     { variant: "outline", tone: "danger", className: "border-destructive/50 text-destructive" },

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import type { ProviderView } from "@/bindings";
 import { CliCompatibilityNote, ProviderIcon } from "@/features/providers";
@@ -6,7 +6,7 @@ import { Label } from "@/shared/ui/atoms/label";
 import { RadioGroupItem } from "@/shared/ui/atoms/radio-group";
 
 /** One provider of the New session dialog: its radio (off unless available), version or why not. */
-export function ProviderOption({ provider }: { provider: ProviderView }) {
+export function ProviderOption({ provider, radioRef }: { provider: ProviderView; radioRef: Ref<HTMLButtonElement> | null }) {
   const { t } = useTranslation();
   const id = useId();
   const detailId = useId();
@@ -23,6 +23,7 @@ export function ProviderOption({ provider }: { provider: ProviderView }) {
   return (
     <div className="flex items-center gap-3">
       <RadioGroupItem
+        ref={radioRef}
         id={id}
         value={provider.kind}
         disabled={status.state !== "available"}

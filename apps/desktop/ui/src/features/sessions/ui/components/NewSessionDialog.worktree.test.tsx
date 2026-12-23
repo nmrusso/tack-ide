@@ -97,23 +97,21 @@ describe("New session dialog: worktree option", () => {
     expect(create).not.toBeChecked();
     expect(dialog.queryByRole("textbox", { name: "Worktree name" })).not.toBeInTheDocument();
 
-    await user.keyboard("Fix login");
     await user.click(create);
-    expect(dialog.getByRole("textbox", { name: "Worktree name" })).toHaveValue("claude-fix-login");
+    expect(dialog.getByRole("textbox", { name: "Worktree name" })).toHaveValue("claude-claude-1");
     await user.click(dialog.getByRole("button", { name: "Create" }));
     await settle();
 
     expect(vi.mocked(sessionsApi.createSession).mock.calls.at(-1)?.[0]).toMatchObject({
-      name: "Fix login",
-      worktree: { create: true, name: "claude-fix-login" },
+      name: null,
+      worktree: { create: true, name: null },
     });
   });
 
-  it("shows the worktree an untouched name gives, and leaves both names to the backend (a taken one is numbered)", async () => {
+  it("in Create mode shows the name the worktree gets, and leaves it to the backend untouched (a taken one is numbered)", async () => {
     const user = await renderDialogs({ projects: [{ ...alpha, worktreeMode: "create" }] });
     const dialog = await openDialog();
 
-    expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("Claude 1");
     expect(dialog.getByRole("textbox", { name: "Worktree name" })).toHaveValue("claude-1");
     await user.click(dialog.getByRole("button", { name: "Create" }));
     await settle();
@@ -124,7 +122,7 @@ describe("New session dialog: worktree option", () => {
     });
   });
 
-  it("keeps a worktree name the user typed, and says when the name is taken", async () => {
+  it("sends a worktree name the user typed, and says when the name is taken", async () => {
     vi.mocked(sessionsApi.createSession).mockRejectedValue({ kind: "worktreeNameTaken", message: "taken" });
     const user = await renderDialogs({ projects: [{ ...alpha, worktreeMode: "ask" }] });
     const dialog = await openDialog();
@@ -133,11 +131,14 @@ describe("New session dialog: worktree option", () => {
     const name = dialog.getByRole("textbox", { name: "Worktree name" });
     await user.clear(name);
     await user.type(name, "mine");
-    await user.type(dialog.getByRole("textbox", { name: "Name" }), "other");
-    expect(name).toHaveValue("mine");
     await user.click(dialog.getByRole("button", { name: "Create" }));
     await settle();
 
+    expect(vi.mocked(sessionsApi.createSession).mock.calls.at(-1)?.[0]).toMatchObject({
+      name: null,
+      worktree: { create: true, name: "mine" },
+    });
+    expect(name).toHaveValue("mine");
     expect(dialog.getByRole("alert")).toHaveTextContent("A worktree or branch with that name exists already.");
     expect(name).toHaveAttribute("aria-invalid", "true");
   });

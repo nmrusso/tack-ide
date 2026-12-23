@@ -7,7 +7,8 @@ import { emitSettingsChanged, resetSettingsApiFake, seedSettings } from "@/featu
 import { appSettings } from "@/features/settings/domain/appSettings.fixtures";
 import { preferenceKey } from "@/shared/adapters/localPreferences";
 import { i18n } from "@/shared/i18n";
-import { useAppearanceStore } from "@/features/layout";
+import { showColorScheme } from "@/shared/lib/colorScheme";
+import { useAppearanceStore, useInterfaceSizeStore } from "@/features/layout";
 import {
   attachShortcutDispatcher,
   formatShortcut,
@@ -132,6 +133,75 @@ describe("opening Settings", () => {
 });
 
 describe("Settings → Appearance", () => {
+  it("sets the theme on this machine, Dark until chosen, and resets it (S19)", async () => {
+    const user = await renderSettings();
+    await openSection(user, "Appearance");
+
+    const field = within(dialog()).getByRole("combobox", { name: "Theme" });
+    expect(field).toHaveTextContent("Dark");
+    await user.click(field);
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["Dark", "Light", "System"]);
+    await user.click(screen.getByRole("option", { name: "Light" }));
+
+    expect(useAppearanceStore.getState().theme).toBe("light");
+    expect(localStorage.getItem(preferenceKey("appearance"))).toContain('"theme":"light"');
+
+    await user.click(within(dialog()).getByRole("button", { name: "Reset this page" }));
+    expect(useAppearanceStore.getState().theme).toBe("dark");
+  });
+
+  it("shows the terminal's app colors of the theme in use, the user's own in both (S21)", async () => {
+    seedSettings(appSettings({ terminal: { ...appSettings().terminal, theme: { ...appSettings().terminal.theme, cursorAccent: "#123456" } } }));
+    const user = await renderSettings();
+    await openSection(user, "Terminal");
+    const background = within(dialog()).getByLabelText("Background");
+    const preview = within(dialog()).getByTestId("terminal-preview");
+    expect(background).toHaveValue("#0a0a0a");
+
+    act(() => {
+      showColorScheme("light");
+    });
+    expect(background).toHaveValue("#ffffff");
+    expect(preview).toHaveStyle({ background: "#ffffff" });
+    expect(within(dialog()).getByLabelText("Text under the cursor")).toHaveValue("#123456");
+  });
+
+  it("previews the colors a terminal with only a background set takes, in both themes (S22)", async () => {
+    seedSettings(appSettings({ terminal: { ...appSettings().terminal, theme: { ...appSettings().terminal.theme, background: "#fdf6e3" } } }));
+    const user = await renderSettings();
+    await openSection(user, "Terminal");
+    for (const scheme of ["dark", "light"] as const) {
+      act(() => {
+        showColorScheme(scheme);
+      });
+      expect(within(dialog()).getByTestId("terminal-preview")).toHaveStyle({ background: "#fdf6e3" });
+      expect(within(dialog()).getByLabelText("Background")).toHaveValue("#fdf6e3");
+      expect(within(dialog()).getByLabelText("Text")).toHaveValue("#0a0a0a");
+      expect(within(dialog()).getByLabelText("Color 2")).toHaveValue("#137a39");
+    }
+  });
+
+  it("sets the interface size on this machine, Automatic saying what it stands for, and resets it", async () => {
+    act(() => {
+      useInterfaceSizeStore.setState({ automatic: 125 });
+    });
+    const user = await renderSettings();
+    await openSection(user, "Appearance");
+
+    const field = within(dialog()).getByRole("combobox", { name: "Interface size" });
+    expect(field).toHaveTextContent("Automatic (125% on this monitor)");
+    await user.click(field);
+    const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
+    expect(options).toEqual(["Automatic (125% on this monitor)", "80%", "90%", "100%", "110%", "125%", "150%", "175%", "200%"]);
+    await user.click(screen.getByRole("option", { name: "150%" }));
+
+    expect(useAppearanceStore.getState().interfaceSize).toBe(150);
+    expect(localStorage.getItem(preferenceKey("appearance"))).toContain('"interfaceSize":150');
+
+    await user.click(within(dialog()).getByRole("button", { name: "Reset this page" }));
+    expect(useAppearanceStore.getState().interfaceSize).toBe("auto");
+  });
+
   it("sets compact panel tabs (Off / On / Auto) on this machine, and resets it", async () => {
     const user = await renderSettings();
     await user.click(screen.getByRole("button", { name: "Settings" }));

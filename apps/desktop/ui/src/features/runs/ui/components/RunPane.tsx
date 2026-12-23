@@ -63,7 +63,7 @@ function RunToolbar({ run }: { run: RunView }) {
           onClick={() => {
             openRunPreview(run.id);
           }}
-          className="flex min-w-0 max-w-64 shrink-0 items-center gap-1 rounded-sm bg-sky-500/10 px-1.5 font-mono text-[11px] text-sky-500 hover:bg-sky-500/20"
+          className="flex min-w-0 max-w-64 shrink-0 items-center gap-1 rounded-sm bg-info/10 px-1.5 font-mono text-[11px] text-info hover:bg-info/20"
         >
           <Globe aria-hidden className="size-3 shrink-0" />
           <span className="truncate">{shortUrl(run.url)}</span>

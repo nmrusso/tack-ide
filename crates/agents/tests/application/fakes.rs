@@ -50,6 +50,9 @@ pub struct FakeTranscripts {
     pub launches: Mutex<HashMap<PathBuf, AgentLaunch>>,
     pub reads: Mutex<Vec<(PathBuf, TranscriptStart, u32)>>,
     pub launch_reads: Mutex<Vec<PathBuf>>,
+    /// When Claude recorded that each finished, by transcript path.
+    pub finishes: Mutex<HashMap<PathBuf, Timestamp>>,
+    pub finish_reads: Mutex<Vec<PathBuf>>,
     /// Set: every read fails with an I/O error of that kind.
     pub failure: Mutex<Option<io::ErrorKind>>,
 }
@@ -69,6 +72,19 @@ impl FakeTranscripts {
                 agent_type: Some("general-purpose".to_owned()),
             },
         );
+    }
+
+    /// Claude recorded at `at` that `agent` finished (its `agent-<id>.meta.json`).
+    pub fn finished(&self, agent: &str, at: Timestamp) {
+        self.finishes
+            .lock()
+            .expect("lock")
+            .insert(agent_transcript(agent), at);
+    }
+
+    /// The transcripts whose end was looked for, since the last call.
+    pub fn take_finish_reads(&self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.finish_reads.lock().expect("lock"))
     }
 
     pub fn launch_reads(&self) -> usize {
@@ -113,6 +129,14 @@ impl AgentTranscriptReader for FakeTranscripts {
             .expect("lock")
             .push(transcript.to_path_buf());
         self.launches.lock().expect("lock").get(transcript).cloned()
+    }
+
+    fn finished_at(&self, transcript: &Path) -> Option<Timestamp> {
+        self.finish_reads
+            .lock()
+            .expect("lock")
+            .push(transcript.to_path_buf());
+        self.finishes.lock().expect("lock").get(transcript).copied()
     }
 }
 

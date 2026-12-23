@@ -50,6 +50,7 @@ fn its_tools_show_as_the_current_tool_with_a_summary_and_count() {
     fixture.hook(ClaudeHook::PostToolUse {
         tool: tool_in(AGENT, "toolu_2", "Bash", json!({ "command": "x" })),
         duration_ms: Some(39),
+        agent: None,
     });
     let agent = fixture.only_agent();
     assert_eq!(agent.current_tool, None);
@@ -70,6 +71,7 @@ fn a_stop_finishes_it_with_its_last_message() {
     fixture.hook(ClaudeHook::PostToolUse {
         tool: agent_tool("toolu_1", "Count", "general-purpose", None),
         duration_ms: Some(5233),
+        agent: None,
     });
 
     let agent = fixture.only_agent();
@@ -131,7 +133,9 @@ fn hooks_of_the_main_agent_and_unknown_hooks_change_nothing() {
         message: None,
         notification_type: Some("permission_prompt".to_owned()),
     });
-    fixture.hook(ClaudeHook::Stop);
+    fixture.hook(ClaudeHook::Stop {
+        last_assistant_message: None,
+    });
     fixture.hook(ClaudeHook::Other {
         event_name: "PreCompact".to_owned(),
     });
@@ -155,7 +159,9 @@ fn codex_activity_has_no_subagents() {
     let mut activity = reported(
         fixture.session,
         shared::Timestamp::from_millis(START),
-        ClaudeHook::Stop,
+        ClaudeHook::Stop {
+            last_assistant_message: None,
+        },
     );
     activity.activity = ProviderActivity::Codex(CodexNotifyEvent {
         thread_id: Some("thread-1".to_owned()),

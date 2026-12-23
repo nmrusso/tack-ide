@@ -12,7 +12,7 @@
 //! | tool hooks and `PermissionRequest` inside a subagent, `SubagentStop` | Noted (the main agent's own hooks set its status; a background subagent must not flip an idle session to working) |
 //! | `Notification` | by `notification_type`: `permission_prompt` (recorded; some seconds after a prompt shows, the main agent's or a subagent's) → Prompted (waiting for a permission); `elicitation_dialog` → Waiting: Question; `idle_prompt` (the prompt waited 60 s for the user) → Idle; `auth_success` → Noted; any other or none → Waiting: Unknown |
 //! | `Stop` | Idle |
-//! | `SessionStart` | `startup` / `resume` / `clear` → Started (idle: the prompt waits for the user; its `session_id` becomes the session's CLI session id, new after `/clear`); others (`compact`) → Noted |
+//! | `SessionStart` | `startup` / `clear` → Started, `resume` → Resumed (idle: the prompt waits for the user; its `session_id` becomes the session's CLI session id, new after `/clear`; a `--resume` that finds no conversation fires none); others (`compact`) → Noted |
 //! | `SessionEnd` | Ended, except `clear` / `logout` / `resume` (the CLI keeps running) → Noted |
 //! | unknown hooks | Noted |
 //!
@@ -104,9 +104,10 @@ fn claude(event: &ClaudeHookEvent) -> SessionActivity {
         ClaudeHook::Notification {
             notification_type, ..
         } => notification(notification_type.as_deref()),
-        ClaudeHook::Stop => SessionActivity::Idle,
+        ClaudeHook::Stop { .. } => SessionActivity::Idle,
         ClaudeHook::SessionStart { source } => match source.as_deref() {
-            Some("startup" | "resume" | "clear") => SessionActivity::Started,
+            Some("startup" | "clear") => SessionActivity::Started,
+            Some("resume") => SessionActivity::Resumed,
             _ => SessionActivity::Noted,
         },
         ClaudeHook::SessionEnd { reason } => match reason.as_deref() {

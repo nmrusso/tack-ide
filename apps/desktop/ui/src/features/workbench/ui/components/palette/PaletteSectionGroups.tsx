@@ -7,13 +7,19 @@ import { FileIcon, openFile } from "@/features/files";
 import { worktreeName } from "@/features/projects";
 import { focusActiveSession, sessionLabel, showProject } from "@/features/sessions";
 import { baseName } from "@/shared/lib/paths";
-import { KeyHint, runShortcut, shortcutLabel } from "@/shared/shortcuts";
+import { KeyHint, runShortcut, shortcutLabel, type ShortcutId } from "@/shared/shortcuts";
 import { CommandGroup, CommandItem } from "@/shared/ui/atoms/command-item";
 import { showWorktree } from "../../actions/workContextActions";
 import type { PaletteSections } from "../../hooks/usePaletteSections";
 
-/** Runs what an entry does once the palette has closed (what was chosen takes the keyboard). */
-export type ChoosePaletteEntry = (run: () => void) => void;
+/**
+ * Runs what an entry does once the palette has closed. What was chosen takes the keyboard, unless it
+ * `leavesFocus`: then the keyboard goes back to where it was.
+ */
+export type ChoosePaletteEntry = (run: () => void, options?: { leavesFocus?: boolean }) => void;
+
+/** The actions that show nothing to type in: after them the user goes on where they were. */
+const LEAVES_FOCUS: ReadonlySet<ShortcutId> = new Set<ShortcutId>(["view.zoomIn", "view.zoomOut", "view.zoomReset"]);
 
 interface SectionProps<K extends keyof PaletteSections> {
   readonly items: PaletteSections[K];
@@ -96,9 +102,12 @@ export function PaletteActions({ items, choose }: SectionProps<"actions">) {
             icon={<Zap className="size-4" />}
             end={<KeyHint shortcut={shortcut.id} />}
             onRun={() => {
-              choose(() => {
-                runShortcut(shortcut.id);
-              });
+              choose(
+                () => {
+                  runShortcut(shortcut.id);
+                },
+                { leavesFocus: LEAVES_FOCUS.has(shortcut.id) },
+              );
             }}
           >
             <span className="truncate">{label}</span>

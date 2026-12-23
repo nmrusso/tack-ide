@@ -233,8 +233,8 @@ fn decision_output(reply: &[u8], request_id: &str) -> Option<String> {
     serde_json::to_string(&output).ok()
 }
 
-/// The envelope's bytes; a payload too big loses its `tool_response` (a tool's output, which
-/// the app does not use), and is dropped if still too big.
+/// The envelope's bytes; a payload too big loses its `tool_response` (a tool's output; the
+/// app only reads an `Agent` call's, and does without it), and is dropped if still too big.
 fn envelope(
     provider: &str,
     session_id: &str,

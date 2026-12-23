@@ -1,6 +1,7 @@
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef } from "react";
-import { APP_THEME } from "../../domain/terminalAppearance";
+import { useColorScheme } from "@/shared/hooks/useColorScheme";
+import { APP_THEMES, terminalScheme } from "../../domain/terminalAppearance";
 import type { TerminalAppearance } from "../../domain/types";
 import { createXterm, type Xterm } from "../../adapters/xtermFactory";
 
@@ -37,6 +38,7 @@ function sampleText(sample: string): string {
  * and the palette with `appearance` as it changes. Not connected to any process.
  */
 export function TerminalPreview({ appearance, sample, label }: TerminalPreviewProps) {
+  const scheme = useColorScheme();
   const hostRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<Xterm | null>(null);
   const first = useRef(appearance);
@@ -63,7 +65,7 @@ export function TerminalPreview({ appearance, sample, label }: TerminalPreviewPr
     xterm.fit();
   }, [appearance]);
 
-  const background = appearance.theme.background ?? APP_THEME.background;
+  const background = appearance.theme.background ?? APP_THEMES[terminalScheme(appearance.theme, scheme)].background;
   return (
     <div
       role="img"

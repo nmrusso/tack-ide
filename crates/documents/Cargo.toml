@@ -1,0 +1,58 @@
+[package]
+name = "documents"
+description = "Documents module: the files each session wrote, named or printed that are there to be read, wherever they are on this machine; what gives read-only access to them outside a project."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+# Documents belong to a session: which ones are open or in a saved set, and where they work.
+sessions.workspace = true
+# Where a subagent works.
+agents.workspace = true
+# A session's documents go with its project.
+projects.workspace = true
+# What the CLIs report: written files and answers (`ActivityReported`).
+providers.workspace = true
+# Reading a file, following a folder and the file manager, through the Files module's contract.
+files.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+specta = { workspace = true, features = ["derive"] }
+tauri.workspace = true
+tauri-specta = { workspace = true, features = ["derive"] }
+tracing.workspace = true
+# `SqliteDocumentRepository` (infrastructure) and the pool `wiring` takes.
+storage.workspace = true
+sqlx.workspace = true
+
+# Opening a file with the system's program, without the AppImage's environment.
+[target.'cfg(not(any(target_os = "macos", windows)))'.dependencies]
+process.workspace = true
+
+# There the system is asked directly (the app already ships the plugin for its links).
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+tauri-plugin-opener.workspace = true
+
+[features]
+# Test seams for this module's tests: the in-memory store (`DocumentStore::in_memory`) and the
+# event handlers' commands. Enabled only from `[dev-dependencies]`, never in the app.
+test-support = []
+
+[dev-dependencies]
+# This crate's own tests use its test seams.
+documents = { path = ".", features = ["test-support"] }
+serde_json.workspace = true
+# The real-modules test builds the app's Session module.
+terminals.workspace = true
+settings.workspace = true
+# Scratch dirs, waiting, migrated databases (shared test helpers).
+test-support.workspace = true
+# Opens the temporary databases of the infrastructure tests; runs the event handlers' tests.
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time"] }
+
+[lints]
+workspace = true

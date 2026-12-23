@@ -113,6 +113,20 @@ fn new_folders_are_watched_and_ignored_or_git_folders_are_not() {
     assert!(leaked.is_empty(), "{leaked:?}");
 }
 
+#[test]
+fn what_a_new_folder_of_the_tree_already_holds_is_reported() {
+    let scratch = Scratch::new();
+    let mut real = real();
+    watch(&real.handlers, &scratch);
+
+    // Written at once with its folders, before any of them can be watched.
+    scratch.write("made/just/now/shot.png", "x");
+
+    let shot = scratch.root().join("made/just/now/shot.png");
+    let paths = changed_paths(&mut real.changes, WAIT, |paths| paths.contains(&shot));
+    assert!(paths.contains(&shot), "{paths:?}");
+}
+
 #[cfg_attr(
     not(target_os = "linux"),
     ignore = "counts inotify watches, Linux only"

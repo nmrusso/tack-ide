@@ -11,6 +11,9 @@
 //! 3. the new process, before the single-instance check and the instance lock, waits (bounded)
 //!    for that pid to be gone (`wait_for_previous_instance`).
 //!
+//! An AppImage starts again from the environment its launcher was given, not from the one it made:
+//! its folders would stay on every list, naming a mount that is gone.
+//!
 //! The marker is an argument, not an environment variable, so it never leaks into the terminals
 //! and CLIs the app starts.
 
@@ -21,7 +24,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use process::process_table;
+use process::{leave_app_image_out, process_table};
 
 /// The argument that marks a relaunched process: `--relaunched-from=<old pid>`.
 pub const RELAUNCHED_FROM: &str = "--relaunched-from=";
@@ -60,6 +63,15 @@ pub fn relaunch_program(appimage: Option<&OsStr>, current_exe: &Path) -> PathBuf
         Some(path) if !path.is_empty() => PathBuf::from(path),
         _ => current_exe.to_path_buf(),
     }
+}
+
+/// Whether `program` is the executable inside `$APPDIR` (an extracted AppImage, which has no
+/// `.AppImage` file to start): it needs the libraries beside it.
+fn is_in_app_dir(program: &Path) -> bool {
+    std::env::var_os("APPDIR").is_some_and(|app_dir| {
+        let app_dir = Path::new(&app_dir);
+        app_dir.is_absolute() && program.starts_with(app_dir)
+    })
 }
 
 /// Waits until process `pid` is gone, polling, for at most `timeout`. `true` once it is gone (an
@@ -146,6 +158,9 @@ impl Relaunch {
         let pid = std::process::id();
         let mut command = Command::new(&self.program);
         command.args(relaunch_args(&self.args, pid));
+        if !is_in_app_dir(&self.program) {
+            leave_app_image_out(&mut command);
+        }
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;

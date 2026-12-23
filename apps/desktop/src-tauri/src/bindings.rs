@@ -14,8 +14,8 @@ use tauri::Runtime;
 use tauri_specta::{Builder, collect_commands, collect_events};
 
 use crate::commands::{
-    acknowledge_output, check_for_update, get_storage_status, install_update, ping, restart_app,
-    set_notification_texts,
+    acknowledge_output, check_for_update, get_storage_status, install_update, open_web_page, ping,
+    restart_app, set_notification_texts, set_window_theme,
 };
 use crate::updater::UpdateAvailable;
 
@@ -33,10 +33,14 @@ pub fn specta_builder<R: Runtime>() -> Builder<R> {
             get_storage_status::get_storage_status,
             // The sessions' and the subagents' OS notification texts, in one call.
             set_notification_texts::set_notification_texts,
+            // The window's color behind the page, and at the next start.
+            set_window_theme::set_window_theme::<R>,
             // In-app updates (AppImage).
             check_for_update::check_for_update,
             install_update::install_update,
             restart_app::restart_app::<R>,
+            // Links, in the user's browser.
+            open_web_page::open_web_page::<R>,
             // What the page took of any output channel (terminals, sessions, runs, language).
             acknowledge_output::acknowledge_output,
             // Terminals.
@@ -108,6 +112,12 @@ pub fn specta_builder<R: Runtime>() -> Builder<R> {
             files::watch_root,
             files::unwatch_root,
             files::reveal_in_system,
+            // The documents of each session.
+            documents::list_documents,
+            documents::read_document,
+            documents::record_printed_path,
+            documents::open_document,
+            documents::reveal_document,
             // Changes.
             changes::list_changes,
             changes::read_file_at_revision,
@@ -206,6 +216,7 @@ pub fn specta_builder<R: Runtime>() -> Builder<R> {
                 .merge(assist::wiring::ui_events())
                 .merge(resources::wiring::ui_events())
                 .merge(runs::wiring::ui_events())
+                .merge(documents::wiring::ui_events())
                 // In-app updates.
                 .merge(collect_events![UpdateAvailable]),
         )

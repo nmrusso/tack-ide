@@ -86,7 +86,7 @@ function WebFetchView({ url, prompt }: { url: string; prompt: string | null }) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-1 text-xs">
-      <ExternalLink href={url} onOpen={openExternal} label={toVisible(url)} className="break-all font-mono text-sky-400 underline-offset-2">
+      <ExternalLink href={url} onOpen={openExternal} label={toVisible(url)} className="break-all font-mono text-info underline-offset-2">
         <VisibleText>{url}</VisibleText>
       </ExternalLink>
       {prompt && (

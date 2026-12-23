@@ -17,6 +17,7 @@ export const layoutEs: Translated<typeof layoutEn> = {
     pulls: "PRs",
     subagents: "Subagentes",
     artifacts: "Artefactos",
+    documents: "Documentos",
     skills: "Skills",
     empty: "Nada para mostrar todavía",
     tabsLabel: "Pestañas del panel lateral",

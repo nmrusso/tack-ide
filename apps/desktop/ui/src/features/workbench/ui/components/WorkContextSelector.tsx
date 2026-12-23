@@ -93,7 +93,7 @@ export function WorkContextSelector({ context, className }: { context: WorkConte
           onClick={() => {
             follow(projectId);
           }}
-          className="shrink-0 truncate rounded-sm px-0.5 text-[11px] font-medium text-sky-500 hover:underline"
+          className="shrink-0 truncate rounded-sm px-0.5 text-[11px] font-medium text-info hover:underline"
         >
           {owner === null ? t("projects.worktrees.context.backToAuto") : t("projects.worktrees.context.backTo", { name: owner })}
         </button>
@@ -139,7 +139,7 @@ export function WorkContextSelector({ context, className }: { context: WorkConte
               <span className="flex min-w-0 items-center gap-1.5">
                 <span className="truncate">{worktreeName(worktree)}</span>
                 {active.has(worktree.path) && (
-                  <span className="flex items-center gap-1 text-[10px] text-sky-500">
+                  <span className="flex items-center gap-1 text-[10px] text-info">
                     <StatusDot tone="info" />
                     {t("projects.worktrees.context.active")}
                   </span>

@@ -3,6 +3,9 @@
 /// Files larger than this are not opened in the editor (a notice is shown instead).
 pub const MAX_TEXT_FILE_BYTES: u64 = 5 * 1024 * 1024;
 
+/// Images larger than this are not shown: a capture of a whole 4K or Retina screen fits.
+pub const MAX_IMAGE_FILE_BYTES: u64 = 32 * 1024 * 1024;
+
 /// How many bytes are inspected to tell a binary file from a text file.
 pub const BINARY_SNIFF_BYTES: usize = 8 * 1024;
 

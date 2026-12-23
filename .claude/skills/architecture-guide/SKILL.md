@@ -12,7 +12,7 @@ they disagree, the document wins and this skill gets fixed.
 
 1. **One crate per module** in `crates/<module>`: `sessions`, `terminals`, `providers`, `projects`,
    `settings`, `files`, `agents`, `changes`, `language`, `workflows`, `inbox`, `catalog`, `reviews`,
-   `pulls`, `assist`, `resources`, `runs`. Crates without layers (see the crate classes below): the
+   `pulls`, `assist`, `resources`, `runs`, `documents`. Crates without layers (see the crate classes below): the
    kernel `crates/shared`, the infrastructure kernels `crates/storage` (SQLite, migrations)
    and `crates/process` (child processes), dev-only `crates/test-support`, and the gate
    `crates/arch-tests`. Composition root in `apps/desktop/src-tauri`; the hook program in
@@ -83,7 +83,7 @@ they disagree, the document wins and this skill gets fixed.
 | `repository-ports-in-domain`               | a `*Repository` trait outside `domain/repositories`; a `*Repository` type in infrastructure that implements none of them |
 | `sublayer-naming`                          | see Naming: a file without its main type (or one concept's free functions), a handler file not `<action>_<name>_handler.rs` → `<Action><Name>Handler`, a `*Command`/`*Query`/`*Handler` type outside `application/{commands,queries,handlers}`, a unit struct used as a namespace, an `I`-prefixed trait |
 | `module-wiring-only-in-module-adapters`    | another module's `wiring` (its handlers) used anywhere but `wiring.rs` and `infrastructure/services/module_*.rs` |
-| `composition-root-only-wires`              | in the composition root (`apps/desktop/src-tauri/src`): a `*Handler`/`*Command`/`*Query` or `*Repository` type, a layer folder (`domain/`, …), or OS I/O (the list above, the `process` kernel, `portable_pty`) outside its adapter files (`activity`, `instance_lock`, `logging`, `login_environment`, `login_shell_environment`, `preview_host`, `relaunch`, `updater`); `std::process::ExitCode` is allowed |
+| `composition-root-only-wires`              | in the composition root (`apps/desktop/src-tauri/src`): a `*Handler`/`*Command`/`*Query` or `*Repository` type, a layer folder (`domain/`, …), or OS I/O (the list above, the `process` kernel, `portable_pty`) outside its adapter files (`activity`, `instance_lock`, `logging`, `login_environment`, `login_shell_environment`, `preview_host`, `relaunch`, `updater`, `window_theme`); `std::process::ExitCode` is allowed |
 
 The scan reports a folder it cannot list (`unreadable-folder`) and a file it cannot read or parse
 (`unparsable-file`); neither passes as empty.

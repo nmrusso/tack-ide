@@ -15,6 +15,8 @@ export interface DockPanelTab {
   label: string;
   /** Shown instead of the name when the strip is compact. */
   icon: LucideIcon;
+  /** Shown after the name or the icon (a count); what it says is part of the tab's accessible name. */
+  badge?: ReactNode;
   /** Without it, the tab shows `labels.empty`. */
   content?: ReactNode;
 }
@@ -141,7 +143,7 @@ function DockTabTrigger({
   menu: ReactNode;
   onPointerDown: (tab: string, event: PointerEvent<HTMLElement>) => void;
 }) {
-  const { id, label, icon: Icon } = tab;
+  const { id, label, icon: Icon, badge } = tab;
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
@@ -157,6 +159,7 @@ function DockTabTrigger({
           {/* Compact: the icon alone shows; the name stays for screen readers (and as the tooltip). */}
           {compact && <Icon aria-hidden />}
           <span className={compact ? "sr-only" : "truncate"}>{label}</span>
+          {badge}
           {active && (
             <span
               aria-hidden
@@ -270,8 +273,9 @@ function DockGroupView({
           {/* The names at their natural width (in the strip's own padding): Auto turns the strip compact when they do not fit. */}
           <div ref={measureRef} aria-hidden className="pointer-events-none invisible absolute top-0 left-0 flex w-max gap-1 px-[3px] text-sm font-medium whitespace-nowrap">
             {shown.map((tab) => (
-              <span key={tab.id} className="border border-transparent px-2">
+              <span key={tab.id} className="flex items-center gap-1.5 border border-transparent px-2">
                 {tab.label}
+                {tab.badge}
               </span>
             ))}
           </div>

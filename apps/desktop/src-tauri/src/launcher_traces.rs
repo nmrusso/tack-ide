@@ -7,6 +7,9 @@
 //! `npm_config_prefix` is set, and a `pnpm` or `cargo` run in a session would take the app's
 //! own package for the one it works on.
 //!
+//! An installed AppImage is started by its `AppRun`, which points it at the libraries it carries:
+//! `python3` and `git` of the user's would load them (`process::without_app_image`).
+//!
 //! Only what those tools set is removed, and only when they left their mark: what the user
 //! sets in a start-up file of the shell is read again by the login shell anyway.
 
@@ -47,6 +50,7 @@ pub fn without_launcher_traces(
     variables: Vec<(String, String)>,
     app_dir: Option<&Path>,
 ) -> Vec<(String, String)> {
+    let variables = process::without_app_image(variables);
     let has = |mark: &str| {
         variables
             .iter()

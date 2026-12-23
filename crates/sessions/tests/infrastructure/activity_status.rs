@@ -7,8 +7,8 @@ use std::time::Duration;
 use providers::ProviderKindView;
 use serde_json::{Value, json};
 use sessions::{
-    ActivityTimings, CreateSessionCommand, ListOpenSessionsQuery, SessionEvent, SessionStatus,
-    SessionView,
+    ActivityTimings, CreateSessionCommand, ListOpenSessionsQuery, RestoreSessionCommand,
+    SessionEvent, SessionStatus, SessionView,
 };
 
 use crate::hook_frames::{HookSocket, claude, codex};
@@ -219,4 +219,75 @@ fn activity_of_a_session_the_app_does_not_have_is_ignored() {
     hooks.send("claude", &session.id, &claude("stop"));
 
     becomes(&app, &session.id, json!({ "state": "idle" }));
+}
+
+/// The arguments its CLI gets when the app starts again and restores session `id`.
+fn restored_args(app: App, id: &str) -> String {
+    let app = app.restart();
+    std::fs::remove_file(
+        app.bin
+            .path()
+            .join(test_support::program_file_name("claude")),
+    )
+    .expect("claude removed");
+    test_support::fake_program(app.bin.path(), "claude", "claude-session");
+    let output = Arc::new(CollectedOutput::default());
+    app.sessions
+        .restore_session
+        .handle(
+            RestoreSessionCommand {
+                session_id: id.to_owned(),
+                cols: 80,
+                rows: 24,
+            },
+            output.clone(),
+        )
+        .expect("restored");
+    output.wait_for_line_starting("args=")
+}
+
+/// The recorded payload `name`, of the CLI session `cli_session`.
+fn claude_of(cli_session: &str, name: &str) -> Value {
+    let mut payload = claude(name);
+    payload["session_id"] = json!(cli_session);
+    payload
+}
+
+/// A `claude` wrapper sets `CLAUDE_CONFIG_DIR` and `~/.claude` exists too: the app does not find
+/// the conversation, but its hooks said there is one. Started with `--session-id`, Claude would
+/// refuse its id ("already in use").
+#[test]
+fn a_conversation_kept_where_the_app_does_not_look_is_resumed() {
+    let (mut app, hooks) = tracking();
+    app.has_no_conversations();
+    let session = create(&app, ProviderKindView::Claude);
+    let own = session.provider_session_id.clone().expect("claude id");
+    hooks.send(
+        "claude",
+        &session.id,
+        &claude_of(&own, "user_prompt_submit"),
+    );
+    becomes(&app, &session.id, json!({ "state": "working" }));
+    hooks.send("claude", &session.id, &claude_of(&own, "stop"));
+    becomes_by_event(&mut app, &session.id, SessionStatus::Idle);
+
+    assert_eq!(
+        restored_args(app, &session.id),
+        format!("--resume {own} --name Claude 1")
+    );
+}
+
+#[test]
+fn a_session_nobody_wrote_to_starts_anew_with_its_id() {
+    let (mut app, hooks) = tracking();
+    app.has_no_conversations();
+    let session = create(&app, ProviderKindView::Claude);
+    let own = session.provider_session_id.clone().expect("claude id");
+    hooks.send("claude", &session.id, &claude_of(&own, "session_start"));
+    becomes_by_event(&mut app, &session.id, SessionStatus::Idle);
+
+    assert_eq!(
+        restored_args(app, &session.id),
+        format!("--session-id {own} --name Claude 1")
+    );
 }

@@ -35,12 +35,13 @@ pub trait FileSystem: Send + Sync {
     /// A `FilesError` when `dir` cannot be listed.
     fn list_directory(&self, dir: &Path) -> Result<Vec<DirectoryEntry>, FilesError>;
 
-    /// The whole content of the regular file at the canonical `path` and its modification time.
+    /// The content of the regular file at the canonical `path` and its modification time: whole
+    /// up to `max` bytes, else its first `max + 1` (so more than `max` says it is larger).
     ///
     /// # Errors
     ///
     /// A `FilesError` when the file cannot be read.
-    fn read(&self, path: &Path) -> Result<FileBytes, FilesError>;
+    fn read(&self, path: &Path, max: u64) -> Result<FileBytes, FilesError>;
 
     /// The bytes of the file at `path` (relative to `root`, or absolute), read through at most
     /// `max + 1` bytes: `TooLarge` (with its size) when it holds more than `max`, never read

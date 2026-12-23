@@ -286,12 +286,11 @@ impl FileSystem for IgnoreFileSystem {
         Ok(entries)
     }
 
-    fn read(&self, path: &Path) -> Result<FileBytes, FilesError> {
+    fn read(&self, path: &Path, max: u64) -> Result<FileBytes, FilesError> {
         let failed = |error: io::Error| FilesError::from(PathIoError::new(path, error));
         let (folder, name) = self.folder_of(path)?;
-        let mut file = folder.read_file(name).map_err(failed)?;
-        let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes).map_err(failed)?;
+        let file = folder.read_file(name).map_err(failed)?;
+        let bytes = Self::read_up_to(&file, path, max.saturating_add(1))?;
         let modified_ms = file
             .metadata()
             .map_or(0, |metadata| io_error_mapper::millis(metadata.modified()));

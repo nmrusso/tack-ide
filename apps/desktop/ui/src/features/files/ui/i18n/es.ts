@@ -15,6 +15,12 @@ export const filesEs: Translated<typeof filesEn> = {
     hideHidden: "Ocultar archivos ocultos",
     showIgnored: "Mostrar archivos ignorados",
     hideIgnored: "Ocultar archivos ignorados",
+    onlyChanges: "Solo cambios",
+    showOnlyChanges: "Mostrar solo los archivos con cambios",
+    showAll: "Mostrar todos los archivos",
+    noChanges: "No hay archivos con cambios para mostrar",
+    changesUnavailable: "Git no tiene el estado de esta carpeta. Desactiva «Solo cambios» para ver sus archivos.",
+    changesTruncated: "Demasiados cambios: algunos archivos no se muestran.",
     newFileName: "Nombre del archivo nuevo",
     newFolderName: "Nombre de la carpeta nueva",
     renameTo: "Nuevo nombre para {{name}}",
@@ -37,8 +43,7 @@ export const filesEs: Translated<typeof filesEn> = {
     cancel: "Cancelar",
   },
   editor: {
-    recent: "Archivos recientes de la sesión",
-    csvLimit: "Vista previa de hasta 200 filas y 50 columnas. Abrí el código fuente para ver todo.",
+    csvLimit: "Solo se muestran las primeras 200 filas y 50 columnas.",
     label: "Editor",
     tabs: "Archivos abiertos",
     close: "Cerrar {{name}}",
@@ -71,6 +76,13 @@ export const filesEs: Translated<typeof filesEn> = {
     image: "Imagen: {{alt}}",
     imageUnavailable: "Las imágenes todavía no se muestran ({{src}})",
     externalLink: "Se abre en el navegador: {{href}}",
+  },
+  image: {
+    fit: "Ajustar al panel",
+    actual: "Tamaño real",
+    failed: "No se pudo mostrar esta imagen.",
+    /** `{{limit}}` is in megapixels. */
+    tooLarge: "Esta imagen es demasiado grande para mostrarla: {{width}} × {{height}} píxeles. El límite es de {{limit}} megapíxeles.",
   },
   finder: {
     title: "Buscar archivo por nombre",

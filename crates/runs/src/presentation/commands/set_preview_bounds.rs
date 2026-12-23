@@ -5,7 +5,7 @@ use crate::application::commands::set_preview_bounds_command::SetPreviewBoundsCo
 use crate::presentation::commands::run_command_error::RunCommandError;
 use crate::wiring::RunHandlers;
 
-/// Moves a preview to its slot's rect (CSS pixels of the window).
+/// Moves a preview to its slot's rect (logical pixels of the window).
 #[tauri::command]
 pub async fn set_preview_bounds(
     runs: State<'_, RunHandlers>,

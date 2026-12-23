@@ -27,7 +27,7 @@ describe("AgentStatusMark", () => {
     );
     const [running, waiting] = container.querySelectorAll("[data-agent-state] > *");
     expect(running?.className).toMatch(/animate-pulse/);
-    expect(running?.className).toMatch(/bg-sky-500/);
+    expect(running?.className).toMatch(/bg-info/);
     expect(waiting?.className).toMatch(/bg-warning/);
     expect(waiting?.className).toMatch(/ring-/);
   });

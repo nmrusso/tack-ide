@@ -1,16 +1,16 @@
-// Bound both DOM dimensions even for a file made entirely of delimiters.
+// Commas, semicolons or tabs: whichever the first row has most of. Bound both DOM dimensions even for a file made entirely of delimiters.
 export function csvPreview(source: string) {
   const text = source.replace(/^\uFEFF/, "");
   let inQuotes = false;
-  let balance = 0;
+  const counts = { ",": 0, ";": 0, "\t": 0 };
   for (const char of text) {
     if (char === '"') inQuotes = !inQuotes;
     if (inQuotes) continue;
     if (char === "\r" || char === "\n") break;
-    if (char === ";") balance++;
-    if (char === ",") balance--;
+    if (char === "," || char === ";" || char === "\t") counts[char]++;
   }
-  const separator = balance > 0 ? ";" : ",";
+  const most = Math.max(...Object.values(counts));
+  const separator = counts[","] === most ? "," : counts[";"] === most ? ";" : "\t";
   const rows: string[][] = [];
   let row: string[] = [];
   let quoted = false;

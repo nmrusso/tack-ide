@@ -35,7 +35,7 @@ function DialogOverlay({
   )
 }
 
-/** Where a dialog sits: centred (a form), or floating as a panel over the work (`bottom-right`, `top`). */
+/** Where a dialog sits: centred (a form; one taller than the window, small or at a big interface size, scrolls), or floating as a panel over the work (`bottom-right`, `top`). */
 type DialogPosition = "center" | "bottom-right" | "top"
 
 const OVERLAY_BY_POSITION: Record<DialogPosition, string> = {
@@ -49,7 +49,7 @@ const FLOATING =
 
 const CONTENT_BY_POSITION: Record<DialogPosition, string> = {
   center:
-    "top-[50%] left-[50%] grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-lg duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+    "top-[50%] left-[50%] grid max-h-[calc(100%-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto rounded-lg border bg-background p-6 shadow-lg duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
   "bottom-right": cn(FLOATING, "right-3 bottom-8"),
   top: cn(FLOATING, "top-[12%] left-1/2 -translate-x-1/2"),
 }

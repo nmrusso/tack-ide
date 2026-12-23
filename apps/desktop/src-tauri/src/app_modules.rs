@@ -12,6 +12,7 @@ use agents::wiring::AgentHandlers;
 use assist::wiring::AssistHandlers;
 use catalog::wiring::CatalogHandlers;
 use changes::wiring::ChangesHandlers;
+use documents::wiring::DocumentHandlers;
 use files::wiring::FileHandlers;
 use inbox::wiring::InboxHandlers;
 use language::wiring::LanguageHandlers;
@@ -76,6 +77,7 @@ impl<R: Runtime> AppModules<R> {
             .with::<AssistHandlers>()
             .with::<ResourceHandlers>()
             .with::<RunHandlers>()
+            .with::<DocumentHandlers>()
             .requiring_every_module()
     }
 

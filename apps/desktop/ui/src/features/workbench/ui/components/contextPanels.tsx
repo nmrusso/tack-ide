@@ -2,10 +2,12 @@ import type { ReactNode } from "react";
 import { SubagentsPanel } from "@/features/agents";
 import { SkillsPanel } from "@/features/catalog";
 import { ChangesPanel } from "@/features/changes";
+import { DocumentsPanel, NewDocumentsCount } from "@/features/documents";
 import { SubagentRequestNotice } from "@/features/inbox";
 import { PartBoundary } from "@/features/layout";
 import type { WorkContext } from "@/features/projects";
 import { PullRequestsPanel } from "@/features/pulls";
+import { useSessionsStore } from "@/features/sessions";
 import { ArtifactsPanel } from "@/features/workflows";
 import { useActiveContext } from "../stores/activeContext";
 import { CHANGES_SLOTS } from "./changesSlots";
@@ -51,6 +53,24 @@ export function ArtifactsTab() {
       {(context) => <ArtifactsPanel context={context} contextSelector={<WorkContextSelector context={context} />} />}
     </ContextPanel>
   );
+}
+
+/** The documents of the work context's session, wherever they are; the ones under its own folder open in the editor. */
+export function DocumentsTab() {
+  return <ContextPanel>{(context) => <SessionDocumentsPanel sessionId={context?.sessionId ?? null} />}</ContextPanel>;
+}
+
+function SessionDocumentsPanel({ sessionId }: { sessionId: string | null }) {
+  const root = useSessionsStore((s) => {
+    const session = s.sessions.find((other) => other.id === sessionId);
+    return session ? (session.activeWorktree ?? session.cwd) : null;
+  });
+  return <DocumentsPanel session={sessionId !== null && root !== null ? { id: sessionId, root } : null} />;
+}
+
+/** How many new documents the active session has, on the tab. */
+export function DocumentsTabCount() {
+  return <NewDocumentsCount sessionId={useSessionsStore((s) => s.activeId)} />;
 }
 
 /** Skills, where the work context is. */

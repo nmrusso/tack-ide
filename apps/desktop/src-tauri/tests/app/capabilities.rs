@@ -13,26 +13,14 @@ fn capability() -> Value {
 }
 
 #[test]
-fn links_open_in_the_browser_for_http_and_https_only() {
-    let capability = capability();
-    let permissions = capability["permissions"].as_array().expect("permissions");
+fn the_opener_plugin_is_never_called_from_the_ui() {
+    // Links go through the app's own `open_web_page`: http(s) only, and without the AppImage's
+    // environment, which the plugin hands to the browser.
+    for name in ["default.json", "diff-window.json"] {
+        let ids = permission_ids(&capability_file(name));
 
-    let opener: Vec<&Value> = permissions
-        .iter()
-        .filter(|permission| {
-            permission
-                .as_str()
-                .unwrap_or_else(|| permission["identifier"].as_str().unwrap_or_default())
-                .starts_with("opener:")
-        })
-        .collect();
-
-    assert_eq!(opener.len(), 1, "one opener permission: {opener:?}");
-    assert_eq!(opener[0]["identifier"], "opener:allow-open-url");
-    assert_eq!(
-        opener[0]["allow"],
-        serde_json::json!([{ "url": "https://*" }, { "url": "http://*" }])
-    );
+        assert!(ids.iter().all(|id| !id.starts_with("opener:")), "{ids:?}");
+    }
 }
 
 fn permission_ids(capability: &Value) -> Vec<String> {
@@ -80,6 +68,19 @@ fn the_app_s_permissions_are_its_own_webview_s_not_its_previews() {
 
     assert_eq!(capability["webviews"], serde_json::json!(["main"]));
     assert!(capability.get("windows").is_none(), "{capability}");
+}
+
+#[test]
+fn both_of_the_app_s_windows_may_apply_the_interface_size() {
+    for file in ["default.json", "diff-window.json"] {
+        let ids = permission_ids(&capability_file(file));
+
+        assert!(
+            ids.iter()
+                .any(|id| id == "core:webview:allow-set-webview-zoom"),
+            "{file}: {ids:?}"
+        );
+    }
 }
 
 #[test]

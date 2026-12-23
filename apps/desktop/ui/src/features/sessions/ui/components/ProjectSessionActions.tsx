@@ -7,7 +7,7 @@ import { Button } from "@/shared/ui/atoms/button";
 import { ContextMenuItem } from "@/shared/ui/atoms/context-menu";
 import { createSession, openNewSessionDialog } from "../actions/sessionActions";
 
-/** The project header's "+": the new-session dialog with this project chosen. */
+/** The project header's "+": the new-session dialog for this project. */
 export function NewSessionInProjectButton({ project }: { project: ProjectView }) {
   const { t } = useTranslation();
   const label = t("sessions.project.newIn", { project: project.name });
@@ -36,7 +36,7 @@ function startIn(project: ProjectView, provider: ProviderKindView) {
     openNewSessionDialog(project.id);
     return;
   }
-  void createSession({ projectId: project.id, provider, name: null }).then((refused) => {
+  void createSession({ projectId: project.id, provider }).then((refused) => {
     if (refused) openNewSessionDialog(project.id, refused);
   });
 }

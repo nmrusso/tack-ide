@@ -2,7 +2,6 @@
 export const sessionsEn = {
   checkPrompt: "Check whether Codex needs your response",
   previousPrompt: "View previous request",
-  localOnly: "Only files inside the project can be opened.",
   status: {
     starting: "Starting",
     running: "Running",
@@ -47,8 +46,6 @@ export const sessionsEn = {
     noneAvailable: "Neither Claude Code nor Codex was found on your PATH.",
     notInstalled: "Not installed",
     unresponsive: "Not responding",
-    name: "Name",
-    namePlaceholder: "Optional, e.g. fix login",
     project: "Project",
     create: "Create",
     creating: "Starting…",

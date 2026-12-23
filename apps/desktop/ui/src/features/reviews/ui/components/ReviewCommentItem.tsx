@@ -65,7 +65,7 @@ export function ReviewCommentItem({ comment, heading, onEditDone }: ReviewCommen
   return (
     <article
       aria-label={location}
-      className={cn("flex flex-col gap-1 rounded-md border border-border bg-card px-2 py-1.5 text-xs", sent && "opacity-70")}
+      className={cn("flex flex-col gap-1 rounded-md border border-border bg-card px-2 py-1.5 text-xs", sent && "opacity-90 dark:opacity-70")}
     >
       <header className="flex min-w-0 items-center gap-1.5">
         {heading}

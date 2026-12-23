@@ -55,6 +55,17 @@ beforeEach(() => {
   onDragEnd = vi.fn();
 });
 
+it("reads a tab's badge after its name, in text and as an icon", async () => {
+  const tabs = TABS.map((tab) => (tab.id === "sea" ? { ...tab, badge: <span>, 3 new</span> } : tab));
+  for (const compact of ["off", "on"] as const) {
+    const { view } = await renderApp(() => (
+      <DockPanel tabs={tabs} groups={ONE_GROUP} minGroupShare={0.12} compact={compact} labels={LABELS} actions={actions} onDragStart={onDragStart} onDragEnd={onDragEnd} />
+    ));
+    expect(screen.getByRole("tab", { name: "Sea, 3 new" })).toBeInTheDocument();
+    view.unmount();
+  }
+});
+
 function renderDock(groups: readonly DockPanelGroup[], compact: CompactTabs = "off") {
   return renderApp(() => (
     <DockPanel

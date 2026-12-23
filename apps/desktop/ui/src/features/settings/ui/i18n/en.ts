@@ -24,6 +24,19 @@ export const settingsEn = {
     assistant: "Assistant",
   },
   appearance: {
+    theme: "Theme",
+    themeHint:
+      "The whole app, open terminals included. System follows your operating system. Colors you set in Terminal are kept in every theme. Saved on this computer.",
+    themes: {
+      dark: "Dark",
+      light: "Light",
+      system: "System",
+    },
+    interfaceSize: "Interface size",
+    interfaceSizeHint:
+      "Everything in the window: text, icons, panels, editor and terminals. Automatic makes it bigger on a large monitor your system does not scale. Saved on this computer.",
+    interfaceSizeAuto: "Automatic ({{percent}}% on this monitor)",
+    interfaceSizePercent: "{{percent}}%",
     compactTabs: "Compact panel tabs",
     compactTabsHint:
       "Show the side panel's tabs as icons only (their names stay as tooltips). Auto does it when a group is too narrow for the names. Saved on this computer.",

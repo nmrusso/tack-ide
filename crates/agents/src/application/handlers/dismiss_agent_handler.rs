@@ -3,8 +3,9 @@ use crate::application::services::agent_runs::AgentRuns;
 use crate::application::validations::ids::{agent_id, session_id};
 use crate::domain::types::agent_error::AgentError;
 
-/// Clears an ended subagent from its session's lists (`AgentDismissed`): it is no longer listed
-/// nor reported. A running one cannot be cleared; clearing one twice changes nothing.
+/// Clears an ended, stalled or silent subagent from its session's lists (`AgentDismissed`): it is
+/// no longer listed nor reported until it works again. One that runs or waits for the user cannot
+/// be cleared; clearing one twice changes nothing.
 #[derive(Clone)]
 pub struct DismissAgentHandler {
     runs: AgentRuns,

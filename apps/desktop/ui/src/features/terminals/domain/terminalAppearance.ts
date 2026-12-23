@@ -1,9 +1,11 @@
 import type { ITerminalOptions, ITheme } from "@xterm/xterm";
+import { PAGE_BACKGROUND, type ColorScheme } from "@/shared/lib/colorScheme";
+import { contrast, hexChannels } from "@/shared/lib/contrast";
 import type { TerminalAppearance } from "./types";
 
 /** Dark theme matching the app's `--background` / `--foreground` (index.css, `.dark`). */
-export const APP_THEME = {
-  background: "#0a0a0a",
+const DARK_THEME = {
+  background: PAGE_BACKGROUND.dark,
   foreground: "#fafafa",
   cursor: "#fafafa",
   cursorAccent: "#0a0a0a",
@@ -25,6 +27,38 @@ export const APP_THEME = {
   brightCyan: "#67e8f9",
   brightWhite: "#fafafa",
 } as const satisfies ITheme;
+
+/**
+ * Light theme matching the app's light `--background` / `--foreground` (index.css, `:root`). Programs
+ * print every ANSI color as plain text, white and bright white included, so all sixteen read on the
+ * background, selected or not (4.5:1): the bright ones are the stronger ones here, and both whites are grays.
+ */
+const LIGHT_THEME = {
+  background: PAGE_BACKGROUND.light,
+  foreground: "#0a0a0a",
+  cursor: "#0a0a0a",
+  cursorAccent: "#ffffff",
+  selectionBackground: "#2563eb1f",
+  black: "#0a0a0a",
+  red: "#cb2020",
+  green: "#137a39",
+  yellow: "#985b06",
+  blue: "#1f5fe6",
+  magenta: "#9132e8",
+  cyan: "#0d728e",
+  white: "#636363",
+  brightBlack: "#696969",
+  brightRed: "#b91c1c",
+  brightGreen: "#166534",
+  brightYellow: "#854d0e",
+  brightBlue: "#1d4ed8",
+  brightMagenta: "#7e22ce",
+  brightCyan: "#155e75",
+  brightWhite: "#404040",
+} as const satisfies ITheme;
+
+/** The app's own terminal colors in each color scheme (which one: `terminalScheme`); the ones the user set win over both. */
+export const APP_THEMES = { dark: DARK_THEME, light: LIGHT_THEME } as const satisfies Record<ColorScheme, ITheme>;
 
 /** The 16 ANSI colors in index order, as xterm names them. */
 const ANSI_NAMES = [
@@ -82,30 +116,50 @@ function standardExtendedColor(index: number): string {
   return `#${hex(r)}${hex(g)}${hex(b)}`;
 }
 
-/** The color a theme gives an ANSI index, else the app's own. */
-export function paletteColor(theme: TerminalAppearance["theme"], index: number): string {
+/** Text at or above this contrast reads (WCAG AA). */
+const READS = 4.5;
+
+/**
+ * Whose app colors a theme takes for what it leaves unset while the page shows `shown`: that scheme's,
+ * unless its text does not read on the background the user set (or the text they set, on its
+ * background). Then the scheme that reads best, by contrast. What the user set never changes.
+ */
+export function terminalScheme(theme: TerminalAppearance["theme"], shown: ColorScheme): ColorScheme {
+  const own = theme.background ?? theme.foreground;
+  const color = own ? hexChannels(own) : null;
+  if (!color) return shown;
+  const against = theme.background ? "foreground" : "background";
+  const readsIn = (scheme: ColorScheme) => contrast(color, hexChannels(APP_THEMES[scheme][against]) ?? []);
+  const other = shown === "dark" ? "light" : "dark";
+  return readsIn(shown) >= READS || readsIn(shown) >= readsIn(other) ? shown : other;
+}
+
+/** The color a theme gives an ANSI index, else the app's own in `scheme` (`terminalScheme`'s). */
+export function paletteColor(theme: TerminalAppearance["theme"], index: number, scheme: ColorScheme): string {
   const own = theme.palette[index];
   if (own) return own;
   const name = ANSI_NAMES[index];
-  return name ? APP_THEME[name] : standardExtendedColor(index);
+  return name ? APP_THEMES[scheme][name] : standardExtendedColor(index);
 }
 
-/** A theme as xterm takes it: the app's colors where the theme has none of its own. */
-function xtermTheme(theme: TerminalAppearance["theme"]): ITheme {
+/** A theme as xterm takes it: the app's colors where the theme has none of its own (`terminalScheme`). */
+function xtermTheme(theme: TerminalAppearance["theme"], shown: ColorScheme): ITheme {
+  const scheme = terminalScheme(theme, shown);
+  const app = APP_THEMES[scheme];
   const result: ITheme = {
-    ...APP_THEME,
-    background: theme.background ?? APP_THEME.background,
-    foreground: theme.foreground ?? APP_THEME.foreground,
-    cursor: theme.cursor ?? APP_THEME.cursor,
-    cursorAccent: theme.cursorAccent ?? APP_THEME.cursorAccent,
-    selectionBackground: theme.selectionBackground ?? APP_THEME.selectionBackground,
+    ...app,
+    background: theme.background ?? app.background,
+    foreground: theme.foreground ?? app.foreground,
+    cursor: theme.cursor ?? app.cursor,
+    cursorAccent: theme.cursorAccent ?? app.cursorAccent,
+    selectionBackground: theme.selectionBackground ?? app.selectionBackground,
     ...(theme.selectionForeground ? { selectionForeground: theme.selectionForeground } : {}),
   };
   ANSI_NAMES.forEach((name, index) => {
-    result[name] = paletteColor(theme, index);
+    result[name] = paletteColor(theme, index, scheme);
   });
   const extended = Object.keys(theme.palette).some((key) => Number(key) >= 16);
-  if (extended) result.extendedAnsi = Array.from({ length: 240 }, (_, i) => paletteColor(theme, i + 16));
+  if (extended) result.extendedAnsi = Array.from({ length: 240 }, (_, i) => paletteColor(theme, i + 16, scheme));
   return result;
 }
 
@@ -117,15 +171,15 @@ export function withMonospaceFallback(fontFamily: string): string {
   return /(^|,)\s*monospace\s*$/i.test(fontFamily) ? fontFamily : `${fontFamily}, monospace`;
 }
 
-/** The xterm options an appearance sets (the rest stay as the factory built them). */
-export function xtermOptions(appearance: TerminalAppearance): ITerminalOptions {
+/** The xterm options an appearance sets while the page shows `scheme` (the rest stay as the factory built them). */
+export function xtermOptions(appearance: TerminalAppearance, scheme: ColorScheme): ITerminalOptions {
   return {
     fontFamily: withMonospaceFallback(appearance.fontFamily),
     fontSize: appearance.fontSize,
     cursorStyle: appearance.cursorStyle,
     cursorBlink: appearance.cursorBlink,
     scrollback: appearance.scrollback,
-    theme: xtermTheme(appearance.theme),
+    theme: xtermTheme(appearance.theme, scheme),
     // macOS: Option types characters (`@`, `|`, `[` on many layouts), as in Terminal and iTerm by
     // default, instead of being Meta (Esc+key) for the shell. Linux's Alt is Meta already.
     macOptionIsMeta: false,

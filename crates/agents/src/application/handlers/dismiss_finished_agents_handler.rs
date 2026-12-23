@@ -3,8 +3,8 @@ use crate::application::services::agent_runs::AgentRuns;
 use crate::application::validations::ids::session_id;
 use crate::domain::types::agent_error::AgentError;
 
-/// Clears every ended subagent of a session from its lists (`AgentDismissed` each); running ones
-/// stay. Returns the ids it cleared (none for a session without subagents).
+/// Clears every ended subagent of a session from its lists (`AgentDismissed` each); the ones
+/// that did not end stay, stalled and silent ones too. Returns the ids it cleared (none for a session without subagents).
 #[derive(Clone)]
 pub struct DismissFinishedAgentsHandler {
     runs: AgentRuns,

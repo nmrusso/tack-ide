@@ -1,6 +1,7 @@
 import type { ILinkHandler } from "@xterm/xterm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { openExternal } from "@/shared/adapters/opener";
+import { showColorScheme } from "@/shared/lib/colorScheme";
 import { DEFAULT_APPEARANCE } from "../domain/terminalAppearance";
 import type { TerminalAppearance } from "../domain/types";
 import { createXterm } from "./xtermFactory";
@@ -283,6 +284,42 @@ describe("createXterm", () => {
     xterm.setAppearance({ ...DEFAULT_APPEARANCE, fontSize: 20, cursorStyle: "underline" });
 
     expect(lastTerminal().options).toMatchObject({ fontSize: 20, cursorStyle: "underline" });
+  });
+
+  it("follows the page's color scheme while open, with the same xterm and its latest appearance (S19)", () => {
+    const xterm = createXterm();
+    const term = lastTerminal();
+    xterm.setAppearance({ ...DEFAULT_APPEARANCE, fontSize: 20, theme: { ...DEFAULT_APPEARANCE.theme, palette: { 1: "#ff5555" } } });
+
+    showColorScheme("light");
+    expect(lastTerminal()).toBe(term);
+    expect(term.options).toMatchObject({ fontSize: 20, theme: { background: "#ffffff", foreground: "#0a0a0a", red: "#ff5555" } });
+
+    showColorScheme("dark");
+    expect(term.options.theme).toMatchObject({ background: "#0a0a0a", red: "#ff5555" });
+
+    xterm.dispose();
+    showColorScheme("light");
+    expect(term.options.theme).toMatchObject({ background: "#0a0a0a" });
+  });
+
+  it("keeps text that reads on a background set by the user when the page changes (S22)", () => {
+    const xterm = createXterm({ ...DEFAULT_APPEARANCE, theme: { ...DEFAULT_APPEARANCE.theme, background: "#282a36" } });
+    const term = lastTerminal();
+    expect(term.options.theme).toMatchObject({ background: "#282a36", foreground: "#fafafa", green: "#4ade80" });
+
+    showColorScheme("light");
+    expect(term.options.theme).toMatchObject({ background: "#282a36", foreground: "#fafafa", green: "#4ade80" });
+
+    xterm.setAppearance(DEFAULT_APPEARANCE);
+    expect(term.options.theme).toMatchObject({ background: "#ffffff", foreground: "#0a0a0a" });
+  });
+
+  it("opens in the light colors on a light page", () => {
+    showColorScheme("light");
+    createXterm();
+
+    expect(lastTerminal().options.theme).toMatchObject({ background: "#ffffff", foreground: "#0a0a0a" });
   });
 
   it("gives its selection, selects all, and reads the buffer as lines (wrapped rows joined)", () => {

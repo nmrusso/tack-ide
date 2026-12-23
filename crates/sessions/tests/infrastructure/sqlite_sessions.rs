@@ -39,6 +39,8 @@ use crate::support::logged;
 #[derive(Default)]
 struct FakeTerminals {
     started: Mutex<usize>,
+    /// `SessionLaunch::conversation_seen` of each start.
+    conversations_seen: Mutex<Vec<bool>>,
     fail_next_start: Mutex<Option<String>>,
     /// What every terminal printed so far (`None`: unknown).
     printed: Mutex<Option<u64>>,
@@ -47,7 +49,7 @@ struct FakeTerminals {
 impl SessionTerminals for FakeTerminals {
     fn start(
         &self,
-        _launch: &SessionLaunch,
+        launch: &SessionLaunch,
         _output: Arc<dyn SessionOutput>,
     ) -> Result<TerminalRef, SessionError> {
         let planned = self.fail_next_start.lock().expect("lock").take();
@@ -56,6 +58,10 @@ impl SessionTerminals for FakeTerminals {
                 sessions::LaunchFailure::spawn_failed(reason),
             ));
         }
+        self.conversations_seen
+            .lock()
+            .expect("lock")
+            .push(launch.conversation_seen);
         let mut started = self.started.lock().expect("lock");
         *started += 1;
         Ok(TerminalRef::new(format!("t{started}")))
@@ -243,6 +249,15 @@ impl Run {
             discovery,
             sessions,
         }
+    }
+
+    /// Whether each session launched in this run was launched as one with a conversation.
+    pub(crate) fn seen_at_launch(&self) -> Vec<bool> {
+        self.terminals
+            .conversations_seen
+            .lock()
+            .expect("lock")
+            .clone()
     }
 
     pub(crate) fn open_project(&self, root: &Path) -> String {
@@ -953,6 +968,76 @@ fn the_worktree_a_session_works_in_survives_a_restart_and_goes_when_it_closes() 
     assert_eq!(resumed.work_worktree, Some(linked_text));
     run.close(&resumed).expect("closed");
     assert_eq!(stored(&database, &session.id, "work_worktree"), None);
+}
+
+/// `session`'s CLI reports `activity` of `cli_session`.
+pub(crate) fn report(run: &Run, id: &str, cli_session: Option<&str>, activity: SessionActivity) {
+    run.clock.advance(Duration::from_secs(1));
+    run.sessions
+        .report_session_activity
+        .handle(ReportSessionActivityCommand {
+            report: ReportedActivity {
+                session_id: SessionId::parse(id).expect("id"),
+                provider_session_id: cli_session.map(str::to_owned),
+                cwd: None,
+                at: run.clock.now(),
+                fired: None,
+                tool: None,
+                activity,
+            },
+        })
+        .expect("reported");
+}
+
+#[test]
+fn the_conversation_seen_in_a_session_is_saved_and_a_cleared_one_is_not() {
+    let fixture = Fixture::new();
+    let database = open_migrated_database(fixture.data_dir());
+    let run = Run::start(&database, 1_000);
+    let project_id = run.open_project(fixture.root.path());
+    let written = run.create(&project_id, "written").expect("created");
+    let cleared = run.create(&project_id, "cleared").expect("created");
+    for session in [&written, &cleared] {
+        let own = session.provider_session_id.as_deref();
+        report(&run, &session.id, own, SessionActivity::Working);
+    }
+    report(
+        &run,
+        &cleared.id,
+        Some("after-clear"),
+        SessionActivity::Started,
+    );
+    drop(run);
+
+    let run = Run::start(&database, 90_000);
+    for session in run.open_sessions() {
+        run.restore(&session).expect("resumed");
+    }
+
+    assert_eq!(run.seen_at_launch(), [true, false]);
+}
+
+#[test]
+fn a_session_an_older_app_saved_has_no_conversation_seen() {
+    let fixture = Fixture::new();
+    let database = open_migrated_database(fixture.data_dir());
+    let run = Run::start(&database, 1_000);
+    let project_id = run.open_project(fixture.root.path());
+    drop(run);
+    // As it inserted it: without the column.
+    execute(
+        &database,
+        "INSERT INTO sessions (id, project_id, provider, name, cwd, provider_session_id, status,
+                               tab_order, created_at, last_active_at)
+         VALUES ('0191d2c4-0000-7000-8000-000000000009', ?, 'claude', 'Old', '/w',
+                 '01890a5d-ac96-774b-bcce-b302099a8057', 'idle', 0, 1, 900)",
+        &project_id,
+    );
+
+    let run = Run::start(&database, 90_000);
+    run.restore(&run.open_sessions()[0]).expect("resumed");
+
+    assert_eq!(run.seen_at_launch(), [false]);
 }
 
 fn execute_plain(database: &Database, sql: &'static str) {

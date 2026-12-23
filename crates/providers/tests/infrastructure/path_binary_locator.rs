@@ -158,6 +158,7 @@ fn plans_a_launch_with_the_binary_found_on_path() {
             kind: ProviderKind::Claude,
             cwd: abs_path("/home/someone/project"),
             provider_session_id: Some(SESSION_ID.to_owned()),
+            conversation_seen: false,
             name: None,
             options: None,
         })
@@ -176,6 +177,7 @@ fn cannot_plan_a_launch_for_a_provider_missing_from_path() {
         kind: ProviderKind::Codex,
         cwd: abs_path("/home/someone/project"),
         provider_session_id: None,
+        conversation_seen: false,
         name: None,
         options: None,
     });
@@ -249,6 +251,7 @@ fn the_production_module_plans_with_the_hook_it_is_given() {
             kind: ProviderKind::Claude,
             cwd: abs_path("/home/someone/project"),
             provider_session_id: Some(SESSION_ID.to_owned()),
+            conversation_seen: false,
             name: None,
             options: None,
         })

@@ -14,8 +14,8 @@ function slug(text: string): string {
 
 /**
  * The worktree name the New session dialog proposes: the project's template with `{session}` (the
- * session's name, branch-safe) and `{provider}` filled in. Empty while the template needs a session
- * name and none was typed: the backend names it then (from the session's default name).
+ * session's default name, branch-safe) and `{provider}` filled in. Empty while the template needs that
+ * name and it is not known: the backend names the worktree then.
  */
 export function worktreeNameFrom(template: string, sessionName: string, provider: ProviderKindView): string {
   const session = slug(sessionName);

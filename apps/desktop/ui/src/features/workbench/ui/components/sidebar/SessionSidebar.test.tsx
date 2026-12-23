@@ -345,6 +345,68 @@ describe("sidebar: clearing finished subagents", () => {
   });
 });
 
+describe("sidebar: clearing stalled and silent subagents (S24)", () => {
+  const silent = agentRun({ id: "q", sessionId: "s-a", description: "Map the API", status: { state: "silent", since: 0 } });
+  const stalled = agentRun({
+    id: "st",
+    sessionId: "s-a",
+    description: "Run it",
+    status: { state: "stalled", tool: { name: "Bash", summary: "sleep 999" }, since: 0 },
+  });
+  const asking = agentRun({ id: "x", sessionId: "s-a", description: "Write the tests", status: { state: "waiting", since: 0 } });
+  const row = () => sideItem("s-a");
+  const clearOf = (name: string) => row().queryByRole("button", { name: `Clear ${name} from the list` });
+
+  beforeEach(() => {
+    vi.mocked(agentsApi.listSessionAgents).mockResolvedValue([silent, stalled]);
+    vi.mocked(agentsApi.readAgentTranscript).mockResolvedValue({ fromLine: 0, nextLine: 0, entries: [] });
+    vi.mocked(agentsApi.dismissAgent).mockResolvedValue(undefined);
+  });
+
+  it("each has a clear button, always in sight, that says it does not stop it; one that waits has none", async () => {
+    vi.mocked(agentsApi.listSessionAgents).mockResolvedValue([silent, stalled, asking]);
+    await renderSidebar();
+
+    for (const button of [clearOf("Map the API"), clearOf("Run it")]) {
+      expect(button).toHaveAccessibleDescription(/does not stop the subagent.*comes back/);
+      expect(button?.className).not.toMatch(/opacity-0/);
+    }
+    expect(clearOf("Write the tests")).toBeNull();
+  });
+
+  it("from the keyboard, it leaves the list, the counter and the session's alert at once; working again, it is back", async () => {
+    const user = await renderSidebar({ sessions: [session("s-a", { status: { state: "idle" } })] });
+    expect(row().getByRole("status", { name: "Subagents running: 2. Stalled or silent: 2" })).toHaveAttribute("data-alert", "true");
+
+    for (const name of ["Map the API", "Run it"]) {
+      clearOf(name)?.focus();
+      await user.keyboard("{Enter}");
+      await settle();
+    }
+
+    expect(vi.mocked(agentsApi.dismissAgent).mock.calls).toEqual([["s-a", "q"], ["s-a", "st"]]);
+    expect(row().queryByRole("list", { name: "Subagents of api" })).not.toBeInTheDocument();
+    expect(row().queryByRole("status", { name: /^Subagents running/ })).not.toBeInTheDocument();
+    expect(row().getByRole("button", { name: "api" })).not.toHaveAccessibleDescription(/background/);
+
+    emitAgentsChanged({ change: "updated", sessionId: "s-a", run: { ...silent, status: { state: "running" } } });
+    expect(row().getByRole("button", { name: "Map the API" })).toBeInTheDocument();
+    expect(row().getByRole("status", { name: "Subagents running: 1" })).toHaveAttribute("data-alert", "false");
+  });
+
+  it("clearing the selected one gives the selection back to its session", async () => {
+    const user = await renderSidebar();
+    await user.click(row().getByRole("button", { name: "Map the API" }));
+    expect(row().getByRole("button", { name: "Map the API" })).toHaveAttribute("aria-current", "true");
+
+    await user.click(row().getByRole("button", { name: "Clear Map the API from the list" }));
+    await settle();
+
+    expect(row().getByRole("button", { name: "api" })).toHaveAttribute("aria-current", "true");
+    expect(row().getByRole("button", { name: "Run it" })).not.toHaveAttribute("aria-current");
+  });
+});
+
 describe("pull requests and waiting requests on the rows (M12)", () => {
   it("badges the session and subagent rows on a branch with a pull request; the default branch shows none", async () => {
     vi.mocked(worktreesApi.listProjectWorktrees).mockResolvedValue([MAIN_WT, FEAT_WT, FIX_WT]);
@@ -624,7 +686,7 @@ describe("the project's menu in Ask mode", () => {
     await settle();
 
     expect(sessionsApi.createSession).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog", { name: "New session" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "New session in alpha" })).toBeInTheDocument();
   });
 });
 

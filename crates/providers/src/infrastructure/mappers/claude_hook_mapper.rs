@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::domain::services::tool_call_paths;
+use crate::domain::types::claude_agent_answer::ClaudeAgentAnswer;
 use crate::domain::types::claude_hook::ClaudeHook;
 use crate::domain::types::claude_hook_event::ClaudeHookEvent;
 use crate::domain::types::claude_permission_request::ClaudePermissionRequest;
@@ -46,6 +47,10 @@ fn hook(fields: &Fields<'_>, event_name: &str, cwd: Option<&Path>) -> Option<Cla
         "UserPromptSubmit" => Some(ClaudeHook::UserPromptSubmit),
         "PreToolUse" => tool_use(fields, cwd).map(ClaudeHook::PreToolUse),
         "PostToolUse" => tool_use(fields, cwd).map(|tool| ClaudeHook::PostToolUse {
+            agent: tool
+                .launches_subagent()
+                .then(|| agent_answer(fields))
+                .flatten(),
             tool,
             duration_ms: fields.0.get("duration_ms").and_then(Value::as_u64),
         }),
@@ -63,7 +68,9 @@ fn hook(fields: &Fields<'_>, event_name: &str, cwd: Option<&Path>) -> Option<Cla
             message: fields.text("message"),
             notification_type: fields.text("notification_type"),
         }),
-        "Stop" => Some(ClaudeHook::Stop),
+        "Stop" => Some(ClaudeHook::Stop {
+            last_assistant_message: fields.text("last_assistant_message"),
+        }),
         "SubagentStart" => subagent(fields).map(ClaudeHook::SubagentStart),
         "SubagentStop" => subagent(fields).map(|subagent| ClaudeHook::SubagentStop {
             subagent,
@@ -88,6 +95,15 @@ fn tool_use(fields: &Fields<'_>, cwd: Option<&Path>) -> Option<ClaudeToolUse> {
     };
     tool.paths = tool_call_paths::of(&tool, cwd);
     Some(tool)
+}
+
+/// What an `Agent` call answered (`tool_response`); `None` when it is not an object.
+fn agent_answer(fields: &Fields<'_>) -> Option<ClaudeAgentAnswer> {
+    let answer = Fields(fields.0.get("tool_response")?.as_object()?);
+    Some(ClaudeAgentAnswer {
+        status: answer.text("status"),
+        agent_id: answer.text("agentId"),
+    })
 }
 
 /// The request, not awaited yet (the envelope says whether its hook waits for a decision).

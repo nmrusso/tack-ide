@@ -13,6 +13,7 @@ use agents::wiring::{AgentHandlers, StallDetection};
 use assist::wiring::AssistHandlers;
 use catalog::wiring::CatalogHandlers;
 use changes::wiring::ChangesHandlers;
+use documents::wiring::DocumentHandlers;
 use files::wiring::FileHandlers;
 use inbox::wiring::InboxHandlers;
 use language::wiring::{LanguageHandlers, UnusedServerCheck};
@@ -324,6 +325,24 @@ impl<R: Runtime> AppModule<R> for RunHandlers {
 
     fn release_page(&self) {
         Self::release_page(self);
+    }
+}
+
+/// The documents of each session: what the CLIs report, what changes where a Codex session works,
+/// the sessions that are gone.
+impl<R: Runtime> AppModule<R> for DocumentHandlers {
+    fn start(&self, app: &AppHandle<R>) -> StartResult {
+        self.start_event_handlers(
+            activity(app)?.source().as_ref(),
+            module::<R, SessionHandlers>(app)?.events(),
+            module::<R, FileHandlers>(app)?.changes(),
+        )?;
+        documents::wiring::forward_events_to_ui(app, self)?;
+        Ok(())
+    }
+
+    fn shutdown(&self) {
+        Self::shutdown(self);
     }
 }
 

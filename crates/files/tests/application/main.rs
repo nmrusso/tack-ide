@@ -14,6 +14,7 @@ mod find_files;
 mod known_roots;
 mod list_directory;
 mod move_entry;
+mod other_modules;
 mod path_safety;
 mod read_file;
 mod rename_entry;

@@ -24,6 +24,11 @@ export function isAgentFlagged(run: AgentRun): boolean {
   return state === "stalled" || state === "silent";
 }
 
+/** The user can clear it from the lists: it ended, stalled or went silent; one at work, or waiting for the user, stays. */
+export function isAgentClearable(run: AgentRun): boolean {
+  return !isAgentActive(run) || isAgentFlagged(run);
+}
+
 /** A name as the backend sends it; a blank one names nothing. */
 function named(text: string | null): string | null {
   return text !== null && text.trim() !== "" ? text : null;

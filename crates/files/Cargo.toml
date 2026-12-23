@@ -11,6 +11,8 @@ publish.workspace = true
 base64 = "0.22.1"
 # Canonical paths without `\\?\` on Windows.
 dunce.workspace = true
+# What the app starts gets none of an AppImage's environment (the file manager).
+process.workspace = true
 shared.workspace = true
 thiserror.workspace = true
 serde.workspace = true

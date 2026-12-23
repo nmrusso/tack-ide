@@ -16,13 +16,13 @@ interface SessionsUiState {
   renameSurface: RenameSurface;
   /** The new-session dialog is open. */
   dialogOpen: boolean;
-  /** The project the dialog opened for (its "+" or menu); `null` means the active project. */
+  /** The project the dialog opened for (its "+" or menu); `null`: it asks for one. */
   dialogProjectId: string | null;
   /** Why a session started without the dialog was refused, when that opened it. */
   dialogRefusal: SessionRefusal | null;
   startRename: (sessionId: string, surface?: RenameSurface) => void;
   stopRename: () => void;
-  /** Opens (for `projectId`, else the active project) or closes the new-session dialog. */
+  /** Opens (for `projectId`, else asking for the project) or closes the new-session dialog. */
   setDialogOpen: (open: boolean, projectId?: string | null, refusal?: SessionRefusal | null) => void;
 }
 

@@ -11,11 +11,15 @@ import { AppShell, type AppShellPanel } from "./app-shell";
 let onResize: Mock<(width: number) => void>;
 let onReset: Mock<() => void>;
 let onCollapse: Mock<() => void>;
+let onDrag: Mock<(width: number) => void>;
+let onExpand: Mock<() => void>;
 
 beforeEach(() => {
   onResize = vi.fn();
   onReset = vi.fn();
   onCollapse = vi.fn();
+  onDrag = vi.fn();
+  onExpand = vi.fn();
 });
 
 function panel(side: "left" | "right", overrides: Partial<AppShellPanel> = {}): AppShellPanel {
@@ -24,8 +28,18 @@ function panel(side: "left" | "right", overrides: Partial<AppShellPanel> = {}): 
     content: <button type="button">{`inside ${side}`}</button>,
     width: side === "left" ? 200 : 300,
     collapsed: false,
-    rail: <button type="button">{`show ${side}`}</button>,
-    splitter: { label: `Resize ${side}`, min: 120, max: 600, onResize, onReset, onCollapse },
+    splitter: {
+      label: `Resize ${side}`,
+      min: 120,
+      max: 600,
+      edgeWidth: 6,
+      onResize,
+      onDragStart: vi.fn(),
+      onDrag,
+      onReset,
+      onCollapse,
+      onExpand,
+    },
     ...overrides,
   };
 }
@@ -70,24 +84,51 @@ describe("AppShell template", () => {
     expect(onCollapse).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps a collapsed panel mounted but hidden and shows its rail instead of its splitter", async () => {
-    await renderApp(() => (
-      <AppShell left={panel("left", { collapsed: true })} right={panel("right")} main={null} statusBar={null} />
+  it("keeps a collapsed panel mounted but hidden, its splitter a strip at the window's edge that shows it", async () => {
+    const { user } = await renderApp(() => (
+      <AppShell left={panel("left", { collapsed: true, width: 0 })} right={panel("right")} main={null} statusBar={null} />
     ));
 
+    expect(columns()).toBe("0px minmax(0px, 1fr) 300px");
     expect(screen.getByRole("button", { name: "inside left", hidden: true })).not.toBeVisible();
-    expect(within(column("left")).getByRole("button", { name: "show left" })).toBeVisible();
-    expect(screen.queryByRole("separator", { name: "Resize left" })).not.toBeInTheDocument();
+    const strip = within(column("left")).getByRole("separator", { name: "Resize left" });
+    expect(strip).toHaveStyle({ width: "6px" });
+    expect(strip).toHaveAttribute("aria-valuenow", "0");
+    expect(strip).toHaveAttribute("aria-valuemin", "0");
+
+    strip.focus();
+    await user.keyboard("{Enter}");
+    expect(onExpand).toHaveBeenCalledTimes(1);
+    // The arrow that grows it shows it too; the other one has nothing to shrink.
+    await user.keyboard("{ArrowRight}{ArrowLeft}{Home}");
+    expect(onExpand).toHaveBeenCalledTimes(2);
+    fireEvent.pointerDown(strip, { button: 0, pointerId: 1, clientX: 2 });
+    fireEvent.pointerUp(strip, { pointerId: 1, clientX: 2 });
+    expect(onExpand).toHaveBeenCalledTimes(3);
+    expect(onCollapse).not.toHaveBeenCalled();
+    expect(onResize).not.toHaveBeenCalled();
   });
 
-  it("lets both panels step aside (no rail, no splitter, no width) while the center takes the window", async () => {
+  it("reports the width a drag asks for as it is, past the minimum too", async () => {
+    await renderApp(() => (
+      <AppShell left={panel("left")} right={panel("right")} main={null} statusBar={null} />
+    ));
+    const right = screen.getByRole("separator", { name: "Resize right" });
+
+    fireEvent.pointerDown(right, { button: 0, pointerId: 1, clientX: 700 });
+    fireEvent.pointerMove(right, { pointerId: 1, clientX: 960 });
+
+    expect(onDrag).toHaveBeenLastCalledWith(40);
+    expect(onResize).not.toHaveBeenCalled();
+  });
+
+  it("lets both panels step aside (no splitter, no strip, no width) while the center takes the window", async () => {
     await renderApp(() => (
       <AppShell left={panel("left")} right={panel("right", { collapsed: true })} main={<div>center</div>} statusBar={null} aside />
     ));
 
     expect(columns()).toBe("0px minmax(0px, 1fr) 0px");
     expect(screen.getByRole("button", { name: "inside left", hidden: true })).not.toBeVisible();
-    expect(screen.queryByRole("button", { name: "show right" })).not.toBeInTheDocument();
     expect(screen.queryByRole("separator")).not.toBeInTheDocument();
   });
 

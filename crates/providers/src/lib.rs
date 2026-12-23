@@ -8,6 +8,8 @@
 //!   (`LaunchMode::Resume`) — Claude: `claude --resume <uuid> [--name <name>]`; Codex:
 //!   `codex resume <id>`. The `PlanLaunch` query resolves the binary on `PATH` and returns the
 //!   `PlannedLaunch` (program, args, env, cwd) that the Sessions module hands to a terminal.
+//!   A Claude session to resume whose conversation does not exist (`ClaudeConversationLocator` port:
+//!   nobody wrote to it, so Claude saved nothing) is planned as a new one with the same id.
 //! - Id discovery (`ProviderSessionLocator` port, `LocateProviderSession` query): Codex picks its
 //!   own session id; it is read from the first line of its rollout file
 //!   (`$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl`, matched by cwd and start time). The
@@ -52,9 +54,10 @@
 //!   lookup; `--version` runs with it as its `PATH`.
 //!
 //! Contract: the queries, the views other modules name, the `BinaryLocator`, `ModelCatalog`,
-//! `ProviderSessionLocator`, `ActivitySource` and `HookDecisions` ports, the `ActivityReported`
-//! event, the domain types they name, the Tauri commands and `wiring` (which, with the
-//! `test-support` feature, from `[dev-dependencies]` only, also gives the ports test defaults).
+//! `ProviderSessionLocator`, `ClaudeConversationLocator`, `ActivitySource` and `HookDecisions`
+//! ports, the `ActivityReported` event, the domain types they name, the Tauri commands and
+//! `wiring` (which, with the `test-support` feature, from `[dev-dependencies]` only, also gives the
+//! ports test defaults).
 
 mod application;
 mod domain;
@@ -81,10 +84,12 @@ pub use domain::model::launch_options::{
 pub use domain::model::provider_model::ProviderModel;
 pub use domain::services::activity_source::ActivitySource;
 pub use domain::services::binary_locator::BinaryLocator;
+pub use domain::services::claude_conversation_locator::ClaudeConversationLocator;
 pub use domain::services::hook_decisions::HookDecisions;
 pub use domain::services::hook_settings_file::HookSettingsFile;
 pub use domain::services::model_catalog::ModelCatalog;
 pub use domain::services::provider_session_locator::ProviderSessionLocator;
+pub use domain::types::claude_agent_answer::ClaudeAgentAnswer;
 pub use domain::types::claude_hook::ClaudeHook;
 pub use domain::types::claude_hook_event::ClaudeHookEvent;
 pub use domain::types::claude_permission_request::ClaudePermissionRequest;
@@ -93,6 +98,7 @@ pub use domain::types::claude_tool::ClaudeTool;
 pub use domain::types::claude_tool_use::ClaudeToolUse;
 pub use domain::types::codex_notification::CodexNotification;
 pub use domain::types::codex_notify_event::CodexNotifyEvent;
+pub use domain::types::conversation_presence::ConversationPresence;
 pub use domain::types::hook_decision_error::HookDecisionError;
 pub use domain::types::hook_request_id::HookRequestId;
 pub use domain::types::hook_stamp::HookStamp;

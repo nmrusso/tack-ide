@@ -390,3 +390,31 @@ fn a_login_shell_that_fails_after_a_cache_keeps_the_apps_own_variables() {
         "{name} lost"
     );
 }
+
+/// S15: versions that let the AppImage's environment through saved it.
+#[test]
+#[cfg_attr(not(unix), ignore = "Unix only: `:`-separated search paths")]
+fn the_mount_of_an_appimage_saved_by_an_older_version_is_not_used() {
+    let scratch = scratch_dir();
+    let cache = environment_cache_path_in(scratch.path());
+    fs::create_dir_all(cache.parent().expect("folder")).expect("folder");
+    fs::write(
+        &cache,
+        r#"[["PATH","/home/dev/bin:/tmp/.mount_Tack-IOlDoLd/usr/bin/:/usr/bin"],
+            ["PYTHONHOME","/tmp/.mount_Tack-IOlDoLd/usr/"]]"#,
+    )
+    .expect("cache");
+    let (shell, _answer) = gate();
+
+    let environment = DeferredUserEnvironment::start_over(
+        UserEnvironment::new(Vec::new()),
+        shell,
+        Some(cache),
+        Duration::from_secs(10),
+    );
+
+    assert_eq!(
+        environment.known_now().to_vec(),
+        vars("/home/dev/bin:/usr/bin")
+    );
+}

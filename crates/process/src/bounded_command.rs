@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use shared::FixedProcessEnvironment;
 
+use crate::app_image::leave_app_image_out;
 use crate::bounded_command_error::BoundedCommandError;
 use crate::bounded_output::BoundedOutput;
 use crate::git_config_pins::{GIT_CONFIG_PINS, git_config_variables};
@@ -67,7 +68,8 @@ const SESSION_STARTERS: [SessionStarter; 2] = [
 /// - It runs in its own process group. If it, or something it started that still holds its
 ///   output, runs past the deadline, the whole group is killed and the leader reaped; the
 ///   leader is never reaped before that (its pid cannot be reused meanwhile).
-/// - The environment is the app's, changed with [`env`](Self::env) and friends.
+/// - The environment is the app's without what an AppImage's launcher added
+///   ([`leave_app_image_out`]), changed with [`env`](Self::env) and friends.
 /// - With [`stdout_complete_at`](Self::stdout_complete_at), its stdout is complete at a marker:
 ///   something it started that keeps the output open is then killed with its group, not waited
 ///   for, and so is the command itself if it does not exit soon. What it started that let the
@@ -92,6 +94,7 @@ impl BoundedCommand {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        leave_app_image_out(&mut command);
         Self {
             command,
             timeout,

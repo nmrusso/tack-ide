@@ -2,13 +2,15 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { openExternal } from "@/shared/adapters/opener";
+import { onColorSchemeChange, shownColorScheme } from "@/shared/lib/colorScheme";
 import { WebglAddon } from "@xterm/addon-webgl";
-import { Terminal, type IMarker } from "@xterm/xterm";
+import { Terminal, type IBufferLine, type IMarker } from "@xterm/xterm";
 import { cleanPastedText } from "../domain/pastedText";
+import { linksOfRow, type ScreenRow } from "../domain/pathLinks";
 import { DEFAULT_APPEARANCE, xtermOptions } from "../domain/terminalAppearance";
 import type { TerminalAppearance } from "../domain/types";
 
-/** The slice of xterm the terminal pool uses; one per terminal tab. */
+/** The slice of xterm the terminal pool uses; one per terminal tab. Its colors follow the page's color scheme by themselves. */
 export interface Xterm {
   readonly cols: number;
   readonly rows: number;
@@ -77,6 +79,20 @@ function filterPastes(term: Terminal): void {
   term.element?.addEventListener("paste", onPaste, { capture: true });
 }
 
+/** A row of the buffer as the path links read it: an empty cell is a space, the second half of a wide one nothing. */
+function screenRow(line: IBufferLine | undefined): ScreenRow | undefined {
+  return (
+    line && {
+      isWrapped: line.isWrapped,
+      cells: Array.from({ length: line.length }, (_, x) => {
+        const cell = line.getCell(x);
+        const chars = cell?.getChars() ?? "";
+        return chars === "" && cell?.getWidth() !== 0 ? " " : chars;
+      }),
+    }
+  );
+}
+
 export function createXterm(appearance: TerminalAppearance = DEFAULT_APPEARANCE): Xterm {
   function openLink(event: MouseEvent, uri: string) {
     event.preventDefault();
@@ -88,25 +104,31 @@ export function createXterm(appearance: TerminalAppearance = DEFAULT_APPEARANCE)
     allowProposedApi: true, // the unicode11 addon uses the proposed `unicode` API
     lineHeight: 1.2,
     linkHandler: { activate: openLink, allowNonHttpProtocols: true }, // hyperlinks a program writes (OSC 8)
-    ...xtermOptions(appearance),
+    ...xtermOptions(appearance, shownColorScheme()),
   });
+  let shown = appearance;
+  const applyAppearance = () => {
+    term.options = xtermOptions(shown, shownColorScheme());
+  };
+  const stopFollowing = onColorSchemeChange(applyAppearance);
   const fitAddon = new FitAddon();
   term.loadAddon(fitAddon);
   term.loadAddon(new Unicode11Addon());
   term.unicode.activeVersion = "11";
   term.loadAddon(new WebLinksAddon(openLink)); // addresses found in the output
 
-  // Also link paths printed as plain text (without OSC 8).
+  // Also link paths printed as plain text (without OSC 8), whole from any of the rows they cover.
   term.registerLinkProvider({
-    provideLinks(y, callback) {
-      const line = term.buffer.active.getLine(y - 1)?.translateToString(true) ?? "";
-      const paths = /(?<![\w:/])(?:file:\/\/\/|[a-z]:[\\/]|\.{0,2}\/)?[\w.@-]+(?:[\\/][\w.@-]+)*\.[\w]{1,10}(?::\d+(?::\d+)?)?(?=$|[\s),;\]])/giu;
-      const links = Array.from(line.matchAll(paths), match => {
-        const text = match[0];
-        const x = match.index + 1;
-        return { text, activate: openLink, range: { start: { x, y }, end: { x: x + text.length - 1, y } } };
-      });
-      callback(links);
+    provideLinks: (y, callback) => {
+      const buffer = term.buffer.active;
+      const links = linksOfRow((row) => screenRow(buffer.getLine(row)), term.cols, y - 1);
+      callback(
+        links.map(({ text, start: first, end: last }) => ({
+          text,
+          activate: openLink,
+          range: { start: { x: first.x + 1, y: first.y + 1 }, end: { x: last.x + 1, y: last.y + 1 } },
+        })),
+      );
     },
   });
 
@@ -194,9 +216,11 @@ export function createXterm(appearance: TerminalAppearance = DEFAULT_APPEARANCE)
       });
     },
     setAppearance: (next) => {
-      term.options = xtermOptions(next);
+      shown = next;
+      applyAppearance();
     },
     dispose: () => {
+      stopFollowing();
       term.dispose();
     },
   };

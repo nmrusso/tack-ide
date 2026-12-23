@@ -133,6 +133,13 @@ impl SessionSet {
         self.updated_at
     }
 
+    /// Restoring it brings session `session_id` back.
+    pub fn holds(&self, session_id: SessionId) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.session_id == Some(session_id))
+    }
+
     pub fn belongs_to(&self, project_id: ProjectId) -> bool {
         self.project_id == project_id
     }

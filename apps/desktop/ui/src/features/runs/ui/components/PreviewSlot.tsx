@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { onPaneGridResize, paneGridBounds, type PaneGridBounds } from "@/features/layout";
+import {
+  edgeHandleRoomNow,
+  interfaceScale,
+  onEdgeHandleRoomChange,
+  onPaneGridResize,
+  paneGridBounds,
+  useInterfaceSizeStore,
+  type PaneGridBounds,
+} from "@/features/layout";
 import { PREVIEW_WIDTHS, type PreviewWidth } from "@/features/runs/domain/previews";
-import { clampRect, type Rect } from "../../domain/previewLayout";
+import { clampRect, edgeInsets, type Rect } from "../../domain/previewLayout";
 import { removePreviewSlot, setPreviewSlot } from "../actions/previewHost";
 
 interface PreviewSlotProps {
@@ -18,14 +26,16 @@ interface PreviewSlotProps {
 }
 
 function rectOf(box: PaneGridBounds): Rect {
-  return { x: Math.round(box.left), y: Math.round(box.top), width: Math.round(box.width), height: Math.round(box.height) };
+  return { x: box.left, y: box.top, width: box.width, height: box.height };
 }
 
 /**
  * The place a run's native preview is laid over (TECHNICAL.md §3.5 Preview): its rect is sent on
  * every size or layout change (a `ResizeObserver` on it, on the page area around it and on its
- * grid, window resizes), `null` while off screen; at a width preset it is centered at that width.
- * The rect sent never leaves the page area nor the grid (a native view is drawn above everything).
+ * grid, window resizes), `null` while off screen; at a width preset it is centered at that width. The
+ * page is not zoomed with the interface: a preset is that many pixels of the window, at any interface size.
+ * The rect sent never leaves the page area nor the grid (a native view is drawn above everything),
+ * and where the page area reaches the window's edge it stays clear of a hidden side panel's handle.
  * When the pane cannot be as wide as the preset (the window is too small), the page shows narrower
  * and a hint above it says so. What it shows itself is only seen while the preview hides (an
  * overlay is open over it).
@@ -34,6 +44,7 @@ export function PreviewSlot({ slotId, projectId, runId, worktree, onScreen, widt
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   const fixed = PREVIEW_WIDTHS[width];
+  const scale = useInterfaceSizeStore(interfaceScale);
   /** The width the page has when it is narrower than the preset. */
   const [narrowed, setNarrowed] = useState<number | null>(null);
 
@@ -42,8 +53,14 @@ export function PreviewSlot({ slotId, projectId, runId, worktree, onScreen, widt
     const frame = element?.parentElement;
     if (!element || !frame) return;
     const report = () => {
-      const area = rectOf(frame.getBoundingClientRect());
-      setNarrowed(fixed !== null && area.width > 0 && area.width < fixed ? area.width : null);
+      const box = rectOf(frame.getBoundingClientRect());
+      const clear = edgeInsets(box, edgeHandleRoomNow(), window.innerWidth);
+      // As padding, so a device width stays centered in what is left.
+      frame.style.paddingLeft = `${String(clear.left)}px`;
+      frame.style.paddingRight = `${String(clear.right)}px`;
+      const area = { ...box, x: box.x + clear.left, width: box.width - clear.left - clear.right };
+      const room = Math.round(area.width * scale);
+      setNarrowed(fixed !== null && room > 0 && room < fixed ? room : null);
       // The grid's box, as the workbench measures it.
       const grid = paneGridBounds(projectId);
       const bounds = grid ? [area, rectOf(grid)] : [area];
@@ -67,15 +84,17 @@ export function PreviewSlot({ slotId, projectId, runId, worktree, onScreen, widt
     // A sash moved: the page area changes even when a preset keeps the slot's own width.
     observer.observe(frame);
     const stopGrid = onPaneGridResize(projectId, later);
+    const stopEdges = onEdgeHandleRoomChange(later);
     window.addEventListener("resize", later);
     return () => {
       cancelAnimationFrame(next);
       observer.disconnect();
       stopGrid();
+      stopEdges();
       window.removeEventListener("resize", later);
       removePreviewSlot(slotId);
     };
-  }, [slotId, projectId, runId, worktree, onScreen, fixed]);
+  }, [slotId, projectId, runId, worktree, onScreen, fixed, scale]);
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-muted/30">
@@ -88,7 +107,7 @@ export function PreviewSlot({ slotId, projectId, runId, worktree, onScreen, widt
         <div
           ref={ref}
           data-preview-slot={runId}
-          style={fixed === null ? undefined : { width: `min(${String(fixed)}px, 100%)` }}
+          style={fixed === null ? undefined : { width: `min(${String(fixed / scale)}px, 100%)` }}
           className="flex h-full w-full items-center justify-center bg-background text-xs text-muted-foreground"
         >
           <span className="px-4 text-center">{t("runs.preview.suspended")}</span>

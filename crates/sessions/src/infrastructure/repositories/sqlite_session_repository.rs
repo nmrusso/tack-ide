@@ -98,12 +98,20 @@ async fn select_open(pool: &SqlitePool) -> Result<Vec<SqliteRow>, sqlx::Error> {
     sqlx::query(
         "SELECT id, project_id, provider, name, cwd, provider_session_id, status, exit_code,
                 failure_message, tab_order, created_at, last_active_at, closed_at, launch_options,
-                work_worktree
+                work_worktree, conversation_seen
          FROM sessions
          WHERE closed_at IS NULL",
     )
     .fetch_all(pool)
     .await
+}
+
+/// Whether the row of session `id` says that it was not closed.
+async fn is_left_open(pool: &SqlitePool, id: SessionId) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sessions WHERE id = ? AND closed_at IS NULL)")
+        .bind(id.to_string())
+        .fetch_one(pool)
+        .await
 }
 
 /// The sessions `rows` hold; a row that cannot be one is skipped (and logged, on the calling
@@ -129,8 +137,8 @@ async fn upsert(pool: &SqlitePool, row: SessionRow) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO sessions (id, project_id, provider, name, cwd, provider_session_id, status,
                                exit_code, failure_message, tab_order, created_at, last_active_at,
-                               closed_at, launch_options, work_worktree)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                               closed_at, launch_options, work_worktree, conversation_seen)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
              name = excluded.name,
              cwd = excluded.cwd,
@@ -142,7 +150,8 @@ async fn upsert(pool: &SqlitePool, row: SessionRow) -> Result<(), sqlx::Error> {
              last_active_at = excluded.last_active_at,
              closed_at = excluded.closed_at,
              launch_options = excluded.launch_options,
-             work_worktree = excluded.work_worktree",
+             work_worktree = excluded.work_worktree,
+             conversation_seen = excluded.conversation_seen",
     )
     .bind(row.id)
     .bind(row.project_id)
@@ -159,6 +168,7 @@ async fn upsert(pool: &SqlitePool, row: SessionRow) -> Result<(), sqlx::Error> {
     .bind(row.closed_at)
     .bind(row.launch_options)
     .bind(row.work_worktree)
+    .bind(row.conversation_seen)
     .execute(pool)
     .await
     .map(|_| ())
@@ -212,6 +222,21 @@ impl SessionRepository for SqliteSessionRepository {
 
     fn get(&self, id: SessionId) -> Option<Session> {
         self.stored().sessions.get(&id).cloned()
+    }
+
+    fn is_known_closed(&self, id: SessionId) -> bool {
+        if let Some(session) = self.get(id) {
+            return !session.is_open();
+        }
+        // Not loaded: closed by a previous run, or its row could not be read. The row says which.
+        let pool = self.pool.clone();
+        match block_on_storage(async move { is_left_open(&pool, id).await }) {
+            Ok(left_open) => !left_open,
+            Err(error) => {
+                tracing::warn!(%error, session_id = %id, "cannot tell whether a session is closed");
+                false
+            }
+        }
     }
 
     fn all(&self) -> Vec<Session> {

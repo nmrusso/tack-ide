@@ -73,6 +73,9 @@
 //!   fresh with `RestartSession` when there is no conversation); `UpdateSessionSet`,
 //!   `RenameSessionSet`, `DeleteSessionSet`, `ListSessionSets`. Sets live in SQLite
 //!   (`session_sets`); changes reach the UI as `session-sets-changed`.
+//! - Gone: `IsSessionGone` (other modules: Documents, before dropping what they keep of a session)
+//!   says yes only for one known to be closed and in no saved set; a row that could not be read
+//!   is no proof.
 //! - Processes: `ListSessionProcesses` (other modules: Resources) names each open session's
 //!   project and the pid its CLI runs as (the Terminal module's `FindTerminalProcess`).
 //! - Output: a session's terminal writes to its `SessionStream`, which keeps its last bytes and
@@ -149,6 +152,7 @@ pub use application::ports::session_output::SessionOutput;
 pub use application::ports::session_terminals::SessionTerminals;
 pub use application::queries::find_session_project_query::FindSessionProjectQuery;
 pub use application::queries::find_session_provider_query::FindSessionProviderQuery;
+pub use application::queries::is_session_gone_query::IsSessionGoneQuery;
 pub use application::queries::list_open_sessions_query::ListOpenSessionsQuery;
 pub use application::queries::list_restorable_sessions_query::ListRestorableSessionsQuery;
 pub use application::queries::list_session_folders_query::ListSessionFoldersQuery;

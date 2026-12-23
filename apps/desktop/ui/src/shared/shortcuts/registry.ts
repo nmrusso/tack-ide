@@ -19,10 +19,11 @@ import { assignKeyPlatform, keyPlatform, type KeyPlatform } from "./keyPlatform"
  * on a session tab still renames the session). `diff`: the diff view has focus. `inbox`: the inbox
  * panel's list has focus (never one of its text fields). `assist`: the code assistant's prompt or
  * result in the editor has focus (or the editor, while one is open). `preview`: the preview pane's toolbar has
- * focus (keys pressed in the page itself never reach the app, except global ones). Scoped shortcuts may use plain `Ctrl+<key>`
+ * focus (keys pressed in the page itself never reach the app, except global ones). `document`: a
+ * document's read-only pane has focus. Scoped shortcuts may use plain `Ctrl+<key>`
  * (or a bare key, in the inbox): they never apply while the terminal has focus.
  */
-export type ShortcutScope = "global" | "panel" | "editor" | "tree" | "diff" | "inbox" | "assist" | "preview";
+export type ShortcutScope = "global" | "panel" | "editor" | "tree" | "diff" | "inbox" | "assist" | "preview" | "document";
 
 const SESSION_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 type SessionSlot = (typeof SESSION_SLOTS)[number];
@@ -72,6 +73,10 @@ export type ShortcutId =
   | "shortcuts.sheet"
   // M8 settings.
   | "settings.open"
+  // Interface size.
+  | "view.zoomIn"
+  | "view.zoomOut"
+  | "view.zoomReset"
   | "diff.nextHunk"
   | "diff.previousHunk"
   // M11 reviews: comments in the diff.
@@ -97,14 +102,18 @@ export type ShortcutId =
   | "run.stop"
   | "preview.open"
   | "preview.elementMode"
-  | "preview.stopPicking";
+  | "preview.stopPicking"
+  // Documents of a session: the tab, and the images of its list one after another.
+  | "documents.show"
+  | "document.previousImage"
+  | "document.nextImage";
 
 export interface Shortcut {
   /** Stable action id: what user overrides (Settings → Keyboard) are keyed by. */
   id: ShortcutId;
   /**
-   * Default bindings on Linux; the first one is the one shown in hints. `defaultBindings` gives this
-   * platform's, `effectiveBindings` what to match.
+   * Default bindings on Linux; the first one is the one shown in hints, none when the action has no
+   * keys there. `defaultBindings` gives this platform's, `effectiveBindings` what to match.
    */
   defaults: readonly KeyCombo[];
   /** Default bindings on macOS: the Linux ones in the Mac's form (`macKeyCombo`), unless named. */
@@ -121,6 +130,9 @@ interface DefineOptions {
   mac?: string;
 }
 
+/** The combos of a list separated by spaces (`""`: none). */
+const parseKeyCombos = (keys: string): KeyCombo[] => keys.split(" ").filter(Boolean).map(parseKeyCombo);
+
 function define(
   id: ShortcutId,
   keys: string,
@@ -128,11 +140,11 @@ function define(
   scope: ShortcutScope,
   { labelValues, mac }: DefineOptions = {},
 ): Shortcut {
-  const defaults = keys.split(" ").map(parseKeyCombo);
+  const defaults = parseKeyCombos(keys);
   return {
     id,
     defaults,
-    macDefaults: mac === undefined ? defaults.map(macKeyCombo) : mac.split(" ").map(parseKeyCombo),
+    macDefaults: mac === undefined ? defaults.map(macKeyCombo) : parseKeyCombos(mac),
     labelKey,
     scope,
     ...(labelValues ? { labelValues } : {}),
@@ -188,6 +200,11 @@ export const SHORTCUTS: readonly Shortcut[] = [
   // `Ctrl+,` is the usual one, but plain `Ctrl+<key>` belongs to the terminal (§5 rule); on macOS
   // `Cmd+,` is the system's own and never reaches the terminal.
   define("settings.open", "Ctrl+Shift+,", "shortcuts.settings.open", "global", { mac: "Cmd+," }),
+  // Interface size: no keys on Linux and Windows (Ctrl+Shift+- is Ctrl+_, the shell's undo). ⌘+ is a key
+  // of its own on many layouts and Shift+= on others, where ⌘= is what people press.
+  define("view.zoomIn", "", "shortcuts.view.zoomIn", "global", { mac: "Cmd+Plus Cmd+= Cmd+Shift+=" }),
+  define("view.zoomOut", "", "shortcuts.view.zoomOut", "global", { mac: "Cmd+-" }),
+  define("view.zoomReset", "", "shortcuts.view.zoomReset", "global", { mac: "Cmd+0" }),
   define("diff.nextHunk", "F7", "changes.shortcuts.nextHunk", "diff"),
   define("diff.previousHunk", "Shift+F7", "changes.shortcuts.previousHunk", "diff"),
   // M11 reviews. The diff is read-only, so plain Ctrl+M is free there (CodeMirror binds it only in editable views).
@@ -220,6 +237,10 @@ export const SHORTCUTS: readonly Shortcut[] = [
   define("preview.open", "Ctrl+Shift+R", "runs.shortcuts.openPreview", "global"),
   define("preview.elementMode", "Ctrl+Shift+G", "runs.shortcuts.elementMode", "global"),
   define("preview.stopPicking", "Esc", "runs.shortcuts.stopPicking", "preview"),
+  // Documents of a session ("S" for screenshots, the letter left that says something).
+  define("documents.show", "Ctrl+Shift+S", "documents.shortcuts.show", "global"),
+  define("document.previousImage", "Left", "documents.shortcuts.previousImage", "document"),
+  define("document.nextImage", "Right", "documents.shortcuts.nextImage", "document"),
 ];
 
 const BY_ID = new Map<ShortcutId, Shortcut>(SHORTCUTS.map((s) => [s.id, s]));
@@ -454,4 +475,4 @@ export function bindingConflicts(id: ShortcutId, combo: KeyCombo): ShortcutId[] 
 }
 
 /** Every scope, in the order Settings and the `F1` sheet list them. */
-export const SHORTCUT_SCOPES: readonly ShortcutScope[] = ["global", "panel", "editor", "assist", "tree", "diff", "inbox", "preview"];
+export const SHORTCUT_SCOPES: readonly ShortcutScope[] = ["global", "panel", "editor", "assist", "tree", "diff", "inbox", "preview", "document"];

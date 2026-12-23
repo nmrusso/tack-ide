@@ -5,7 +5,9 @@
  * a change that did not happen.
  */
 import type {
+  AgentCommandError,
   AssistCommandError,
+  DocumentCommandError,
   FilesCommandError,
   ProjectCommandError,
   ReviewCommandError,
@@ -18,7 +20,9 @@ import type {
 import type { Handlers } from "./ipc";
 
 type CommandError =
+  | AgentCommandError
   | AssistCommandError
+  | DocumentCommandError
   | FilesCommandError
   | ProjectCommandError
   | ReviewCommandError
@@ -37,6 +41,10 @@ function readOnlyFiles(): never {
   throw refusal<FilesCommandError>("io", "The demo's files are read-only.");
 }
 
+function noFileOnDisk(): never {
+  throw refusal<DocumentCommandError>("notFound", "The demo has no files on disk.");
+}
+
 function repositoryProfile(): never {
   throw refusal<WorkflowCommandError>("repoProfileWins", "The sample project's workflow comes from its repository.");
 }
@@ -50,6 +58,11 @@ export function refusedHandlers() {
     moveEntry: readOnlyFiles,
     duplicateEntry: readOnlyFiles,
     deleteEntry: readOnlyFiles,
+
+    // Documents: the listed ones are read (`content/documents.ts`); there is nothing to open outside the page.
+    recordPrintedPath: noFileOnDisk,
+    openDocument: noFileOnDisk,
+    revealDocument: noFileOnDisk,
 
     // Run configurations
     saveRunConfiguration: () => {
@@ -91,5 +104,7 @@ export function refusedHandlers() {
       throw refusal<UpdateCommandError>("noUpdate", "The demo is up to date.");
     },
     restartApp: () => undefined,
+    openWebPage: () => true,
+    setWindowTheme: () => undefined,
   } satisfies Handlers;
 }

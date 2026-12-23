@@ -4,6 +4,9 @@ import { goToNextChunk, goToPreviousChunk, MergeView, unifiedMergeView } from "@
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { EditorView, highlightActiveLine, lineNumbers } from "@codemirror/view";
+import { classHighlighter } from "@lezer/highlight";
+import { followColorScheme } from "@/shared/lib/codemirror/colorScheme";
+import "@/shared/lib/codemirror/tokens.css";
 import type { DiffAnnotations, DiffBlock, DiffEditorSide, DiffLinePick, DiffMode } from "../domain/types";
 import {
   annotationsExtension,
@@ -44,19 +47,16 @@ export interface DiffEditor {
   pickAtCursor: () => DiffLinePick | null;
 }
 
-/** Colors from the app's CSS variables (index.css), so the diff follows the theme. */
-const THEME = EditorView.theme(
-  {
-    "&": { backgroundColor: "var(--background)", color: "var(--foreground)", fontSize: "13px" },
-    ".cm-scroller": {
-      fontFamily: '"JetBrains Mono", "Fira Code", "Cascadia Code", "Ubuntu Mono", Menlo, Consolas, monospace',
-    },
-    ".cm-gutters": { backgroundColor: "var(--background)", color: "var(--muted-foreground)", border: "none" },
-    ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "color-mix(in oklch, var(--muted) 50%, transparent)" },
-    ".cm-cursor": { borderLeftColor: "var(--foreground)" },
+/** Colors from the app's CSS variables (index.css), so the diff follows the theme; the syntax: `followColorScheme`. */
+const THEME = EditorView.theme({
+  "&": { backgroundColor: "var(--background)", color: "var(--foreground)", fontSize: "13px" },
+  ".cm-scroller": {
+    fontFamily: '"JetBrains Mono", "Fira Code", "Cascadia Code", "Ubuntu Mono", Menlo, Consolas, monospace',
   },
-  { dark: true },
-);
+  ".cm-gutters": { backgroundColor: "var(--background)", color: "var(--muted-foreground)", border: "none" },
+  ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "color-mix(in oklch, var(--muted) 50%, transparent)" },
+  ".cm-cursor": { borderLeftColor: "var(--foreground)" },
+});
 
 function baseExtensions(language: Compartment, extra: Extension = [], wrap = false): Extension[] {
   return [
@@ -65,7 +65,7 @@ function baseExtensions(language: Compartment, extra: Extension = [], wrap = fal
     lineNumbers(),
     highlightActiveLine(),
     EditorState.readOnly.of(true),
-    syntaxHighlighting(oneDarkHighlightStyle),
+    followColorScheme((scheme) => syntaxHighlighting(scheme === "dark" ? oneDarkHighlightStyle : classHighlighter)),
     THEME,
     language.of([]),
   ];

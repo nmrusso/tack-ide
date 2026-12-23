@@ -61,79 +61,38 @@ describe("useNewSessionForm", () => {
     expect(result.current.available.map((p) => p.kind)).toEqual(["claude"]);
   });
 
-  it("shows the default name of the provider and project until the user types one, and sends none meanwhile", async () => {
-    vi.mocked(api.suggestSessionName).mockImplementation((projectId, provider) =>
-      Promise.resolve(`${provider} in ${projectId}`),
-    );
-    open();
-    const { result } = renderForm();
-    expect(result.current.name).toBe("");
-    await waitFor(() => {
-      expect(result.current.name).toBe(`claude in ${alpha.id}`);
-    });
+  it("belongs to the project it opened for while that is open; opened from elsewhere, or once it closes, to none", () => {
+    open([alpha, beta], alpha.id);
+    expect(renderForm().result.current.openedFor).toBeNull();
 
+    open([alpha, beta], alpha.id, "p-gone");
+    expect(renderForm().result.current.openedFor).toBeNull();
+
+    open([alpha, beta], alpha.id, beta.id);
+    const { result } = renderForm();
+    expect(result.current.openedFor).toEqual(beta);
     act(() => {
-      result.current.chooseProvider("codex");
+      useProjectsStore.setState({ projects: [alpha] });
     });
-    await waitFor(() => {
-      expect(result.current.name).toBe(`codex in ${alpha.id}`);
-    });
+    expect(result.current.openedFor).toBeNull();
+    expect(result.current.project).toBe(alpha.id);
+  });
+
+  it("creates the session unnamed, in the chosen project (S18)", async () => {
+    open();
+    const onCreated = vi.fn();
+    const { result } = renderForm(onCreated);
     act(() => {
       result.current.setProject(beta.id);
     });
-    await waitFor(() => {
-      expect(result.current.suggestedName).toBe(`codex in ${beta.id}`);
-    });
-
     await act(async () => {
       result.current.submit();
       await Promise.resolve();
     });
     expect(vi.mocked(api.createSession).mock.calls.at(-1)?.[0]).toMatchObject({ projectId: beta.id, name: null });
-  });
-
-  it("never replaces what the user typed, nor fills a field the user emptied", async () => {
-    open();
-    const { result } = renderForm();
-    act(() => {
-      result.current.changeName("mine");
-    });
-    act(() => {
-      result.current.chooseProvider("codex");
-    });
     await waitFor(() => {
-      expect(result.current.launch).toEqual(CODEX_DEFAULTS);
+      expect(onCreated).toHaveBeenCalledOnce();
     });
-    expect(result.current.name).toBe("mine");
-    expect(result.current.suggestedName).toBeNull();
-
-    act(() => {
-      result.current.changeName("");
-    });
-    act(() => {
-      result.current.chooseProvider("claude");
-    });
-    await waitFor(() => {
-      expect(result.current.launch).toEqual(CLAUDE_DEFAULTS);
-    });
-    expect(result.current.name).toBe("");
-    await act(async () => {
-      result.current.submit();
-      await Promise.resolve();
-    });
-    expect(vi.mocked(api.createSession).mock.calls.at(-1)?.[0]).toMatchObject({ name: null });
-  });
-
-  it("opens with an empty name when the default one cannot be read", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    vi.mocked(api.suggestSessionName).mockRejectedValue(new Error("ipc"));
-    open();
-    const { result } = renderForm();
-    await waitFor(() => {
-      expect(result.current.launch).toEqual(CLAUDE_DEFAULTS);
-    });
-    expect(result.current.name).toBe("");
-    expect(result.current.canCreate).toBe(true);
   });
 
   it("prefills the launch options per project and provider, and keeps edits to them", async () => {
@@ -171,50 +130,54 @@ describe("useNewSessionForm", () => {
     expect(result.current.canCreate).toBe(false);
   });
 
-  it("refuses a name that is too long without asking the backend, and clears it on edit", async () => {
-    open();
-    const onCreated = vi.fn();
-    const { result } = renderForm(onCreated);
-    await waitFor(() => {
-      expect(result.current.canCreate).toBe(true);
-    });
-
-    act(() => {
-      result.current.changeName("x".repeat(61));
-    });
-    act(() => {
-      result.current.submit();
-    });
-    expect(result.current.error).toBe("nameTooLong");
-    expect(result.current.nameRefused).toBe(true);
-    expect(api.createSession).not.toHaveBeenCalled();
-    expect(onCreated).not.toHaveBeenCalled();
-
-    act(() => {
-      result.current.changeName("short");
-    });
-    expect(result.current.error).toBeNull();
-  });
-
-  it("names the worktree from the project's template until the user types one", () => {
-    const withWorktrees = project("gamma", { worktreeMode: "ask", worktreeNameTemplate: "{provider}-{session}" });
-    open([withWorktrees], withWorktrees.id);
+  it("names the worktree from the project's template and the default name of the provider and project, until the user types one", async () => {
+    vi.mocked(api.suggestSessionName).mockImplementation((projectId, provider) =>
+      Promise.resolve(`${provider} in ${projectId}`),
+    );
+    const gamma = project("gamma", { worktreeMode: "ask", worktreeNameTemplate: "{session}" });
+    const delta = project("delta", { worktreeMode: "create", worktreeNameTemplate: "{provider}-{session}" });
+    open([gamma, delta], gamma.id);
     const { result } = renderForm();
     expect(result.current.worktreeMode).toBe("ask");
     expect(result.current.withWorktree).toBe(false);
+    expect(result.current.worktreeName).toBe("");
 
     act(() => {
       result.current.changeCreateWorktree(true);
-      result.current.changeName("Fix Login");
     });
     expect(result.current.withWorktree).toBe(true);
-    expect(result.current.worktreeName).toBe("claude-fix-login");
+    await waitFor(() => {
+      expect(result.current.worktreeName).toBe(`claude-in-${gamma.id}`);
+    });
+
+    act(() => {
+      result.current.chooseProvider("codex");
+      result.current.setProject(delta.id);
+    });
+    await waitFor(() => {
+      expect(result.current.worktreeName).toBe(`codex-codex-in-${delta.id}`);
+    });
 
     act(() => {
       result.current.changeWorktreeName("mine");
-      result.current.changeName("Other");
+    });
+    act(() => {
+      result.current.chooseProvider("claude");
     });
     expect(result.current.worktreeName).toBe("mine");
+  });
+
+  it("leaves the worktree's name empty when the default name cannot be read, and still creates", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.mocked(api.suggestSessionName).mockRejectedValue(new Error("ipc"));
+    const gamma = project("gamma", { worktreeMode: "create" });
+    open([gamma], gamma.id);
+    const { result } = renderForm();
+    await waitFor(() => {
+      expect(result.current.launch).toEqual(CLAUDE_DEFAULTS);
+    });
+    expect(result.current.worktreeName).toBe("");
+    expect(result.current.canCreate).toBe(true);
   });
 
   it("has no worktree part for a project whose worktree mode is off", () => {

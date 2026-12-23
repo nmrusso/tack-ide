@@ -88,6 +88,60 @@ describe("file tree store: what is listed (TECHNICAL.md Files, Rules)", () => {
   });
 });
 
+describe("file tree store: only changes", () => {
+  it("remembers the filter per project, across runs, and lists folders as before", async () => {
+    await store().setRoot(ROOT, "s1", "p-alpha");
+    store().setOnlyChanges(true);
+    await store().setRoot("/work/beta", "s2", "p-beta");
+    expect(store().onlyChanges).toBe(false);
+
+    resetStores();
+    await store().setRoot(ROOT, "s1", "p-alpha");
+    expect(store().onlyChanges).toBe(true);
+    expect(api.listDirectory).toHaveBeenLastCalledWith(ROOT, ROOT, { showHidden: true, showIgnored: true });
+  });
+
+  it("collapses and expands apart from the full tree, loading nothing", async () => {
+    await store().expand(`${ROOT}/src`);
+    store().setOnlyChanges(true);
+    vi.mocked(api.listDirectory).mockClear();
+
+    await store().toggleExpanded(`${ROOT}/src`);
+    await store().toggleExpanded(`${ROOT}/docs`);
+    expect(store().changesCollapsed).toEqual([`${ROOT}/src`, `${ROOT}/docs`]);
+    await store().expand(`${ROOT}/docs`);
+    expect(store().changesCollapsed).toEqual([`${ROOT}/src`]);
+
+    expect(store().expanded).toEqual([`${ROOT}/src`]);
+    expect(api.listDirectory).not.toHaveBeenCalled();
+  });
+
+  it("starts expanded each time it is turned on, and keeps what a context collapsed", async () => {
+    await store().setRoot(ROOT, "s1");
+    store().setOnlyChanges(true);
+    store().collapse(`${ROOT}/src`);
+
+    await store().setRoot(ROOT, "s2");
+    expect(store().changesCollapsed).toEqual([]);
+    await store().setRoot(ROOT, "s1");
+    expect(store().changesCollapsed).toEqual([`${ROOT}/src`]);
+
+    store().setOnlyChanges(false);
+    store().setOnlyChanges(true);
+    expect(store().changesCollapsed).toEqual([]);
+  });
+
+  it("keeps a collapsed folder collapsed under its new name", async () => {
+    store().setOnlyChanges(true);
+    store().collapse(`${ROOT}/src`);
+    vi.mocked(api.renameEntry).mockResolvedValue({ name: "lib", path: `${ROOT}/lib`, kind: "directory" });
+
+    await store().rename(`${ROOT}/src`, "lib");
+
+    expect(store().changesCollapsed).toEqual([`${ROOT}/lib`]);
+  });
+});
+
 describe("file tree store", () => {
   it("lists the root lazily, dot-files and ignored entries shown by default", () => {
     expect(api.listDirectory).toHaveBeenCalledWith(ROOT, ROOT, { showHidden: true, showIgnored: true });
@@ -276,6 +330,55 @@ describe("file tree store", () => {
 
     expect(api.revealInSystem).toHaveBeenCalledWith(ROOT, `${ROOT}/src`);
     expect(store().error?.kind).toBe("revealFailed");
+  });
+
+  describe("a context set again before its folders answered", () => {
+    /** Listings wait until told to answer, each with what the disk has then. */
+    function slowDisk(): () => void {
+      const waiting: (() => void)[] = [];
+      vi.mocked(api.listDirectory).mockImplementation(
+        (_root, path) =>
+          new Promise((resolve) => {
+            waiting.push(() => {
+              resolve(disk[path] ?? []);
+            });
+          }),
+      );
+      return () => {
+        for (const answer of waiting.splice(0)) answer();
+      };
+    }
+
+    it("lists the root when it is set twice", async () => {
+      const answer = slowDisk();
+      const first = store().setRoot(ROOT, "s-new");
+      const second = store().setRoot(ROOT, "s-new");
+      answer();
+      await Promise.all([first, second]);
+
+      expect(visibleRows(store()).map((row) => row.entry.name)).toEqual(["src", "README.md"]);
+      expect(store().loading).toEqual([]);
+    });
+
+    it("lists the root after a quick switch away and back", async () => {
+      const answer = slowDisk();
+      const switches = [store().setRoot(ROOT, "s-new"), store().setRoot("/work/other", "s-other"), store().setRoot(ROOT, "s-new")];
+      answer();
+      await Promise.all(switches);
+
+      expect(visibleRows(store()).map((row) => row.entry.name)).toEqual(["src", "README.md"]);
+      expect(store().loading).toEqual([]);
+    });
+
+    it("lists a folder that was being expanded", async () => {
+      const answer = slowDisk();
+      const expanding = store().expand(`${ROOT}/src`);
+      const switches = [store().setRoot("/work/other", "s-other"), store().setRoot(ROOT)];
+      answer();
+      await Promise.all([expanding, ...switches]);
+
+      expect(visibleRows(store()).map((row) => row.entry.name)).toEqual(["src", "main.ts", "README.md"]);
+    });
   });
 
   it("starts over when the root changes and drops answers for the old root", async () => {
