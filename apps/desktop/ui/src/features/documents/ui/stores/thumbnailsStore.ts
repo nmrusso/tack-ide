@@ -4,6 +4,8 @@ import { readDocument } from "../../adapters/documentsApi";
 import { shrinkImage } from "../../adapters/thumbnail";
 import type { SessionDocument } from "../../domain/types";
 
+/** The box a thumbnail fits in, in image pixels: twice the size it shows at, for dense screens. */
+const BOX = { width: 128, height: 96 };
 /** How many pictures are read at once: each is whole in memory until its small copy is made. */
 const AT_ONCE = 2;
 /** How many small copies are kept, besides the ones of the rows in view. */
@@ -55,7 +57,7 @@ async function read(request: ThumbnailRequest): Promise<void> {
   try {
     const content = await readDocument(sessionId, path);
     if (content.kind !== "image" && content.kind !== "tooLarge") throw new Error(`no picture to show: ${content.kind}`);
-    const small = content.kind === "image" ? await shrinkImage(content.data) : null;
+    const small = content.kind === "image" ? await shrinkImage(content.data, BOX) : null;
     if (small === null) useThumbnailsStore.setState((state) => ({ tooLarge: new Set([...state.tooLarge, key]) }));
     else useThumbnailsStore.setState((state) => ({ thumbnails: bounded(new Map([...state.thumbnails, [key, small]])) }));
   } catch (error) {

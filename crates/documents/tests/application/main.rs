@@ -9,5 +9,6 @@ mod access;
 mod codex_folder;
 mod fakes;
 mod forget_gone_sessions;
+mod preview_printed_image;
 mod record_printed_path;
 mod record_reported_documents;

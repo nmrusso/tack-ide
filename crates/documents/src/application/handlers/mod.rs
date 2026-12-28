@@ -2,6 +2,7 @@ pub(crate) mod follow_codex_folder_handler;
 pub(crate) mod forget_gone_sessions_handler;
 pub(crate) mod list_documents_handler;
 pub(crate) mod open_document_handler;
+pub(crate) mod preview_printed_image_handler;
 pub(crate) mod read_document_handler;
 pub(crate) mod record_changed_documents_handler;
 pub(crate) mod record_printed_path_handler;

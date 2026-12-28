@@ -8,11 +8,13 @@ const documentsChanged = fakeEvent<DocumentsChange>();
 
 /**
  * The mock factory for `vi.mock("@/features/documents/adapters/documentsApi", …)`: no session has
- * documents, the home folder is `/home/dev`, the system opens and shows anything, nothing changes until
- * `emitDocumentsChanged`; reading and recording are bare mocks. Call `resetDocumentsApiFake()` in `beforeEach`.
+ * documents, no printed path is an image, the home folder is `/home/dev`, the system opens and shows
+ * anything, nothing changes until `emitDocumentsChanged`; reading and recording are bare mocks. Call
+ * `resetDocumentsApiFake()` in `beforeEach`.
  */
 const fake = apiFake<typeof DocumentsApi>({
   listDocuments: () => Promise.resolve([]),
+  previewPrintedImage: () => Promise.resolve(null),
   openWithSystem: () => Promise.resolve(),
   revealDocument: () => Promise.resolve(),
   onDocumentsChanged: documentsChanged.listen,

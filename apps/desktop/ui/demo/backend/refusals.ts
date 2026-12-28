@@ -41,7 +41,7 @@ function readOnlyFiles(): never {
   throw refusal<FilesCommandError>("io", "The demo's files are read-only.");
 }
 
-function noFileOnDisk(): never {
+export function noFileOnDisk(): never {
   throw refusal<DocumentCommandError>("notFound", "The demo has no files on disk.");
 }
 
@@ -60,7 +60,6 @@ export function refusedHandlers() {
     deleteEntry: readOnlyFiles,
 
     // Documents: the listed ones are read (`content/documents.ts`); there is nothing to open outside the page.
-    recordPrintedPath: noFileOnDisk,
     openDocument: noFileOnDisk,
     revealDocument: noFileOnDisk,
 

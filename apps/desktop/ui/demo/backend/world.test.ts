@@ -214,6 +214,14 @@ describe("demo world, the app's contracts", () => {
     expect(refused).toMatchObject({ kind: "notRecorded" });
   });
 
+  it("shows the image at a path a terminal prints, and opens it", async () => {
+    const printed = { sessionId: "s-a11y", path: "/tmp/acme-shop-shots/product-focus.png" };
+
+    expect(await commands.previewPrintedImage(printed)).toMatch(/^data:image\//);
+    expect(await commands.recordPrintedPath(printed)).toMatchObject({ path: printed.path, kind: "image" });
+    expect(await commands.previewPrintedImage({ ...printed, path: "/tmp/other.png" })).toBeNull();
+  });
+
   it("compares two worktrees, and reads both sides of a file they differ in", async () => {
     const comparison = await commands.compareWorktrees({ left: COUPONS_WT, right: ROUNDING_WT });
     const file = [...comparison.committed, ...comparison.uncommitted].find((f) => f.path === "src/cart/totals.ts");

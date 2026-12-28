@@ -32,12 +32,24 @@ impl FileFinder {
         Some((path, kind))
     }
 
-    /// The file the user clicked: any regular one, by the first of its spellings that is there.
+    /// The file the user clicked and how it is shown.
     pub(crate) fn clicked(
         &self,
         text: &str,
         folders: &[PathBuf],
     ) -> Result<(PathBuf, DocumentKind), DocumentError> {
+        let path = self.clicked_file(text, folders)?;
+        let kind = DocumentKind::of(&path).unwrap_or_else(|| self.sniffed(&path));
+        Ok((path, kind))
+    }
+
+    /// The file a click on `text` opens: any regular one, resolved, by the first of its
+    /// spellings that is there. The file itself is not opened.
+    pub(crate) fn clicked_file(
+        &self,
+        text: &str,
+        folders: &[PathBuf],
+    ) -> Result<PathBuf, DocumentError> {
         let spellings = spellings(text);
         if spellings
             .iter()
@@ -48,10 +60,7 @@ impl FileFinder {
         let mut refusal = DocumentError::InvalidPath(text.to_owned());
         for spelling in &spellings {
             match self.first_file(spelling, folders) {
-                Ok(path) => {
-                    let kind = DocumentKind::of(&path).unwrap_or_else(|| self.sniffed(&path));
-                    return Ok((path, kind));
-                }
+                Ok(path) => return Ok(path),
                 // A folder that is there says more than another spelling that is not.
                 Err(error) if !matches!(refusal, DocumentError::NotAFile(_)) => refusal = error,
                 Err(_) => {}

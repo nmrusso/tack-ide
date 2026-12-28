@@ -36,6 +36,10 @@ impl DocumentKind {
         }
     }
 
+    pub fn is_image(self) -> bool {
+        self == Self::Image
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Image => "image",

@@ -48,6 +48,18 @@ export interface Xterm {
 }
 
 /**
+ * What a `terminal-file-hover` event says: the mouse came onto `uri`, what a click would send in
+ * `terminal-file`; moving along it says nothing more. `terminal-file-leave`, with no detail, ends it. A
+ * redraw of its rows sends a leave and at once a hover of what is there now. A terminal disposed or
+ * hidden under the mouse may send no leave.
+ */
+export interface TerminalFileHover {
+  uri: string;
+}
+
+const isWebAddress = (uri: string) => /^https?:/i.test(uri);
+
+/**
  * Tries the GPU renderer; returns it, or `null` when it cannot load (xterm keeps its DOM renderer).
  * `onLost` runs if the context is lost later (the addon is disposed: back to the DOM renderer).
  */
@@ -94,16 +106,30 @@ function screenRow(line: IBufferLine | undefined): ScreenRow | undefined {
 }
 
 export function createXterm(appearance: TerminalAppearance = DEFAULT_APPEARANCE): Xterm {
+  /** Tells whoever shows the terminal about a file's link. */
+  function say(name: string, detail?: string | TerminalFileHover) {
+    term.element?.dispatchEvent(new CustomEvent(name, { bubbles: true, detail }));
+  }
   function openLink(event: MouseEvent, uri: string) {
     event.preventDefault();
-    if (/^https?:/i.test(uri)) void openExternal(uri);
-    else term.element?.dispatchEvent(new CustomEvent("terminal-file", { bubbles: true, detail: uri }));
+    if (isWebAddress(uri)) void openExternal(uri);
+    else say("terminal-file", uri);
   }
+  /** What the mouse does on a link: a hyperlink a program wrote or a path found in the output. */
+  const onLink = {
+    activate: openLink,
+    hover: (_event: MouseEvent, uri: string) => {
+      if (!isWebAddress(uri)) say("terminal-file-hover", { uri });
+    },
+    leave: (_event: MouseEvent, uri: string) => {
+      if (!isWebAddress(uri)) say("terminal-file-leave");
+    },
+  };
 
   const term = new Terminal({
     allowProposedApi: true, // the unicode11 addon uses the proposed `unicode` API
     lineHeight: 1.2,
-    linkHandler: { activate: openLink, allowNonHttpProtocols: true }, // hyperlinks a program writes (OSC 8)
+    linkHandler: { ...onLink, allowNonHttpProtocols: true }, // hyperlinks a program writes (OSC 8)
     ...xtermOptions(appearance, shownColorScheme()),
   });
   let shown = appearance;
@@ -125,7 +151,7 @@ export function createXterm(appearance: TerminalAppearance = DEFAULT_APPEARANCE)
       callback(
         links.map(({ text, start: first, end: last }) => ({
           text,
-          activate: openLink,
+          ...onLink,
           range: { start: { x: first.x + 1, y: first.y + 1 }, end: { x: last.x + 1, y: last.y + 1 } },
         })),
       );

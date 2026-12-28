@@ -43,6 +43,14 @@ export function recordPrintedPath(sessionId: string, path: string): Promise<Sess
   return commands.recordPrintedPath({ sessionId, path });
 }
 
+/**
+ * The image at a path printed in the session's terminal, as a data URL (up to 32 MiB of file); `null`
+ * when there is no picture to show. It gives no access to the file, so resting the mouse may call it.
+ */
+export function previewPrintedImage(sessionId: string, path: string): Promise<string | null> {
+  return commands.previewPrintedImage({ sessionId, path });
+}
+
 /** Opens a document with the system's program for it. */
 export async function openWithSystem(sessionId: string, path: string): Promise<void> {
   await commands.openDocument({ sessionId, path });

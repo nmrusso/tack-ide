@@ -116,6 +116,7 @@ pub fn specta_builder<R: Runtime>() -> Builder<R> {
             documents::list_documents,
             documents::read_document,
             documents::record_printed_path,
+            documents::preview_printed_image,
             documents::open_document,
             documents::reveal_document,
             // Changes.

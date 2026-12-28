@@ -38,6 +38,8 @@ pub enum Node {
 pub struct FakeFiles {
     nodes: Mutex<HashMap<PathBuf, Node>>,
     pub asked: Mutex<Vec<PathBuf>>,
+    /// The files whose first bytes were read.
+    pub heads: Mutex<Vec<PathBuf>>,
 }
 
 impl FakeFiles {
@@ -108,6 +110,7 @@ impl DocumentFiles for FakeFiles {
     }
 
     fn head(&self, path: &Path, _: u64) -> Result<Vec<u8>, DocumentError> {
+        self.heads.lock().expect("lock").push(path.to_path_buf());
         match self.at(path)? {
             Node::File(bytes) => Ok(bytes),
             Node::Link(_) | Node::Other => Err(DocumentError::NotAFile(path.display().to_string())),
@@ -115,13 +118,30 @@ impl DocumentFiles for FakeFiles {
     }
 }
 
-/// Answers every file as an image that says its path.
-struct FakeReader;
+/// Answers every file as an image that says its path, but those the test gives another answer.
+#[derive(Default)]
+pub struct FakeReader {
+    answers: Mutex<HashMap<PathBuf, Result<FileContentView, DocumentError>>>,
+    pub asked: Mutex<Vec<PathBuf>>,
+}
+
+impl FakeReader {
+    pub fn answer(&self, path: &str, answer: Result<FileContentView, DocumentError>) {
+        self.answers
+            .lock()
+            .expect("lock")
+            .insert(abs_path(path), answer);
+    }
+}
 
 impl DocumentReader for FakeReader {
     fn read(&self, path: &Path) -> Result<FileContentView, DocumentError> {
-        Ok(FileContentView::Image {
-            data: path.display().to_string(),
+        self.asked.lock().expect("lock").push(path.to_path_buf());
+        let answer = self.answers.lock().expect("lock").get(path).cloned();
+        answer.unwrap_or_else(|| {
+            Ok(FileContentView::Image {
+                data: path.display().to_string(),
+            })
         })
     }
 }
@@ -248,6 +268,7 @@ impl FolderWatch for FakeWatch {
 pub struct Fixture {
     pub handlers: DocumentHandlers,
     pub files: Arc<FakeFiles>,
+    pub reader: Arc<FakeReader>,
     pub sessions: Arc<FakeSessions>,
     pub watch: Arc<FakeWatch>,
     pub desktop: Arc<FakeDesktop>,
@@ -259,6 +280,7 @@ pub struct Fixture {
 
 pub fn fixture() -> Fixture {
     let files = Arc::new(FakeFiles::default());
+    let reader = Arc::new(FakeReader::default());
     let sessions = Arc::new(FakeSessions::default());
     let watch = Arc::new(FakeWatch::default());
     let desktop = Arc::new(FakeDesktop::default());
@@ -269,7 +291,7 @@ pub fn fixture() -> Fixture {
         documents: DocumentStore::in_memory(),
         sessions: sessions.clone(),
         files: files.clone(),
-        reader: Arc::new(FakeReader),
+        reader: reader.clone(),
         watch: watch.clone(),
         desktop: desktop.clone(),
         clock: clock.clone(),
@@ -288,6 +310,7 @@ pub fn fixture() -> Fixture {
     Fixture {
         handlers,
         files,
+        reader,
         sessions,
         watch,
         desktop,

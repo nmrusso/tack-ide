@@ -32,7 +32,7 @@ import {
 import { isAgentActive, isAgentClearable } from "../../src/features/agents/domain/agentRuns";
 import { appSettings } from "../../src/features/settings/domain/appSettings.fixtures";
 import { sendOutput, type AllHandlers } from "./ipc";
-import { refusal, refusedHandlers } from "./refusals";
+import { noFileOnDisk, refusal, refusedHandlers } from "./refusals";
 import {
   API,
   API_ROOT,
@@ -827,6 +827,12 @@ export function createWorld(scenario: Scenario) {
       const content = await documentContent(sessionId, path);
       if (content === null) throw refusal<DocumentCommandError>("notRecorded", "Not a document of this session.");
       return content;
+    },
+    // The paths its terminal prints are its documents already.
+    recordPrintedPath: ({ sessionId, path }) => documentsOf(sessionId, started).find((document) => document.path === path) ?? noFileOnDisk(),
+    previewPrintedImage: async ({ sessionId, path }) => {
+      const content = await documentContent(sessionId, path);
+      return content?.kind === "image" ? content.data : null;
     },
 
     // Changes and reviews

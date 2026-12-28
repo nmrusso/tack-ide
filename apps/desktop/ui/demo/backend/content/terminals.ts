@@ -186,6 +186,7 @@ const accessibility: Step[] = [
   now(plain(`${green("✓")} gives the image a descriptive alt text`)),
   now(plain(`${green("✓")} labels the quantity input`)),
   now(plain(`${green("✓")} keeps a focus ring on "Add to cart"`)),
+  now(plain("[image] /tmp/acme-shop-shots/product-focus.png")),
   now(promptBox()),
 ];
 

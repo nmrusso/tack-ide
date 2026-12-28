@@ -15,6 +15,8 @@
 //!   `RevealDocument` take only a path the session has, still the regular file it was when it was
 //!   recorded (a link or a device in its place is refused). Nothing here writes a file. A network
 //!   path is never touched, and what the system would run is never opened with it.
+//! - A path the mouse only rests on (`PreviewPrintedImage`) gives its picture and nothing else: it
+//!   is not recorded, so it gives no access, and what is no image is never given.
 //! - Every change is published as `DocumentsChanged` and reaches the UI as `documents-changed`
 //!   (`{ sessionId, added }`).
 //! - Handlers are synchronous and blocking (SQLite, the disk): Tauri commands run them on a
@@ -50,12 +52,14 @@ pub use application::ports::document_reader::DocumentReader;
 pub use application::ports::document_sessions::DocumentSessions;
 pub use application::ports::folder_watch::FolderWatch;
 pub use application::queries::list_documents_query::ListDocumentsQuery;
+pub use application::queries::preview_printed_image_query::PreviewPrintedImageQuery;
 pub use application::queries::read_document_query::ReadDocumentQuery;
 pub use domain::events::documents_changed::DocumentsChanged;
 pub use domain::types::document_error::DocumentError;
 pub use domain::types::document_session::DocumentSession;
 pub use presentation::commands::list_documents::list_documents;
 pub use presentation::commands::open_document::open_document;
+pub use presentation::commands::preview_printed_image::preview_printed_image;
 pub use presentation::commands::read_document::read_document;
 pub use presentation::commands::record_printed_path::record_printed_path;
 pub use presentation::commands::reveal_document::reveal_document;

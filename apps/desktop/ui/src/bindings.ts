@@ -321,6 +321,11 @@ export const commands = {
 	readDocument: (query: ReadDocumentQuery, options?: InvokeOptions) => __TAURI_INVOKE<FileContentView>("read_document", { query }, options),
 	/** The user clicked a path in the terminal of a session: records it and answers what it is. */
 	recordPrintedPath: (command: RecordPrintedPathCommand, options?: InvokeOptions) => __TAURI_INVOKE<DocumentView>("record_printed_path", { command }, options),
+	/**
+	 * The mouse rests on a path in the terminal of a session: the image there as a data URL, `null`
+	 * when there is no picture to show. The session gets no access to the file.
+	 */
+	previewPrintedImage: (query: PreviewPrintedImageQuery, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("preview_printed_image", { query }, options),
 	/** Opens a document of a session with the system's program for it; never something that would run. */
 	openDocument: (command: OpenDocumentCommand, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_document", { command }, options),
 	/** Shows a document of a session in the system's file manager. */
@@ -3201,6 +3206,16 @@ export type PreviewPickedEvent_Serialize = {
 	previewId: string,
 	pick: PreviewPickView_Serialize,
 	snapshotPath: string | null,
+};
+
+/**
+ *  The picture at a path printed in the terminal of a session, to show it while the mouse rests
+ *  on it. The path is not the session's for that.
+ */
+export type PreviewPrintedImageQuery = {
+	sessionId: string,
+	/**  As printed, like the one of a click (`RecordPrintedPathCommand`). */
+	path: string,
 };
 
 /**

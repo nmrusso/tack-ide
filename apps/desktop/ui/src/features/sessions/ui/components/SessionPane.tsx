@@ -6,7 +6,7 @@ import type { SessionStatusView } from "@/bindings";
 import { useProjectsStore } from "@/features/projects";
 import { sessionEndText } from "@/features/session-status";
 import { Button } from "@/shared/ui/atoms/button";
-import { openPrintedPath } from "@/features/documents";
+import { openPrintedPath, PrintedImagePreview } from "@/features/documents";
 import { TerminalView, terminalScreen, previousTerminalItem } from "@/features/terminals";
 import type { SessionView } from "../../domain/types";
 import { restartSession } from "../actions/sessionActions";
@@ -76,6 +76,7 @@ function SessionTerminal({ session, panel }: { session: SessionView; panel: Dock
         overlay={<SessionEndedNotice sessionId={session.id} status={session.status} />}
       />
       </div>
+      <PrintedImagePreview sessionId={id} root={root} pane={pane} visible={visible} />
       {codex && visible && <CodexPrompt id={id} waiting={session.status.state === "waiting"} />}
     </div>
   );

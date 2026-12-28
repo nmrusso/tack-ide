@@ -26,6 +26,7 @@ use crate::application::handlers::follow_codex_folder_handler::FollowCodexFolder
 use crate::application::handlers::forget_gone_sessions_handler::ForgetGoneSessionsHandler;
 use crate::application::handlers::list_documents_handler::ListDocumentsHandler;
 use crate::application::handlers::open_document_handler::OpenDocumentHandler;
+use crate::application::handlers::preview_printed_image_handler::PreviewPrintedImageHandler;
 use crate::application::handlers::read_document_handler::ReadDocumentHandler;
 use crate::application::handlers::record_changed_documents_handler::RecordChangedDocumentsHandler;
 use crate::application::handlers::record_printed_path_handler::RecordPrintedPathHandler;
@@ -61,6 +62,7 @@ pub struct DocumentHandlers {
     pub list_documents: ListDocumentsHandler,
     pub read_document: ReadDocumentHandler,
     pub record_printed_path: RecordPrintedPathHandler,
+    pub preview_printed_image: PreviewPrintedImageHandler,
     pub open_document: OpenDocumentHandler,
     pub reveal_document: RevealDocumentHandler,
     /// A CLI reported something (the Provider module's `ActivityReported`).
@@ -154,12 +156,17 @@ impl DocumentHandlers {
         let followed = FollowedFolders::new(watch);
         Self {
             list_documents: ListDocumentsHandler::new(records.clone()),
-            read_document: ReadDocumentHandler::new(records.clone(), reader),
+            read_document: ReadDocumentHandler::new(records.clone(), reader.clone()),
             record_printed_path: RecordPrintedPathHandler::new(
                 records.clone(),
                 sessions.clone(),
                 finder.clone(),
                 clock.clone(),
+            ),
+            preview_printed_image: PreviewPrintedImageHandler::new(
+                sessions.clone(),
+                finder.clone(),
+                reader,
             ),
             open_document: OpenDocumentHandler::new(records.clone(), files, desktop.clone()),
             reveal_document: RevealDocumentHandler::new(records.clone(), desktop),

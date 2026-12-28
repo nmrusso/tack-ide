@@ -1070,6 +1070,12 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
   path (a link in its place or in one of its folders, a FIFO or a device is refused). There is no way to
   write one. Network paths (`//host/…`, `\\host\…`, `file://host/…`) are refused before the disk is asked,
   `/proc` and `/sys` too.
+- **A hover reads less than a click** (`PreviewPrintedImage`, the mouse resting on a printed path): it finds the
+  file a click would open, with the same refusals, but the user did not ask for it, so nothing is recorded or
+  published and the session gets no access: `ReadDocument` of that path still answers `NotRecorded`. That the
+  path was printed is the UI's word here too; what bounds it is that **only a picture comes back**, as a data
+  URL: the file must be an `image` by the name it *resolves* to (else it is not opened) and by its first bytes.
+  Anything else (missing, no regular file, refused, too large) is `null`, not an error.
 - **Opening with the system's program** is only for a file with a document's extension (`DocumentKind`, a list
   of what is allowed: no script, program, installer, shortcut, disk image nor `.docm`-like office file is in it)
   that does not start as a program (`#!`, ELF, PE, Mach-O, `[Desktop Entry]`); anything else is refused
@@ -1081,8 +1087,9 @@ the terminal prompt shows, `2.1.348` (2026-12-16, `.CHANGELOG/tryout-fixes/featu
   `SessionClosed`, `SessionSetsChanged` and at the start). A restored one keeps its id and its documents.
   Only what is known to be gone is dropped (the Session module's `IsSessionGone`): when the sessions, one of
   them or a set could not be read, the documents stay.
-- **Use cases**: `ListDocuments`, `ReadDocument`, `RecordPrintedPath`, `OpenDocument`, `RevealDocument`; from
-  events: `RecordReportedDocuments`, `RecordChangedDocuments`, `FollowCodexFolder`, `ForgetGoneSessions`.
+- **Use cases**: `ListDocuments`, `ReadDocument`, `RecordPrintedPath`, `PreviewPrintedImage`, `OpenDocument`,
+  `RevealDocument`; from events: `RecordReportedDocuments`, `RecordChangedDocuments`, `FollowCodexFolder`,
+  `ForgetGoneSessions`.
 - **Event**: `DocumentsChanged` → `documents-changed` `{ sessionId, added }`: list them again; `added` are the
   paths that its agents gave and it did not have (a count of new documents), empty for any other change.
 - **Limits**: the tree's (`ReadFile`): images up to 32 MiB, text up to 5 MiB; a larger file answers `tooLarge`.
@@ -1669,8 +1676,8 @@ kind = "doc"
     navigation under way), its `postMessage` IPC is switched off. The picker's global
     (`__tackPicker`) is frozen: the page cannot replace what the app starts.
   - **Overlays**: a native view is always above the DOM. Every popover (the Resources monitor and the
-    work context picker included), menu, dialog, toast over it or drag hides it (`suspend_previews`
-    hides them all and brings the visible ones back). Resizing a side panel only moves the preview (its
+    work context picker included), menu, dialog, toast or printed image (§5, Documents) over it, or drag
+    hides it (`suspend_previews` hides them all and brings the visible ones back). Resizing a side panel only moves the preview (its
     slot reports the new rect). Where the page reaches a window edge whose panel is hidden, it leaves the
     strip of that edge's handle free (§5, Preview geometry).
   - Navigation (URL, back, forward, reload) through `navigate_preview`; URL, title and back/forward
@@ -2142,6 +2149,7 @@ UI rules:
     was printed (`RecordPrintedPath`, only ever from a click) and opens as one ("Documents" below), after a question when it
     opens in another program: a link may read `docs/plan.md` and lead to another file. A path that is not
     there gets a short message. The line is not followed yet.
+  - The mouse resting on an image's path in a session's terminal shows the image ("Printed images" in "Documents" below).
 - **Pasted text is filtered**: `xtermFactory` takes a terminal's `paste` events, whatever starts them (a key,
   the middle button, the webview's menu), before xterm does and sends the text through `cleanPastedText`:
   control characters are dropped (tabs and line breaks stay), by the rules of `PastedText`, so clipboard text
@@ -2458,6 +2466,18 @@ UI rules:
   - **Thumbnails** are read for the rows in view, two at a time, and shrunk to 128×96 at once (`shrinkImage`): the whole
     picture is not kept. The rows in view and the last 60 stay (`thumbnailsStore`). One that could not be read is read again
     when its row comes back into view, except one too large.
+  - **Printed images** (`PrintedImagePreview`, mounted by the session's pane): when the mouse rests 300 ms on the path of an image,
+    told by its extension, the image floats beside it (`PreviewPrintedImage`, §3.5), without a click: at most 480×320, never
+    larger than it is, below the mouse or above it, inside the window. It is the file a click opens: one under the session's folder is
+    asked for by its whole path. One is read at a time (a read is waited for 10 s at most), for the last path only, and just a
+    copy of twice that box is kept while it shows. With nothing to show it says nothing: the click says what is wrong.
+    - It is drawn in the body, under the dialogs, and takes neither the mouse nor the focus. Leaving the path, a key, a
+      button, the wheel, the window losing the focus or changing its size, or the terminal hidden take it away; those events are
+      only watched, and still reach the terminal. After a key, a button or the wheel it comes back once the mouse moves on a
+      path, not from a redraw.
+    - The terminal says which path the mouse is on (`terminal-file-hover`, `terminal-file-leave`). xterm says a leave and at
+      once a hover when it draws those rows again, which a working CLI makes it do many times a second: a leave waits 50 ms,
+      so the image stays, is not read again, and the 300 ms do not start over.
   - **No picture over 50 megapixels is drawn** (`shared/lib/imageSize`), here or in the editor's image view: a file of 100 KB may
     say it is 30000×30000 and take gigabytes once decoded. The size is read from the file's first bytes (PNG, JPEG, GIF,
     WebP) before anything decodes it; one that does not say its size is not drawn either.

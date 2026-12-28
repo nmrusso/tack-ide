@@ -5,7 +5,8 @@ use std::sync::Arc;
 use agents::wiring::AgentHandlers;
 use documents::wiring::DocumentHandlers;
 use documents::{
-    DocumentError, DocumentView, ListDocumentsQuery, ReadDocumentQuery, RecordPrintedPathCommand,
+    DocumentError, DocumentView, ListDocumentsQuery, PreviewPrintedImageQuery, ReadDocumentQuery,
+    RecordPrintedPathCommand,
 };
 use files::FileContentView;
 use files::wiring::FileHandlers;
@@ -220,6 +221,15 @@ impl App {
             })
     }
 
+    fn hover(&self, path: &Path) -> Result<Option<String>, DocumentError> {
+        self.documents
+            .preview_printed_image
+            .handle(&PreviewPrintedImageQuery {
+                session_id: self.session_id.clone(),
+                path: path.display().to_string(),
+            })
+    }
+
     fn read(&self, path: &str) -> Result<FileContentView, DocumentError> {
         self.documents.read_document.handle(&ReadDocumentQuery {
             session_id: self.session_id.clone(),
@@ -283,6 +293,32 @@ fn a_file_outside_the_project_is_read_once_it_is_the_sessions_and_never_through_
     assert!(matches!(
         app.read(&document.path),
         Err(DocumentError::NotAFile(_))
+    ));
+}
+
+#[test]
+fn a_preview_gives_a_real_picture_and_never_a_text_that_is_called_one() {
+    let app = start();
+    let shot = app
+        .outside
+        .write("shot.png", b"\x89PNG\r\n\x1a\n rest of it");
+    let secret = app.outside.write("secret.txt", "secret");
+    let renamed = app.outside.write("renamed.png", "secret");
+    let link = app.outside.path().join("link.png");
+    test_support::unix::symlink(&secret, &link).expect("link");
+    let link_to_renamed = app.outside.path().join("other.png");
+    test_support::unix::symlink(&renamed, &link_to_renamed).expect("link");
+
+    let picture = app.hover(&shot).expect("asked").expect("a picture");
+    assert!(picture.starts_with("data:image/png;base64,"), "{picture}");
+    for path in [&secret, &renamed, &link, &link_to_renamed] {
+        assert_eq!(app.hover(path), Ok(None), "{}", path.display());
+    }
+
+    assert!(app.list().is_empty());
+    assert!(matches!(
+        app.read(&shot.display().to_string()),
+        Err(DocumentError::NotRecorded(_))
     ));
 }
 
